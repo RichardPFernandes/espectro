@@ -130,6 +130,7 @@ test('regras do consumidor: arquivo ou formato que não se lê é null; ausênci
         ['regras_invioláveis:\n- "Nunca mudar frete.js"\n', null], ['regras_invioláveis:\n    - "Nunca mudar frete.js"\n', null],
         ['regras_invioláveis: ["Nunca mudar frete.js"]\n', null],
         ['regras_invioláveis:\n  - "Nunca mudar frete.js"\n'.normalize('NFD'), null], ['\0\0', null],
+        ['{nome: x, regras_invioláveis: ["Nunca mudar frete.js"]}\n', null],
     ]) {
         write(yaml, text);
         assert.deepStrictEqual(observe.readRegras(base), esperado, JSON.stringify(text));

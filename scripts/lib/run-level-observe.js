@@ -36,8 +36,10 @@ function readRegras(repoPath) {
         return e.code === 'ENOENT' ? [] : null;
     }
     if (/[\0\uFFFD]/.test(text)) return null;
-    const key = /^\s*["']?regras_inviol[aá]veis["']?\s*:(.*)$/mi.exec(text.normalize('NFC'));
-    if (!key || /^\s*\[\s*\]\s*(#.*)?$/.test(key[1])) return [];
+    const nfc = text.normalize('NFC');
+    const key = /^\s*["']?regras_inviol[aá]veis["']?\s*:(.*)$/mi.exec(nfc);
+    if (!key) return /regras_inviol/i.test(nfc) ? null : []; // citada em outra forma: não lida
+    if (/^\s*\[\s*\]\s*(#.*)?$/.test(key[1])) return [];
     const regras = readRegrasInvioláveis(repoPath);
     return regras.length ? regras : null;
 }
