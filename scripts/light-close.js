@@ -40,7 +40,7 @@ async function commitDelivery({ state, worktreePath, taskId, title, run, onCommi
     const pending = async () => [
         ...await list('diff', '--name-only', '-z', '--no-renames', 'HEAD'),
         // Sem --exclude-standard: arquivo ignorado que a entrega pôs com `git add -f` foi conferido e vai junto.
-        ...(await list('ls-files', '--others', '-z')).filter(f => files.includes(f)),
+        ...await list('ls-files', '--others', '-z', '--', ...files),
     ];
     await git('reset', '-q');
     const toCommit = await pending();

@@ -20,14 +20,32 @@ function changedFilesSince(worktreePath, mergeBase) {
     ])];
 }
 
-// Pastas que o build ou a máquina enchem: nunca são parte de uma entrega.
-const GENERATED = new Set(['memory', '.claude', 'target', 'build', 'dist', 'out', 'bin', 'coverage', 'node_modules', '.gradle', '.idea', '.vscode',
-    '.venv', 'venv', '__pycache__', '.pytest_cache', '.next', '.cache', 'surefire-reports']);
+// Pastas que a ferramenta enche. As do segundo grupo só contam na raiz ou ao lado do manifesto de um
+// módulo: em `src/adapter/out/` o mesmo nome é código.
+const TOOL_DIRS = new Set(['node_modules', '.claude', '.gradle', '.idea', '.vscode', '.venv', '__pycache__', '.pytest_cache', '.next', '.cache']);
+const BUILD_DIRS = new Set(['memory', 'target', 'build', 'dist', 'out', 'bin', 'coverage', 'venv']);
+const MANIFESTS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'package.json', 'pyproject.toml'];
+
+function isGenerated(root, rel) {
+    const parts = rel.split('/').filter(Boolean);
+    return parts.some((part, i) => TOOL_DIRS.has(part) || (BUILD_DIRS.has(part)
+        && (i === 0 || MANIFESTS.some(m => fs.existsSync(path.join(root, ...parts.slice(0, i), m))))));
+}
+
+// Mudança mais nova entre os arquivos de `rel`. ctime também: arquivo movido ou copiado chega com o mtime antigo.
+function newestChange(root, rel) {
+    if (isGenerated(root, rel)) return 0;
+    const abs = path.join(root, rel);
+    const st = fs.lstatSync(abs, { throwIfNoEntry: false });
+    if (!st) return 0;
+    if (!st.isDirectory()) return Math.max(st.mtimeMs, st.ctimeMs);
+    return Math.max(0, ...fs.readdirSync(abs).map(n => newestChange(root, path.posix.join(rel, n))));
+}
 
 /** Arquivo ou pasta ignorado pelo git e mexido desde `since` (ms): existe no disco, mas não vai ao commit. */
 function ignoredSince(worktreePath, since) {
     return gitZ(worktreePath, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])
-        .filter(f => !f.split('/').some(part => GENERATED.has(part)) && (fs.statSync(path.join(worktreePath, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since);
+        .filter(f => newestChange(worktreePath, f) >= since);
 }
 
 // Mapeamento JPA/Hibernate ou DDL no texto: o `.java` mexe em schema.

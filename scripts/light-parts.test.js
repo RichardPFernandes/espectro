@@ -11,7 +11,7 @@ const { execFileSync } = require('child_process');
 const { buildReceipt, costText } = require('./lib/light-receipt');
 const { requiredFields } = require('./light-close');
 const { fetchSegment } = require('./lib/fetch-segment');
-const { plainJavaCheck } = require('./lib/ticket-diff');
+const { plainJavaCheck, ignoredSince } = require('./lib/ticket-diff');
 const { lightStep, startsLight } = require('./light-dispatch');
 const lightRun = require('./light-run');
 
@@ -115,6 +115,21 @@ test('.java: marca de persistência no conteúdo atual ou no anterior, ou leitur
     const plain = plainJavaCheck(tmp, base);
     assert.deepStrictEqual(['Servico.java', 'Novo.java', 'Era.java', 'Vira.java', 'Apagado.java'].map(plain), [true, true, false, false, false]);
     assert.strictEqual(plainJavaCheck(tmp, 'sha-que-nao-existe')('Servico.java'), false);
+});
+
+test('arquivo ignorado: pasta de build não conta, pasta de código com o mesmo nome conta, e data antiga não engana', () => {
+    const root = fs.mkdtempSync(path.join(tmp, 'ign-'));
+    const w = (f, t = 'x') => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    w('.gitignore', 'out/\nbuild/\ntarget/\nnode_modules/\ndata/\n*.gen\n');
+    w('src/adapter/in.js'); w('data/sub/velho.json'); w('fora/velho.gen');
+    fs.writeFileSync(path.join(tmp, 'movido'), 'x'); fs.utimesSync(path.join(tmp, 'movido'), 1, 1);
+    execFileSync('sleep', ['0.05']);
+    const since = Date.now();
+    execFileSync('sleep', ['0.05']);
+    w('src/adapter/out/Repo.js'); w('out/a.js'); w('mod/pom.xml'); w('mod/target/A.class'); w('src/x/node_modules/y/i.js'); w('data/sub/velho.json', 'novo');
+    fs.renameSync(path.join(tmp, 'movido'), path.join(root, 'movido.gen'));
+    assert.deepStrictEqual(ignoredSince(root, since).sort(), ['data/', 'movido.gen', 'src/adapter/out/']);
 });
 
 test('recusa de QA depois do PR: a mesma Run volta como Completa, pelo plan, com a nota para quem assume', async () => {
