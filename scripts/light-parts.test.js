@@ -130,6 +130,15 @@ test('arquivo ignorado: pasta de build não conta, pasta de código com o mesmo 
     w('src/adapter/out/Repo.js'); w('out/a.js'); w('mod/pom.xml'); w('mod/target/A.class'); w('src/x/node_modules/y/i.js'); w('data/sub/velho.json', 'novo');
     fs.renameSync(path.join(tmp, 'movido'), path.join(root, 'movido.gen'));
     assert.deepStrictEqual(ignoredSince(root, since).sort(), ['data/', 'movido.gen', 'src/adapter/out/']);
+
+    // Pasta que não se consegue listar (volume de container) não derruba a entrega: vale a data dela.
+    const real = fs.readdirSync;
+    fs.readdirSync = (dir, ...a) => { if (String(dir).endsWith('sub')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return real(dir, ...a); };
+    try { assert.ok(ignoredSince(root, 0).includes('data/')); } finally { fs.readdirSync = real; }
+
+    w('.gitignore', 'bin/\n'); w('cli/package.json', '{}'); w('cli/bin/cli.js'); w('cli/index.js');
+    execFileSync('git', ['add', 'cli/index.js'], { cwd: root });
+    assert.deepStrictEqual(ignoredSince(root, since), ['cli/bin/']);
 });
 
 test('recusa de QA depois do PR: a mesma Run volta como Completa, pelo plan, com a nota para quem assume', async () => {

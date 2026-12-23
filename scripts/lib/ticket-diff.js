@@ -29,6 +29,7 @@ const MANIFESTS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'package.json'
 function isGenerated(root, rel) {
     const parts = rel.split('/').filter(Boolean);
     return parts.some((part, i) => TOOL_DIRS.has(part) || (BUILD_DIRS.has(part)
+        && !(part === 'bin' && fs.existsSync(path.join(root, ...parts.slice(0, i), 'package.json'))) // CLI em Node mora em bin/
         && (i === 0 || MANIFESTS.some(m => fs.existsSync(path.join(root, ...parts.slice(0, i), m))))));
 }
 
@@ -38,8 +39,11 @@ function newestChange(root, rel) {
     const abs = path.join(root, rel);
     const st = fs.lstatSync(abs, { throwIfNoEntry: false });
     if (!st) return 0;
-    if (!st.isDirectory()) return Math.max(st.mtimeMs, st.ctimeMs);
-    return Math.max(0, ...fs.readdirSync(abs).map(n => newestChange(root, path.posix.join(rel, n))));
+    const own = Math.max(st.mtimeMs, st.ctimeMs);
+    if (!st.isDirectory()) return own;
+    let names;
+    try { names = fs.readdirSync(abs); } catch { return own; } // sem permissão (volume de container) ou removida agora
+    return names.reduce((max, n) => Math.max(max, newestChange(root, path.posix.join(rel, n))), 0);
 }
 
 /** Arquivo ou pasta ignorado pelo git e mexido desde `since` (ms): existe no disco, mas não vai ao commit. */
