@@ -20,23 +20,39 @@ function ticketPart(ticket, isRecusaQA) {
     }
 }
 
-// Sem memory/project.yaml o projeto não declarou regra ([]); arquivo ilegível é null (Completo).
-function readRegras(repoPath) {
+// O /fetch-ticket tira o ticket de "Recusa QA" antes do implement; a origem é gravada no
+// despacho em que ela ainda aparece e chega ao estado quando essa sessão fecha.
+function qaPart(signalContext) {
     try {
-        fs.accessSync(path.join(repoPath, 'memory', 'project.yaml'), fs.constants.R_OK);
-    } catch (e) {
+        return signalContext?.isRecusaQA === true && runLevel.runLevelMode() !== 'off' ? { run_level_qa: true } : {};
+    } catch { return {}; } // valor inválido da flag: ticketPart avisa no implement
+}
+
+// [] = o projeto não declarou regra (sem project.yaml, sem a chave, ou lista vazia escrita).
+// null = há arquivo ou chave que não se conseguiu ler: Completo.
+function readRegras(repoPath) {
+    let text;
+    try { text = fs.readFileSync(path.join(repoPath, 'memory', 'project.yaml'), 'utf8'); } catch (e) {
         return e.code === 'ENOENT' ? [] : null;
     }
-    return readRegrasInvioláveis(repoPath);
+    if (/[\0\uFFFD]/.test(text)) return null;
+    const key = /^\s*["']?regras_inviol[aá]veis["']?\s*:(.*)$/mi.exec(text.normalize('NFC'));
+    if (!key || /^\s*\[\s*\]\s*(#.*)?$/.test(key[1])) return [];
+    const regras = readRegrasInvioláveis(repoPath);
+    return regras.length ? regras : null;
 }
 
 /**
  * Campos do state.json: { run_level, run_level_reasons }, ou {} quando a Run fica sem nível
- * (flag desligada no despacho, sessão que saiu com erro, ou falha aqui).
+ * (flag desligada no despacho, sessão que se sabe ter saído com erro, ou falha aqui).
+ * Sem --follow o código de saída não é conhecido: vale o diff que a sessão deixou.
  * @param input {run, state, outcome, repoPath, findMergeBase(worktree, base), hasSiblingWorktree()}
  */
 function stateFields({ run, state, outcome = {}, repoPath, findMergeBase, hasSiblingWorktree }) {
     const ctx = run.signal_ctx;
+    const previous = state.run_level ? { level: state.run_level, reasons: state.run_level_reasons } : null;
+    const fields = ({ level, reasons }) => ({ run_level: level, run_level_reasons: reasons });
+    if (run.run_level_qa) return fields(runLevel.decideRunLevel({ ticket: [runLevel.REASONS.RECUSA_QA], diff: [], previous }));
     if (!ctx?.run_level_ticket || (outcome.exitCode !== undefined && outcome.exitCode !== 0)) return {};
     try {
         let changedFiles = null;
@@ -46,16 +62,15 @@ function stateFields({ run, state, outcome = {}, repoPath, findMergeBase, hasSib
             if (mergeBase) changedFiles = changedFilesSince(ctx.worktree_path, mergeBase);
         } catch { /* diff não lido: Completo */ }
         const qaRefused = state.qa_retry_count > 0 || (Array.isArray(state.qa_rejections) && state.qa_rejections.length > 0);
-        const { level, reasons } = runLevel.decideRunLevel({
+        return fields(runLevel.decideRunLevel({
             ticket: [...ctx.run_level_ticket, ...(qaRefused ? [runLevel.REASONS.RECUSA_QA] : [])],
             diff: runLevel.diffReasons({ changedFiles, regras: readRegras(repoPath) }),
-            previous: state.run_level ? { level: state.run_level, reasons: state.run_level_reasons } : null,
-        });
-        return { run_level: level, run_level_reasons: reasons };
+            previous,
+        }));
     } catch (e) {
         console.error('[nivel] falha classificando (Run fica sem nível):', e.message);
         return {};
     }
 }
 
-module.exports = { ticketPart, stateFields };
+module.exports = { ticketPart, qaPart, readRegras, stateFields };

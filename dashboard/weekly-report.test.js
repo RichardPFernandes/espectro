@@ -811,20 +811,24 @@ test('levelCells: run sem preço ou com preço parcial aparece como sem mediçã
     const partial = lv(2, 'leve', { usd: 1 });
     partial.state.cost_tracking.nodes.plan.runs_without_cost = 1;
     const only = W.levelCells(W.levelCosts([lv(1, 'leve', { usd: null }), partial], env()).rows[0]);
-    assert.strictEqual(only.usd, 'sem medição');
+    assert.deepStrictEqual([only.usd, only.rework], ['sem medição', 'sem medição']);
+    const nulo = lv(4, 'leve', { usd: 1, nodes: { implement: { cost_usd: null, attempts: [{ cost: { usd: null } }] } } });
+    nulo.state.cost_tracking.totals.cost_usd = null;
+    const semPreco = W.levelCells(W.levelCosts([nulo], env()).rows[0]);
+    assert.deepStrictEqual([semPreco.usd, semPreco.rework], ['sem medição', 'sem medição']);
     const semCusto = W.levelCells(W.levelCosts([lv(1, 'leve', { usd: null })], env()).rows[0]);
     assert.deepStrictEqual(semCusto, { usd: 'sem medição', rework: 'sem medição', pass: 'sem medição' });
     const mixed = W.levelCells(W.levelCosts([lv(1, 'leve', { usd: null }), lv(3, 'leve', { usd: 2 })], env()).rows[0]);
-    assert.strictEqual(mixed.usd, 'mediana US$ 2,00 imputado · média US$ 2,00 imputado +1 sem medição');
+    assert.strictEqual(mixed.usd, 'mediana US$ 2,00 · média US$ 2,00 +1 sem medição');
     assert.strictEqual(mixed.pass, '100% (1 de 1) +1 sem medição');
-    assert.ok(!/US\$ 0,00/.test(JSON.stringify([only.usd, semCusto])));
+    assert.ok(!/US\$ 0,00/.test(JSON.stringify([only, semCusto, semPreco])));
 });
 
 test('copyText: bloco por nível, com nível desconhecido em "Sem nível" e os motivos de completo', () => {
     const list = [lv(1, 'leve', { usd: 2 }), lv(2, 'completo', { usd: 4 }, ['DIFF_CONFIG']), lv(3, 'outro', { usd: 1 })];
     const t = W.copyText(W.buildReport(list, env(), { win: 'cur', now: NOW }), '');
-    assert.match(t, /^Por nível da run \(09–15\/11\/2026, 2 de 3 runs concluídos com nível\):$/m);
-    assert.match(t, /^ {2}Leve \(n = 1\): custo mediana US\$ 2,00 imputado/m);
+    assert.match(t, /^Por nível da run \(09–15\/11\/2026, 2 de 3 runs concluídos com nível; USD imputado\):$/m);
+    assert.match(t, /^ {2}Leve \(n = 1\): custo mediana US\$ 2,00 ·/m);
     assert.match(t, /^ {2}Sem nível \(n = 1\): custo/m);
     assert.match(t, /^ {2}Motivos de completo: configuração 1\.$/m);
     const vazio = W.copyText(W.buildReport([], env(), { win: 'cur', now: NOW }), '');

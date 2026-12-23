@@ -354,7 +354,7 @@
     REGRA_INVIOLAVEL: 'regra inviolável', TICKET_NAO_LIDO: 'ticket não lido', DIFF_NAO_LIDO: 'diff não lido', REGRAS_NAO_LIDAS: 'regras não lidas', JA_ERA_COMPLETO: 'já era completo' };
   const levelOf = r => (['leve', 'completo'].includes(r?.state?.run_level) ? r.state.run_level : '');
   function reworkUsdOf(r) {
-    if (!costOf(r)) return null;
+    if (TICKET_METRICS.usd(r) == null) return null; // sem preço completo, nem o retrabalho é conhecido
     const rows = reworkBaseline([r], []).rows;
     return rows.some(x => x.usd.v == null || x.usd.unknown) ? null : sum(rows.map(x => x.usd.v));
   }
@@ -373,7 +373,7 @@
   }
   function levelCells(row) {
     const more = m => (m.unknown ? ` +${m.unknown} sem medição` : '');
-    const cell = m => (!row.n ? 'nenhum run' : m.known ? `mediana ${imputed(m.median)} · média ${imputed(m.mean)}${more(m)}` : 'sem medição');
+    const cell = m => (!row.n ? 'nenhum run' : m.known ? `mediana ${money(m.median)} · média ${money(m.mean)}${more(m)}` : 'sem medição');
     return { usd: cell(row.usd), rework: cell(row.rework),
       pass: !row.n ? 'nenhum run' : row.pass.known ? `${Math.round((row.pass.passed / row.pass.known) * 100)}% (${row.pass.passed} de ${row.pass.known})${more(row.pass)}` : 'sem medição' };
   }
@@ -616,7 +616,7 @@
     L.push(`Custo por ticket entregue (${M.range}, n = ${plural(T.rows[0].n, 'ticket', 'tickets')} em ${plural(T.runs, 'run somado', 'runs somados')}): soma todos os runs do ticket e os ciclos de recusa de QA; sem meta definida (D6 em aberto).`);
     for (const x of T.rows) { const c = ticketCostCells(x); L.push(`  ${x.label} (n = ${x.n}): ${c.usd} · ${c.tokens} · ${c.ms}`); }
     const V = M.levels;
-    L.push(`Por nível da run (${M.range}, ${V.classified} de ${plural(V.n, 'run concluído', 'runs concluídos')} com nível):`);
+    L.push(`Por nível da run (${M.range}, ${V.classified} de ${plural(V.n, 'run concluído', 'runs concluídos')} com nível; USD imputado):`);
     for (const x of V.rows) { const c = levelCells(x); L.push(`  ${x.label} (n = ${x.n}): custo ${c.usd}; retrabalho ${c.rework}; primeira passada ${c.pass}`); }
     L.push(`  Motivos de completo: ${levelReasonLine(V)}.`);
     L.push('Linha para a série semanal (roadmap/ACOMPANHAMENTO.md):', seriesRow(five, M.week));

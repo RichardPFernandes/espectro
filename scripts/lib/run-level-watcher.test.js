@@ -21,6 +21,7 @@ delete process.env.WATCHER_RUN_LEVEL;
 global.fetch = async () => { throw new Error('fetch não deveria ser chamado neste teste'); };
 
 const watcher = require('../readmine-watcher');
+const observe = require('./run-level-observe');
 
 const wt = id => path.join(repo, '.claude', 'worktrees', String(id));
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
@@ -105,4 +106,44 @@ test('sem nível: flag desligada, valor inválido, sessão com erro e outro nó'
         assert.ok(!('run_level' in s) && !('run_level_reasons' in s), `${id}: sem nível no estado`);
         if (id === 92007) assert.deepStrictEqual(Object.keys(run.signal_ctx).sort(), ['base', 'worktree_path'], 'ledger como antes da flag');
     }
+});
+
+test('recusa de QA vista só no fetch_ticket: a Run nova nasce completa e o implement não rebaixa', () => {
+    const { dir, ticket } = setup(92011);
+    process.env.WATCHER_RUN_LEVEL = 'observe';
+    const run = watcher.startCostRun(92011, { agent: 'claude', nodes: ['fetch_ticket', 'plan'], sessionId: 'qa',
+        signalContext: { ticket, worktreePath: wt(92011), base: 'main', isRecusaQA: true } });
+    delete process.env.WATCHER_RUN_LEVEL;
+    watcher.finishCostRun(92011, 'qa', run.started_at_ms + 10, { exitCode: 0 });
+    assert.deepStrictEqual(levelOf(dir), ['completo', ['RECUSA_QA']]);
+    implement(92011, ticket, ['src/a.js']); // já em "Em Desenvolvimento"
+    assert.deepStrictEqual(levelOf(dir), ['completo', ['RECUSA_QA']]);
+});
+
+test('regras do consumidor: arquivo ou formato que não se lê é null; ausência declarada é lista vazia', () => {
+    const base = fs.mkdtempSync(path.join(root, 'regras-'));
+    const yaml = path.join(base, 'memory', 'project.yaml');
+    assert.deepStrictEqual(observe.readRegras(base), [], 'sem project.yaml');
+    for (const [text, esperado] of [
+        ['nome: x\n', []], ['regras_invioláveis: []\n', []],
+        ['regras_invioláveis:\n  - "Nunca mudar frete.js"\n', ['Nunca mudar frete.js']],
+        ['regras_invioláveis:\n- "Nunca mudar frete.js"\n', null], ['regras_invioláveis:\n    - "Nunca mudar frete.js"\n', null],
+        ['regras_invioláveis: ["Nunca mudar frete.js"]\n', null],
+        ['regras_invioláveis:\n  - "Nunca mudar frete.js"\n'.normalize('NFD'), null], ['\0\0', null],
+    ]) {
+        write(yaml, text);
+        assert.deepStrictEqual(observe.readRegras(base), esperado, JSON.stringify(text));
+    }
+    fs.rmSync(yaml); fs.mkdirSync(yaml);
+    assert.strictEqual(observe.readRegras(base), null, 'project.yaml é um diretório');
+});
+
+test('repo irmão com worktree do ticket: diff não lido, completo', () => {
+    const { ticket } = setup(92012);
+    process.env.WATCHER_RUN_LEVEL = 'observe';
+    const part = observe.ticketPart(ticket, false);
+    delete process.env.WATCHER_RUN_LEVEL;
+    const f = observe.stateFields({ run: { signal_ctx: { worktree_path: wt(92012), base: 'main', ...part } }, state: {},
+        repoPath: repo, findMergeBase: () => 'HEAD', hasSiblingWorktree: () => true });
+    assert.deepStrictEqual(f, { run_level: 'completo', run_level_reasons: ['DIFF_NAO_LIDO'] });
 });

@@ -3877,7 +3877,7 @@ function cliResultLogText(ticketId, run) {
 // .attempts[].signals); nada aqui classifica, roteia ou altera o despacho. Coleta
 // best-effort: qualquer falha vira UNKNOWN com causa e o nó/despacho segue igual.
 function prospectiveSignalsForRun(agent, nodes, signalContext) {
-    if (agent !== 'claude' || nodes[nodes.length - 1] !== 'implement') return {};
+    if (agent !== 'claude' || nodes[nodes.length - 1] !== 'implement') return runLevelObserve.qaPart(signalContext);
     const out = { signals_prospective: { status: 'UNKNOWN', cause: 'COLLECTION_FAILED', groups: [] } };
     if (!signalContext?.ticket || !signalContext.worktreePath) {
         out.signals_prospective.cause = 'NO_SIGNAL_CONTEXT';

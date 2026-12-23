@@ -30,6 +30,9 @@ const RISK_KINDS = Object.freeze({
     sensitive: REASONS.SENSIVEL, schema: REASONS.SCHEMA, behavior: REASONS.COMPORTAMENTO, config: REASONS.CONFIG,
 });
 
+// A lista dos sinais não casa "autenticação" nem "autorização"; mudá-la mexeria na PRI-222.
+const LEVEL_TERMS = ['autentic', 'autoriza'];
+
 // WATCHER_RUN_LEVEL: off (padrão) ou observe, que classifica e grava sem mudar o caminho.
 function runLevelMode(env = process.env) {
     const mode = (env.WATCHER_RUN_LEVEL || 'off').toLowerCase();
@@ -45,7 +48,7 @@ function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}, policy
     if (requested === COMPLETO) out.push(REASONS.PEDIDO);
     if (isRecusaQA === true) out.push(REASONS.RECUSA_QA);
     if (typeof isRecusaQA !== 'boolean' || typeof ticketText !== 'string' || !ticketText.trim()) out.push(REASONS.SEM_TICKET);
-    else if (mentionsSensitiveTerm(ticketText, policy.sensitive_terms)) out.push(REASONS.TERMO);
+    else if (mentionsSensitiveTerm(ticketText, [...policy.sensitive_terms, ...LEVEL_TERMS])) out.push(REASONS.TERMO);
     return out;
 }
 

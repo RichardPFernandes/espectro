@@ -20,6 +20,7 @@ for (const [nome, over, reason] of [
     ['a pessoa pede', { ticket: { requested: 'completo' } }, R.PEDIDO],
     ['recusa de QA', { ticket: { isRecusaQA: true } }, R.RECUSA_QA],
     ['termo sensível no ticket', { ticket: { ticketText: 'Trocar a SENHA do usuário' } }, R.TERMO],
+    ['autenticação ou autorização no ticket', { ticket: { ticketText: 'Rever a autorização do pedido' } }, R.TERMO],
     ['diff sensitive', { diff: { changedFiles: ['backend/svc-a/src/auth/guard.js'] } }, R.SENSIVEL],
     ['diff schema', { diff: { changedFiles: ['backend/svc-a/src/main/resources/db/migration/V2__x.sql'] } }, R.SCHEMA],
     ['diff behavior', { diff: { changedFiles: ['CLAUDE.md'] } }, R.COMPORTAMENTO],
