@@ -1288,6 +1288,7 @@
           "description": "A única pergunta que a entrega leve pode fazer; a resposta fica em human_inputs e human_input_interpretations.",
           "properties": { "text": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } }, "asked_at": { "type": "string" } }
         },
+        "message": { "type": "string", "description": "Mensagem da pessoa lida logo antes do fechamento." },
         "commit": { "type": "string" }
       }
     },

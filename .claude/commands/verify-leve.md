@@ -18,7 +18,8 @@ a conferência reprova a Run.
    `memory/runs/$ARGUMENTS/evidence/`. Prefira JUnit XML (surefire;
    `node --test --test-reporter=junit --test-reporter-destination=<arquivo>`;
    `pytest --junitxml=<arquivo>`): log de texto não confirma resultado.
-   Teste que falha nesses relatórios reprova a Run, mesmo que não seja de um AC.
+   Teste que falha nesses relatórios reprova a Run, mesmo que não seja de um AC
+   e mesmo que já falhasse antes. Ao repetir um teste, grave por cima do mesmo arquivo.
 4. Se `PRISMA_UI_VERIFY=on` e o diff tocar a interface, siga
    `$PRISMA_ROOT/.claude/commands/verify-ui.md`; `FALHOU` ou UNKNOWN é FAIL do AC visual.
 5. Escreva `memory/runs/$ARGUMENTS/acceptance-evidence.json`, com todo AC ativo uma vez:
@@ -44,5 +45,5 @@ a conferência reprova a Run.
    não troque FAIL por outro resultado.
 7. Rode `node "$PRISMA_ROOT/scripts/light-run.js" conclude memory/runs/$ARGUMENTS` e pare.
    Restrição quebrada, teste antigo enfraquecido ou outro defeito que não cabe num AC:
-   acrescente `--fail="<o que está errado, com o arquivo>"` (pode repetir), e a Run reprova.
+   acrescente `--fail="<o que está errado, com o arquivo>"` (com o `=`; pode repetir), e a Run reprova.
    É ele que decide PASS ou FAIL, conferindo a matriz contra os relatórios. Não faça commit.

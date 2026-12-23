@@ -49,11 +49,12 @@ test('recibo: AC não automatizado aparece como tal e na validação manual, e "
 });
 
 test('recibo: valor de variável, senha, token e credencial em URL não saem; o resto do comando fica', () => {
-    const command = `API_TOKEN=segredo1 X="segredo2 y" mvn -Dtest=PedidoTest --password=segredo3 -H "Authorization: Bearer segredo4" https://u:segredo5@h/x`;
+    const command = `API_TOKEN=segredo1 DB_SENHA="segredo2 y" ENV=ci mvn -Dtest=PedidoTest --password=segredo3 --token segredo7 -H "Authorization: Bearer segredo4" https://u:segredo5@h/x; curl -u bob:segredo8 h; mysql -psegredo9`;
     const text = buildReceipt({ state: {}, matrix: { results: { 'AC-01': { verdict: 'PASS' }, 'AC-02': { verdict: 'NOT_AUTOMATED' } }, data: { coverage: {
         'AC-01': { evidence: [{ description: 'T#a', type: 'automated-test', result: 'PASS', command }] }, 'AC-02': { justification: 'senha: segredo6 na tela' } } } } });
     assert.doesNotMatch(text, /segredo/);
-    assert.match(text, /API_TOKEN=\[oculto\] X=\[oculto\] mvn -Dtest=PedidoTest/);
+    assert.match(text, /API_TOKEN=\[oculto\] DB_SENHA=\[oculto\] ENV=ci mvn -Dtest=PedidoTest --password=\[oculto\] --token \[oculto\] /);
+    assert.match(text, /\| AC-01 \| PASS \| T#a \(`.*`\) \|/);
 });
 
 test('repo irmão com worktree: nem começa como Leve', () => {
@@ -62,6 +63,21 @@ test('repo irmão com worktree: nem começa como Leve', () => {
         const ticket = { id: 7, subject: 'x', description: 'Ordenar pedidos.' };
         assert.deepStrictEqual([startsLight(ticket, false, null), startsLight(ticket, false, null, () => true)], [true, false]);
     } finally { delete process.env.WATCHER_RUN_LEVEL; }
+});
+
+test('conclude só aceita --fail="texto": argumento torto sai com 2 e não grava nada', () => {
+    const cli = (...a) => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'light-run.js'), 'conclude', tmp, ...a], { encoding: 'utf8' });
+    for (const args of [['--fail', 'restrição quebrada'], ['--fail='], ['--fail= '], ['--motivo=x']]) {
+        const r = cli(...args);
+        assert.strictEqual(r.status, 2, args.join(' '));
+        assert.match(r.stderr, /Nada foi gravado/);
+    }
+});
+
+test('JUnit: <error> dentro da saída de um teste que passou não é falha', () => {
+    const { parseJUnitXml } = require('./lib/acceptance-evidence');
+    const xml = '<testsuite><testcase classname="A" name="ok"><system-out><![CDATA[<error code="1"/></testcase>]]></system-out></testcase><testcase classname="A" name="ruim"><failure>x</failure></testcase></testsuite>';
+    assert.deepStrictEqual(parseJUnitXml(xml).map(c => [c.name, c.outcome]), [['ok', 'PASS'], ['ruim', 'FAIL']]);
 });
 
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {

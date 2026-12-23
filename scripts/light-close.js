@@ -51,6 +51,11 @@ async function commitDelivery({ state, worktreePath, taskId, title, run }) {
     if (lightRun.deliveryChanged(worktreePath, state.light.delivery) || (await pending()).length) {
         throw new Error(`o commit de ${taskId} não ficou igual ao que foi conferido (impressão ${digest.slice(0, 12)}); veja se um hook de commit mudou arquivos`);
     }
+    const committed = (await list('diff', '--name-only', '-z', '--no-renames', state.light.delivery.merge_base, 'HEAD')).sort();
+    if (committed.join('\0') !== files.join('\0')) {
+        const missing = files.filter(f => !committed.includes(f));
+        throw new Error(`o commit de ${taskId} não tem os mesmos arquivos da conferência (${missing.length ? `faltou ${missing.join(', ')}; está no .gitignore?` : `sobrou ${committed.filter(f => !files.includes(f)).join(', ')}`})`);
+    }
     return (await git('rev-parse', 'HEAD')).trim();
 }
 

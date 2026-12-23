@@ -97,13 +97,15 @@ async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRec
     if (message) {
         const last = (state.human_input_interpretations || []).at(-1);
         if (last?.action !== 'resume' || last.message_hash !== messageHash(message)) {
-            const reason = 'Chegou uma mensagem sua antes do fechamento. O commit e o PR esperam: diga se é para fechar assim ou o que mudar.';
+            const reason = 'Chegou uma mensagem sua antes do fechamento. O commit e o PR esperam. Responda se é para fechar como está ou para voltar à entrega, e o que mudar nela.';
             Object.assign(state, { status: 'blocked', blocked_reason: reason, updated_at: at });
             lightRun.note(state, 'commit', reason, at, 'watcher');
             save();
             return { result: { action: 'skip', reason: 'mensagem_antes_do_fechamento', status: 'blocked', taskId, node: 'commit' } };
         }
         humanInput.consume();
+        state.light.message = message; // vai ao recibo
+        save();
     }
     return { result: await closeLightRun({ ticket, taskId, state, dir, worktreePath, base, repoPath, save, ...closeDeps }) };
 }

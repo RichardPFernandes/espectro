@@ -29,10 +29,10 @@ Portão é a conferência que o watcher faz entre dois nós antes de despachar o
 humano. O `build-validator.js` roda `mvn compile` antes do `implement`, e o `churn-detector.js`
 conta quantas rodadas mexeram no mesmo arquivo. O `review-result.js` guarda o veredito da revisão
 em duas dimensões, e o `acceptance-evidence.js` mostra, por AC, como ele foi implementado e testado.
-O `run-level.js` diz se a Run é Leve ou Completa. Com a flag ligada, a Leve troca plano, revisão
-e teste por duas sessões, entrega e conferência (`light-run.js`), e fecha por script (`light-close.js`).
 
-Plano e churn não têm flag. O build roda por padrão e `SKIP_PRE_BUILD_VALIDATION=true` o pula. O portão de spec está em `spec`.
+O `run-level.js` diz se a Run é Leve ou Completa. Com a flag ligada, a Leve troca plano, revisão
+e teste por entrega e conferência (`light-run.js`), e fecha por script (`light-close.js`). Plano e
+churn não têm flag; `SKIP_PRE_BUILD_VALIDATION=true` pula o build. O portão de spec está em `spec`.
 
 ## Propósito
 
@@ -53,9 +53,9 @@ trava para sempre nem decide por ela. O que ele não conseguiu conferir aparece 
 | PORTOES-R07 | Cada AC ativo precisa de evidência, conferida contra o arquivo e o relatório de teste, não só contra o resultado declarado. FAIL e BLOCKED reprovam; não automatizado com justificativa vira aviso. | "Passou" escrito pelo agente não prova que rodou. |
 | PORTOES-R08 | Com `PRISMA_UI_VERIFY=on`, diff que toca a interface passa por navegador real; dado ausente nunca vira aprovação. Desligada, o veredito é `SKIPPED`. | O custo só se paga quando há tela. |
 | PORTOES-R09 | Com `WATCHER_RUN_LEVEL` em `observe` ou `on`, a Run ganha nível, sem LLM: Completo se a pessoa pede (linha "Nível da Run: completo" no ticket), se é recusa de QA, se o ticket cita termo sensível, se o diff toca área sensível, banco, instrução ou memória, ou configuração, ou se toca arquivo citado em regra inviolável do consumidor. `.java` só conta como banco se o conteúdo, antes ou depois, tem marca de persistência. Fora disso, Leve. Os motivos ficam gravados em código. | O risco só era classificado no `verify`, depois de quase tudo pago. |
-| PORTOES-R10 | Em `observe` o nível não muda a Run. Em `on`, o ticket novo sem motivo de Completo faz a entrega na mesma sessão do `/fetch-ticket`, e outra sessão, que recebe só a spec, o diff e o caminho dos testes, confere. Desligada ou inválida, a flag não deixa campo no estado. | Duas sessões em vez do ciclo inteiro; quem confere não lê o relato de quem fez. |
+| PORTOES-R10 | Em `observe` o nível não muda a Run. Em `on`, o ticket novo sem motivo de Completo faz a entrega na mesma sessão do `/fetch-ticket`, e outra sessão, que recebe só a spec, o diff e o caminho dos testes, confere. Com worktree em repo irmão nunca começa Leve. Desligada ou inválida, a flag não deixa campo no estado. | Duas sessões em vez do ciclo inteiro; quem confere não lê o relato de quem fez. |
 | PORTOES-R11 | O diff da Leve é reclassificado antes da conferência e antes do fechamento. Risco, recusa de QA ou flag desligada no meio levam a Run ao `plan`, como Completa, com o motivo e o diff no lugar. Spec sem AC numerado nem começa como Leve. | O nível do ticket é palpite; o do diff é fato. |
-| PORTOES-R12 | A conferência só passa com cada AC ativo provado por teste em relatório gerado depois que ela começou, ou declarado não automatizado com motivo (ao menos um tem de ser provado), sobre a spec selada e o mesmo código que foi a ela. Reprovam também teste que falhou fora dos ACs, restrição quebrada, decisão que muda critério e commit na branch com arquivo fora do diff. Reprovou, volta à entrega uma vez; na segunda, a Run para e chama a pessoa. | Sem revisão no meio, aviso não pode virar aprovação. |
+| PORTOES-R12 | A conferência só passa com cada AC ativo provado por teste em relatório gerado depois que ela começou, ou declarado não automatizado com motivo (ao menos um tem de ser provado), sobre a spec selada e o mesmo código que foi a ela. Reprovam também teste que falhou fora dos ACs, restrição quebrada, decisão que muda critério e commit na branch que não seja o do fechamento. Reprovou, volta à entrega uma vez; na segunda, a Run para e chama a pessoa. | Sem revisão no meio, aviso não pode virar aprovação. |
 | PORTOES-R13 | A entrega leve pode parar a Run uma vez, com a contradição e ao menos duas opções. Respondida, não pergunta de novo. | Uma rodada da prova de valor morreu perguntando. |
 | PORTOES-R14 | O fechamento repete a conferência e, sem LLM, faz commit só do que foi conferido, push, PR em draft com o recibo (critérios, prova, custo e o que falta validar à mão) e move o ticket. Mensagem da pessoa ainda não lida segura o fechamento. Rodar de novo não repete commit nem PR. Falha para a Run com o motivo. Sem credencial, fica o commit local. | Fechar não pede julgamento, e custava uma sessão. |
 

@@ -43,7 +43,7 @@ fs.mkdirSync(binDir);
 git(tmp, 'init', '-q', '--bare', remote);
 git(tmp, 'init', '-q', '-b', 'development', repo);
 git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't'); git(repo, 'config', 'commit.gpgsign', 'false');
-write(path.join(repo, '.gitignore'), 'memory\n.claude/\n.env\n');
+write(path.join(repo, '.gitignore'), 'memory\n.claude/\n.env\ngerado/\n');
 write(path.join(repo, '.gitattributes'), '* text\n');
 write(path.join(repo, 'src/pedidos.js'), 'exports.listar = p => p;\n');
 write(path.join(repo, '.claude/spec-hash-config.json'), fs.readFileSync(path.join(PRISMA_ROOT, '.claude/spec-hash-config.json'), 'utf8'));
@@ -284,7 +284,10 @@ test('AC-05: sem prova, com relatório velho, com teste que não rodou ou com c�
         [94048, [['write', 'test/pedidos.test.js', `${TEST}test('comportamento antigo', () => assert.ok(false));\n`]], x => conference(x), /TEST_BROKEN: .*comportamento antigo/],
         [94049, [], x => [['junit'], ['matrix', matrix(x)], ['cli', 'conclude', ['--fail=restrição quebrada em src/pedidos.js']]], /REJECTED: restrição quebrada/],
         // Arquivo commitado pela sessão e apagado do disco: não está no diff, mas iria no push.
-        [94051, [['write', 'package.json', '{}'], ['git', ['add', 'package.json']], ['git', ['commit', '-qm', 'x']], ['git', ['rm', '-q', 'package.json']]], x => conference(x), /COMMIT_OUTSIDE_DELIVERY: .*package\.json/],
+        [94051, [['write', 'package.json', '{}'], ['git', ['add', 'package.json']], ['git', ['commit', '-qm', 'x']], ['git', ['rm', '-q', 'package.json']]], x => conference(x), /COMMIT_OUTSIDE_CLOSE/],
+        // Relatório com falha numa subpasta, como a do surefire copiada para evidence/.
+        [94052, [], x => [['junit'], ['write', `memory/runs/${x}-ordenar/evidence/surefire/TEST-B.xml`, '<testsuite><testcase classname="B" name="c"><failure/></testcase></testsuite>'],
+            ['matrix', matrix(x)], ['cli', 'conclude']], /TEST_BROKEN: .*B#c/],
         [94046, [], x => [['junit'], ['matrix', { 'AC-01': pass(x, 'mais novo primeiro') }], ['cli', 'conclude']], /AC_WITHOUT_EVIDENCE: AC-02/],
     ];
     for (const [id, before, steps, code] of casos) {
@@ -380,6 +383,15 @@ test('mensagem da pessoa antes do fechamento para a Run; só fecha depois que el
     assert.strictEqual(res.action, 'dispatched', JSON.stringify(res));
     const done = JSON.parse(fs.readFileSync(path.join(r.archived, 'state.json'), 'utf8'));
     assert.deepStrictEqual([done.human_inputs.at(-1).content, prs.length], [text, 1]);
+});
+
+test('arquivo conferido que o .gitignore esconderia para o fechamento, em vez de sumir do PR', async () => {
+    const id = 94075;
+    const r = begin(id, [[['fetch'], ...delivery([['write', 'gerado/x.js', '1;\n'], ['git', ['add', '-f', 'gerado/x.js']]])], conference(id)]);
+    await r.tick(); await r.tick();
+    assert.strictEqual((await r.tick()).reason, 'fechamento_leve_parou');
+    assert.match(r.state().blocked_reason, /faltou gerado\/x\.js/);
+    assert.strictEqual(prs.length, 0);
 });
 
 test('sem credencial do Bitbucket: commit local e recibo na pasta da Run, sem push nem mudança no ticket', async () => {

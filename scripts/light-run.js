@@ -111,27 +111,28 @@ function untestedAcs(matrix, { root, runDir }) {
         .map(([id]) => ({ code: 'NO_TEST_PROOF', message: `${id} está em PASS sem teste confirmado por relatório; aponte o teste ou marque NOT_AUTOMATED, com o motivo.` }));
 }
 
-const xmlIn = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => /\.xml$/i.test(n)).map(n => path.join(dir, n)) : []);
+const xmlIn = (dir, recursive = false) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive }).filter(n => /\.xml$/i.test(n)).map(n => path.join(dir, n)) : []);
 
 // Teste que falhou nos relatórios desta conferência reprova, mesmo sem ser de um AC: não há outra revisão depois.
+// Entram os de evidence/ e os que estão ao lado de um relatório citado (a pasta do surefire, por exemplo).
 function brokenTests(data, { root, runDir, since }) {
-    const files = new Set(xmlIn(path.join(runDir, 'evidence')).filter(f => fs.statSync(f).mtimeMs >= since));
+    const dirs = new Set();
     for (const c of Object.values(data?.coverage || {})) {
         for (const ev of Array.isArray(c?.evidence) ? c.evidence : []) {
             const abs = artifactPath(ev, { root, runDir });
-            if (abs) for (const f of fs.statSync(abs).isDirectory() ? xmlIn(abs) : [abs]) files.add(f);
+            if (abs && fs.statSync(abs).isDirectory()) dirs.add(abs);
+            else if (abs && /\.xml$/i.test(abs)) dirs.add(path.dirname(abs));
         }
     }
-    const broken = [...files].filter(f => /\.xml$/i.test(f)).flatMap(f => acceptance.parseJUnitXml(fs.readFileSync(f, 'utf8')))
+    const files = new Set([...xmlIn(path.join(runDir, 'evidence'), true), ...[...dirs].flatMap(d => xmlIn(d))].filter(f => fs.statSync(f).mtimeMs >= since));
+    const broken = [...files].flatMap(f => acceptance.parseJUnitXml(fs.readFileSync(f, 'utf8')))
         .filter(c => c.outcome === 'FAIL').map(c => `${c.classname}#${c.name}`);
     return [...new Set(broken)];
 }
 
-/** Arquivos de commit feito na branch por quem não é o fechamento. Não aparecem no diff do worktree se foram desfeitos. */
-function strayCommitFiles(worktreePath, { delivery, commit }) {
-    const range = ['HEAD', `^${delivery.merge_base}`, ...(commit ? [`^${commit}`] : [])];
-    return [...new Set(gitZ(worktreePath, ['log', '--format=', '--name-only', '--no-renames', '-m', '-z', ...range]).map(f => f.trim()))]
-        .filter(f => f && !delivery.files.includes(f));
+/** Commits da branch que não são do fechamento: o conteúdo deles não foi conferido e iria no push. */
+function strayCommits(worktreePath, { delivery, commit }) {
+    return gitZ(worktreePath, ['log', '--format=%h', '-z', 'HEAD', `^${delivery.merge_base}`, ...(commit ? [`^${commit}`] : [])]);
 }
 
 function artifactPath(ev, { root, runDir }) {
@@ -182,8 +183,8 @@ function checkConference(runDir, state) {
     if (!delivery) fail('DELIVERY_MISSING', 'Sem a foto do diff que foi à conferência.');
     else if (deliveryChanged(root, delivery)) fail('CODE_CHANGED', 'O código mudou depois que a conferência começou; o que foi conferido não é o que iria ao commit.');
     if (delivery) {
-        const stray = strayCommitFiles(root, state.light);
-        if (stray.length) fail('COMMIT_OUTSIDE_DELIVERY', `A branch tem commit com arquivo fora do diff entregue (${stray.join(', ')}): desfaça com git reset, sem perder o worktree.`);
+        const stray = strayCommits(root, state.light);
+        if (stray.length) fail('COMMIT_OUTSIDE_CLOSE', `A branch tem commit que não é do fechamento (${stray.join(', ')}): desfaça com git reset ${state.light.commit || delivery.merge_base}, que mantém os arquivos.`);
     }
 
     const file = path.join(runDir, acceptance.FILE);
@@ -370,6 +371,13 @@ if (require.main === module) {
     };
     if (!Object.hasOwn(commands, cmd || '') || !target) {
         console.error('Uso: node scripts/light-run.js start | deliver | check | conclude <run-dir> [--fail="…"]\n     node scripts/light-run.js question <run-dir> --question="…" --option="…" --option="…"');
+        process.exit(2);
+    }
+    // Argumento que não se entende não pode virar aprovação: um --fail perdido passaria a Run.
+    const allowed = { conclude: /^--fail=\s*\S/, question: /^--(question|option)=\s*\S/ }[cmd];
+    const unknown = rest.filter(a => !allowed?.test(a));
+    if (unknown.length) {
+        console.error(`Argumento inválido: ${unknown.join(' ')}. Use a forma --nome="texto". Nada foi gravado.`);
         process.exit(2);
     }
     let out;

@@ -4,13 +4,19 @@
 const acceptance = require('./acceptance-evidence');
 const specVersion = require('./spec-version');
 
-const cell = s => mask(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+const cell = s => String(s ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
 // O texto é da sessão e vai para fora: valor de variável, senha e token saem, mesmo os que o sanitizador
 // (que só conhece os segredos do ambiente) não reconhece.
+const SECRET = '(?:token|secret|senha|passw(?:or)?d|pwd|credential|(?:api|access|private|secret)[_-]?key|authorization)';
+const VALUE = `("[^"]*"|'[^']*'|[^\\s"'\`]+)`;
 const mask = s => String(s ?? '')
-    .replace(/(^|[\s;&|(])([A-Za-z_]\w*)=("[^"]*"|'[^']*'|\S+)/g, '$1$2=[oculto]')
-    .replace(/((?:token|secret|senha|passw(?:or)?d|api[_-]?key|authorization)[\w-]*["']?\s*[=:]\s*)(?:(?:bearer|basic)\s+)?("[^"]*"|'[^']*'|[^\s"']+)/gi, '$1[oculto]')
-    .replace(/(:\/\/)[^/\s@]+@/g, '$1[oculto]@');
+    .replace(/(:\/\/)[^/\s@]+@/g, '$1[oculto]@')
+    .replace(/\b(bearer|basic)\s+[\w.~+/=-]+/gi, '$1 [oculto]')
+    .replace(new RegExp(`(${SECRET}[\\w-]*["']?\\s*[=:]\\s*)(?!(?:bearer|basic) \\[)${VALUE}`, 'gi'), '$1[oculto]')
+    .replace(new RegExp(`(--?[\\w-]*${SECRET}[\\w-]*\\s+)${VALUE}`, 'gi'), '$1[oculto]')
+    .replace(/(\s-u\s*|\s--user[\s=]+)[^\s:]+:\S+/g, '$1[oculto]')
+    .replace(/(\bmysql\w*\b.*?\s-p)[^\s"']+/g, '$1[oculto]')
+    .replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, '[oculto]');
 const money = v => `US$ ${v.toFixed(2).replace('.', ',')}`;
 
 /** Custo das sessões. Nó sem preço deixa o total desconhecido, mesmo que os outros tenham preço. */
@@ -37,7 +43,7 @@ function buildReceipt({ state, matrix }) {
         return `| ${id} | ${verdict === 'NOT_AUTOMATED' ? 'não automatizado' : verdict} | ${cell(proof) || 'sem prova automática'} |`;
     });
     const manual = ids.filter(id => matrix.results[id].verdict === 'NOT_AUTOMATED')
-        .map(id => `- ${id}: ${cell(coverage[id]?.justification)}`);
+        .map(id => `- ${id}: ${cell(mask(coverage[id]?.justification))}`);
     const rework = Number(state.retries?.verify) || 0;
     const q = state.light?.question;
     return [
@@ -48,7 +54,8 @@ function buildReceipt({ state, matrix }) {
         '- Nível: Leve. Motivo: nem o ticket nem o diff tocam área de risco (regra sem IA).',
         `- Conferência: outra sessão, sem ver o relato da entrega${rework ? `; reprovou ${rework} vez antes de passar` : '; passou na primeira'}.`,
         `- Custo das sessões: ${costText(state.cost_tracking)}.`,
-        ...(q ? [`- Pergunta feita à pessoa: ${cell(q.text)}`] : []),
+        ...(q ? [`- Pergunta feita à pessoa: ${cell(mask(q.text))}`] : []),
+        ...(state.light?.message ? [`- Mensagem da pessoa antes do fechamento (o texto não muda o commit nem o PR): ${cell(mask(state.light.message))}`] : []),
         '',
         '| Critério | Resultado | Prova |',
         '| -- | -- | -- |',
