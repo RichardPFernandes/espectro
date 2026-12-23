@@ -1,0 +1,107 @@
+// node --test scripts/light-parts.test.js
+// F2.10, parte 2: as peças da Run Leve que o teste de ponta a ponta (light-run-watcher.test.js)
+// não varre caso a caso: custo do recibo, campo obrigatório do Redmine, texto do despacho,
+// leitura de `.java` e saída para o ciclo completo por recusa de QA.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { buildReceipt, costText } = require('./lib/light-receipt');
+const { requiredFields } = require('./light-close');
+const { fetchSegment } = require('./lib/fetch-segment');
+const { plainJavaCheck } = require('./lib/ticket-diff');
+const { lightStep } = require('./light-dispatch');
+const lightRun = require('./light-run');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-parts-'));
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test('custo do recibo: nó sem preço deixa o total desconhecido, nunca zero nem parcial', () => {
+    const casos = [
+        [undefined, /^desconhecido \(nenhuma sessão medida\)$/],
+        [{ nodes: { implement: { runs: 1, cost_usd: 1.5 }, verify: { runs: 1, cost_usd: 0.25 } } }, /^US\$ 1,75 em 2 sessões$/],
+        [{ nodes: { implement: { runs: 1, cost_usd: 9, cli_cost_usd: 1.2 }, verify: { runs: 1, cost_usd: 9, cli_cost_usd: 0.3 } } }, /^US\$ 1,50 em 2 sessões$/],
+        [{ nodes: { implement: { runs: 1, cost_usd: 1.5 }, verify: { runs: 1, cost_usd: null } } }, /^desconhecido \(sem preço em verify; 2 sessões\)$/],
+        [{ nodes: { implement: { runs: 2, cost_usd: 1.5, runs_without_cost: 1 } } }, /^desconhecido/],
+        [{ nodes: { implement: { runs: 2, cost_usd: 1.5, cli_cost_usd: 1, runs_without_cli_cost: 1, runs_without_tokens: 1 } } }, /^desconhecido/],
+    ];
+    for (const [ct, re] of casos) assert.match(costText(ct), re, JSON.stringify(ct));
+});
+
+test('recibo: AC não automatizado aparece como tal e na validação manual, e "|" não quebra a tabela', () => {
+    const text = buildReceipt({
+        state: { retries: { verify: 1 }, light: { question: { text: 'Qual vale?' } } },
+        matrix: {
+            results: { 'AC-01': { verdict: 'PASS' }, 'AC-02': { verdict: 'NOT_AUTOMATED' } },
+            data: { coverage: {
+                'AC-01': { evidence: [{ description: 'a|b', result: 'PASS', command: 'mvn test' }, { description: 'falhou', result: 'FAIL' }] },
+                'AC-02': { justification: 'ver na tela', evidence: [{ description: 'tela', result: 'NOT_AUTOMATED' }] },
+            } },
+        },
+    });
+    assert.match(text, /\| AC-01 \| PASS \| a\\\|b \(`mvn test`\) \|/);
+    assert.match(text, /\| AC-02 \| não automatizado \| sem prova automática \|/);
+    assert.match(text, /### Validação manual pendente\n- AC-02: ver na tela/);
+    assert.match(text, /reprovou 1 vez antes de passar/);
+    assert.match(text, /Pergunta feita à pessoa: Qual vale\?/);
+});
+
+test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {
+    const ticket = { custom_fields: [{ id: 1, name: 'Necessita Lib. Plano', value: '' }, { id: 2, name: 'Módulo', value: 'x' }, { id: 3, name: 'Outro', value: '' }] };
+    const body = errors => JSON.stringify({ errors });
+    assert.deepStrictEqual(requiredFields(ticket, body(['Necessita Lib. Plano não pode ficar vazio', 'Módulo inválido'])), [{ id: 1, value: '0' }]);
+    assert.deepStrictEqual(requiredFields(ticket, body(['Status inválido'])), []);
+    assert.deepStrictEqual(requiredFields(ticket, 'não é json'), []);
+});
+
+test('despacho do ticket novo: a Leve troca o /plan pela entrega e não leva as notas do plano', () => {
+    const specCheck = { result: { errors: [], warnings: [{ code: 'X', message: 'aviso' }] }, sourceLabel: 'descrição' };
+    const make = light => fetchSegment({ id: 7, light, specCheck, base: 'dev', prismaRoot: '/p' });
+    const full = make(false);
+    assert.deepStrictEqual(full.commands, ['/fetch-ticket 7', '/plan (use o task-id que acabou de gerar)']);
+    assert.match(full.extraNote, /^Ao terminar o \/plan, o handoff\.md[\s\S]*spec-enricher\.js memory\/spec\/7-spec\.md[\s\S]*NÃO rode o \/plan[\s\S]*Inclua no context\.md/);
+    const light = make(true);
+    assert.deepStrictEqual(light.commands, ['/fetch-ticket 7', '/implement-leve (use o task-id que acabou de gerar)']);
+    assert.match(light.extraNote, /^Run Leve: base do diff origin\/dev\. [\s\S]*NÃO rode o \/implement-leve/);
+    assert.doesNotMatch(light.extraNote, /handoff|enricher|context\.md/);
+});
+
+test('.java: marca de persistência no conteúdo atual ou no anterior, ou leitura que falha, não é "comum"', () => {
+    const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: tmp, encoding: 'utf8', stdio: 'pipe' }).trim();
+    const w = (f, t) => fs.writeFileSync(path.join(tmp, f), t);
+    git('init', '-q');
+    w('Servico.java', 'class Servico {}'); w('Era.java', '@Entity class Era {}'); w('Vira.java', 'class Vira {}'); w('Apagado.java', '@Table class Apagado {}');
+    git('add', '.'); git('commit', '-q', '-m', 'b');
+    const base = git('rev-parse', 'HEAD');
+    w('Servico.java', 'class Servico { int a; }'); w('Era.java', 'class Era {}'); w('Vira.java', 'import jakarta.persistence.Column; class Vira {}'); w('Novo.java', 'class Novo {}');
+    fs.rmSync(path.join(tmp, 'Apagado.java'));
+    const plain = plainJavaCheck(tmp, base);
+    assert.deepStrictEqual(['Servico.java', 'Novo.java', 'Era.java', 'Vira.java', 'Apagado.java'].map(plain), [true, true, false, false, false]);
+    assert.strictEqual(plainJavaCheck(tmp, 'sha-que-nao-existe')('Servico.java'), false);
+});
+
+test('recusa de QA depois do PR: a mesma Run volta como Completa, pelo plan, com a nota para quem assume', async () => {
+    const step = state => lightStep({
+        ticket: { id: 7, subject: 'x', description: 'Ordenar pedidos.' }, taskId: '7-x', state, dir: tmp, worktreePath: tmp, base: 'dev', isRecusaQA: false,
+        repoPath: tmp, writeState: () => {}, findMergeBase: () => null, hasSiblingWorktree: () => false,
+    });
+    process.env.WATCHER_RUN_LEVEL = 'on';
+    try {
+        const state = { node: 'implement', status: 'in_progress', qa_retry_count: 1, run_level: 'leve', run_level_reasons: [], history: ['fetch_ticket', 'implement', 'verify', 'commit'], light: { started_at: 'x' } };
+        const first = await step(state);
+        assert.deepStrictEqual([first.result.reason, state.node, state.run_level, state.run_level_reasons, lightRun.isLight(state)], ['run_level_completo', 'plan', 'completo', ['RECUSA_QA'], false]);
+        assert.match((await step(state)).note, /virou Completa \(RECUSA_QA\)[\s\S]*recusa de QA, ela é o critério principal/);
+        state.node = 'implement'; // depois do plan, o ciclo é o de sempre
+        assert.strictEqual(await step(state), null);
+    } finally { delete process.env.WATCHER_RUN_LEVEL; }
+});
+
+test('começa Leve só a Run recém-criada: replay, SPEC_CHANGE pendente, plan já feito e Completa ficam de fora', () => {
+    const base = { node: 'plan', history: ['fetch_ticket'] };
+    assert.strictEqual(lightRun.canStart(base), true);
+    for (const extra of [{ replayOf: 'a' }, { spec_change_pending: true }, { history: ['fetch_ticket', 'plan'] }, { run_level: 'completo' }, { light: {} }, { node: 'implement' }]) {
+        assert.strictEqual(lightRun.canStart({ ...base, ...extra }), false, JSON.stringify(extra));
+    }
+});

@@ -8,6 +8,8 @@ flags: [PRISMA_UI_VERIFY, SKIP_PRE_BUILD_VALIDATION, WATCHER_RUN_LEVEL]
 modulos:
   - scripts/lib/plan-scorer.js
   - scripts/lib/run-level*
+  - scripts/light-*
+  - scripts/lib/light-receipt.js
   - scripts/lib/ticket-diff.js
   - scripts/lib/build-validator.js
   - scripts/lib/pre-build-ai-fix.js
@@ -27,12 +29,10 @@ Portão é a conferência que o watcher faz entre dois nós antes de despachar o
 humano. O `build-validator.js` roda `mvn compile` antes do `implement`, e o `churn-detector.js`
 conta quantas rodadas mexeram no mesmo arquivo. O `review-result.js` guarda o veredito da revisão
 em duas dimensões, e o `acceptance-evidence.js` mostra, por AC, como ele foi implementado e testado.
+O `run-level.js` diz se a Run é Leve ou Completa. Com a flag ligada, a Leve troca plano, revisão
+e teste por duas sessões, entrega e conferência (`light-run.js`), e fecha por script (`light-close.js`).
 
-O `run-level.js` diz se a Run é Leve ou Completa; por enquanto só observa.
-
-Plano e churn não têm flag. O build roda por padrão e `SKIP_PRE_BUILD_VALIDATION=true` o pula.
-A verificação de UI é opcional: `PRISMA_UI_VERIFY` vem desligada e, sem ela, o veredito é
-`SKIPPED`. O portão de spec está em `spec`.
+Plano e churn não têm flag. O build roda por padrão e `SKIP_PRE_BUILD_VALIDATION=true` o pula. O portão de spec está em `spec`.
 
 ## Propósito
 
@@ -52,15 +52,20 @@ trava para sempre nem decide por ela. O que ele não conseguiu conferir aparece 
 | PORTOES-R06 | A revisão tem duas dimensões, aderência à spec e engenharia, e só passa com as duas em PASS. Decisão técnica sem registro, ou que muda comportamento, reprova. | Código bom que não faz o pedido não é entrega. |
 | PORTOES-R07 | Cada AC ativo precisa de evidência, conferida contra o arquivo e o relatório de teste, não só contra o resultado declarado. FAIL e BLOCKED reprovam; não automatizado com justificativa vira aviso. | "Passou" escrito pelo agente não prova que rodou. |
 | PORTOES-R08 | Com `PRISMA_UI_VERIFY=on`, diff que toca a interface passa por navegador real; dado ausente nunca vira aprovação. Desligada, o veredito é `SKIPPED`. | O custo só se paga quando há tela. |
-| PORTOES-R09 | Com `WATCHER_RUN_LEVEL=observe`, ao fim do `implement` a Run ganha nível, sem LLM: Completo se é recusa de QA (gravado já no `fetch_ticket`), se o ticket cita termo sensível, se o diff toca área sensível, banco, instrução ou memória, ou configuração, ou se toca arquivo citado em regra inviolável do consumidor. Fora disso, Leve. Os motivos ficam gravados em código. O pedido da pessoa ainda não tem por onde entrar. | O risco só era classificado no `verify`, depois de quase tudo pago. |
-| PORTOES-R10 | O nível é só observado: nada escolhe nó, comando ou modelo por ele. Desligada a flag, ou com valor inválido, a Run fica sem nível e o estado não ganha campo. | Medir antes de mudar o caminho (F2.10, parte 1). |
+| PORTOES-R09 | Com `WATCHER_RUN_LEVEL` em `observe` ou `on`, a Run ganha nível, sem LLM: Completo se a pessoa pede (linha "Nível da Run: completo" no ticket), se é recusa de QA, se o ticket cita termo sensível, se o diff toca área sensível, banco, instrução ou memória, ou configuração, ou se toca arquivo citado em regra inviolável do consumidor. `.java` só conta como banco se o conteúdo, antes ou depois, tem marca de persistência. Fora disso, Leve. Os motivos ficam gravados em código. | O risco só era classificado no `verify`, depois de quase tudo pago. |
+| PORTOES-R10 | Em `observe` o nível não muda a Run. Em `on`, o ticket novo sem motivo de Completo faz a entrega na mesma sessão do `/fetch-ticket`, e outra sessão, que recebe só a spec, o diff e o caminho dos testes, confere. Desligada ou inválida, a flag não deixa campo no estado. | Duas sessões em vez do ciclo inteiro; quem confere não lê o relato de quem fez. |
+| PORTOES-R11 | O diff da Leve é reclassificado antes da conferência e antes do fechamento. Risco, recusa de QA ou flag desligada no meio levam a Run ao `plan`, como Completa, com o motivo e o diff no lugar. Spec sem AC numerado nem começa como Leve. | O nível do ticket é palpite; o do diff é fato. |
+| PORTOES-R12 | A conferência só passa com todo AC ativo provado por relatório gerado depois que ela começou, sobre a spec selada e o mesmo código que foi a ela. AC sem prova, resultado que não se confirma e decisão que muda critério reprovam. Reprovou, volta à entrega uma vez; na segunda, a Run para e chama a pessoa. | Sem revisão no meio, aviso não pode virar aprovação. |
+| PORTOES-R13 | A entrega leve pode parar a Run uma vez, com a contradição e ao menos duas opções. Respondida, não pergunta de novo. | Uma rodada da prova de valor morreu perguntando. |
+| PORTOES-R14 | O fechamento repete a conferência e, sem LLM, faz commit só do que foi conferido, push, PR em draft com o recibo (critérios, prova, custo e o que falta validar à mão) e move o ticket. Rodar de novo não repete commit nem PR. Falha para a Run com o motivo. Sem credencial, fica o commit local. | Fechar não pede julgamento, e custava uma sessão. |
 
 ## Invariantes
 
-- PORTOES-I01: nota do plano, churn e nível da Run não chamam LLM.
+- PORTOES-I01: nota do plano, churn, nível da Run e fechamento da Leve não chamam LLM.
 - PORTOES-I02: portão que para a Run aceita o aceite de uma pessoa.
 - PORTOES-I03: ticket, diff ou regras que não puderam ser lidos dão Completo, nunca Leve.
 - PORTOES-I04: Run que já foi Completa não volta a Leve.
+- PORTOES-I05: a Run Leve não chega ao commit sem conferência aprovada sobre o código que está no disco.
 
 ## Flags
 
@@ -72,4 +77,4 @@ trava para sempre nem decide por ela. O que ele não conseguiu conferir aparece 
 2. [`scripts/lib/build-validator.js`](../../scripts/lib/build-validator.js): a base compila? É só compilar, nunca testar.
 3. [`scripts/lib/churn-detector.js`](../../scripts/lib/churn-detector.js): os snapshots em `refs/churn/*` e a contagem.
 4. [`scripts/lib/review-result.js`](../../scripts/lib/review-result.js): as duas dimensões e quando o resultado é PASS.
-5. [`scripts/lib/run-level.js`](../../scripts/lib/run-level.js): as condições de Completo e os motivos.
+5. [`scripts/light-run.js`](../../scripts/light-run.js): os passos da Run Leve; as condições do nível estão em `run-level.js`.

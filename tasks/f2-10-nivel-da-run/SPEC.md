@@ -68,7 +68,7 @@ A folga é pequena: se o fechamento continuasse com um agente, como hoje, passar
 ## Entrega em partes
 
 1. **Nível e weekly** (AC-02, AC-08): só classifica e mostra, sem mudar o caminho da Run. Leve.
-2. **Caminho Leve atrás da flag** (AC-01, AC-03 a AC-07). Médio.
+2. **Caminho Leve atrás da flag** (AC-01, AC-03 a AC-07). Médio. Valor `on` da flag; a spec viva é `portoes` (PORTOES-R10 a R14).
 3. **Medida** (AC-09) e, se passar, pedido de AUTORIZO para ligar no piloto. Alto.
 
 ## Fica ligado?

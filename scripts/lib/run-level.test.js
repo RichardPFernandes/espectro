@@ -54,9 +54,23 @@ test('leve nunca rebaixa uma Run completa, e os motivos antigos ficam', () => {
     assert.deepStrictEqual(level({ previous: { level: 'leve', reasons: [] } }), { level: 'leve', reasons: [] });
 });
 
-test('WATCHER_RUN_LEVEL: ausente ou off desliga, observe classifica, outro valor é erro', () => {
+test('WATCHER_RUN_LEVEL: ausente ou off desliga, observe e on valem, outro valor é erro', () => {
     assert.strictEqual(L.runLevelMode({}), 'off');
     assert.strictEqual(L.runLevelMode({ WATCHER_RUN_LEVEL: 'off' }), 'off');
     assert.strictEqual(L.runLevelMode({ WATCHER_RUN_LEVEL: 'Observe' }), 'observe');
+    assert.strictEqual(L.runLevelMode({ WATCHER_RUN_LEVEL: 'on' }), 'on');
     assert.throws(() => L.runLevelMode({ WATCHER_RUN_LEVEL: '1' }), /WATCHER_RUN_LEVEL/);
+});
+
+test('pedido da pessoa: só a linha "Nível da Run: completo" conta', () => {
+    for (const t of ['Nível da Run: completo', '- **Nível da Run:** Completa', 'texto\n> nivel da run : completo']) assert.strictEqual(L.requestedLevel(t), L.COMPLETO, t);
+    for (const t of [null, '', 'Nível da Run: leve', 'o relatório completo, nível da run', 'Ver nível da Run: completo no guia']) assert.strictEqual(L.requestedLevel(t), null, String(t));
+});
+
+test('.java só deixa de contar como schema com a confirmação do conteúdo; o caminho sensível continua', () => {
+    const reasons = (file, isPlainJava) => L.diffReasons({ changedFiles: [file], regras: [], isPlainJava });
+    assert.deepStrictEqual(reasons('src/main/java/app/PedidoService.java'), [L.REASONS.SCHEMA]);
+    assert.deepStrictEqual(reasons('src/main/java/app/PedidoService.java', () => undefined), [L.REASONS.SCHEMA]);
+    assert.deepStrictEqual(reasons('src/main/java/app/PedidoService.java', () => true), []);
+    assert.deepStrictEqual(reasons('db/migrations/V1__x.sql', () => true), [L.REASONS.SCHEMA]);
 });

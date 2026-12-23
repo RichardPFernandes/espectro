@@ -1255,12 +1255,41 @@
     "run_level": {
       "type": "string",
       "enum": ["leve", "completo"],
-      "description": "Nível da Run (F2.10), gravado pelo watcher ao fim do implement só com WATCHER_RUN_LEVEL=observe (scripts/lib/run-level.js, sem LLM). Ausente = Run não classificada. Observacional: nada decide o caminho da Run por ele. Completo nunca volta a leve."
+      "description": "Nível da Run (F2.10), gravado só com WATCHER_RUN_LEVEL em observe (ao fim do implement) ou on (também no caminho leve), sem LLM (scripts/lib/run-level.js). Ausente = Run não classificada. O caminho da Run é dado por light, não por este campo. Completo nunca volta a leve."
     },
     "run_level_reasons": {
       "type": "array",
       "items": { "type": "string" },
       "description": "Códigos do motivo de completo (REASONS em scripts/lib/run-level.js); vazio quando leve. Sem caminho de arquivo nem texto do ticket."
+    },
+    "light": {
+      "type": "object",
+      "description": "Run no caminho leve (F2.10, só com WATCHER_RUN_LEVEL=on): scripts/light-run.js e light-dispatch.js. Ausente = ciclo de sempre. Com ended_at, a Run saiu do caminho e segue Completa.",
+      "required": ["started_at"],
+      "properties": {
+        "started_at": { "type": "string" },
+        "ended_at": { "type": "string" },
+        "delivery": {
+          "type": "object",
+          "description": "Diff que foi à conferência: só ele pode ir ao commit.",
+          "properties": {
+            "merge_base": { "type": "string" },
+            "files": { "type": "array", "items": { "type": "string" } },
+            "digest": { "type": "string" },
+            "at": { "type": "string" }
+          }
+        },
+        "last_failure": {
+          "type": "object",
+          "properties": { "at": { "type": "string" }, "reasons": { "type": "array", "items": { "type": "string" } } }
+        },
+        "question": {
+          "type": "object",
+          "description": "A única pergunta que a entrega leve pode fazer; a resposta fica em human_inputs e human_input_interpretations.",
+          "properties": { "text": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } }, "asked_at": { "type": "string" } }
+        },
+        "commit": { "type": "string" }
+      }
     },
     "pr_status": {
       "type": [

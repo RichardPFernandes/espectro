@@ -7,6 +7,7 @@ spec: sem-spec
 flags: [WATCHER_PLAN_IMPLEMENT_CHAIN, WATCHER_PLAN_DENY_SETTINGS]
 modulos:
   - scripts/lib/node-dispatcher.js
+  - scripts/lib/fetch-segment.js
   - scripts/lib/prompt-context.js
   - scripts/lib/plan-implement-chain.js
   - scripts/lib/subagent-block.js
