@@ -1,0 +1,88 @@
+// Nível da Run (F2.10): Leve ou Completo, sem LLM. SPEC: tasks/f2-10-nivel-da-run/SPEC.md.
+//
+// Funções puras: quem lê ticket, git e disco é o watcher. Nesta parte o nível só é
+// observado (gravado no state.json e mostrado no weekly); nada aqui muda o caminho da Run.
+// Regra de ouro: entrada ausente ou ilegível dá Completo, nunca Leve.
+
+const { kindOfPath, isFlowArtifact, mentionsSensitiveTerm, DEFAULT_POLICY } = require('./plan-signals');
+const { normPath } = require('./plan-paths');
+const { findRegraFor } = require('./spec-enricher');
+
+const LEVE = 'leve';
+const COMPLETO = 'completo';
+
+// Motivos de Completo. São códigos, sem caminho nem texto do ticket: vão ao state.json e ao dashboard.
+const REASONS = Object.freeze({
+    PEDIDO: 'PEDIDO_DA_PESSOA',
+    RECUSA_QA: 'RECUSA_QA',
+    TERMO: 'TERMO_SENSIVEL',
+    SENSIVEL: 'DIFF_SENSIVEL',
+    SCHEMA: 'DIFF_SCHEMA',
+    COMPORTAMENTO: 'DIFF_COMPORTAMENTO',
+    CONFIG: 'DIFF_CONFIG',
+    REGRA: 'REGRA_INVIOLAVEL',
+    SEM_TICKET: 'TICKET_NAO_LIDO',
+    SEM_DIFF: 'DIFF_NAO_LIDO',
+    SEM_REGRAS: 'REGRAS_NAO_LIDAS',
+    ANTERIOR: 'JA_ERA_COMPLETO',
+});
+const RISK_KINDS = Object.freeze({
+    sensitive: REASONS.SENSIVEL, schema: REASONS.SCHEMA, behavior: REASONS.COMPORTAMENTO, config: REASONS.CONFIG,
+});
+
+// A lista dos sinais não casa "autenticação" nem "autorização"; mudá-la mexeria na PRI-222.
+const LEVEL_TERMS = ['autentic', 'autoriza'];
+
+// WATCHER_RUN_LEVEL: off (padrão) ou observe, que classifica e grava sem mudar o caminho.
+function runLevelMode(env = process.env) {
+    const mode = (env.WATCHER_RUN_LEVEL || 'off').toLowerCase();
+    if (!['off', 'observe'].includes(mode)) {
+        throw new Error(`WATCHER_RUN_LEVEL deve ser observe ou off (veio "${env.WATCHER_RUN_LEVEL}")`);
+    }
+    return mode;
+}
+
+/** Motivos que saem do ticket, antes de qualquer código. @param input {requested?, isRecusaQA, ticketText} */
+function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}, policy = DEFAULT_POLICY) {
+    const out = [];
+    if (requested === COMPLETO) out.push(REASONS.PEDIDO);
+    if (isRecusaQA === true) out.push(REASONS.RECUSA_QA);
+    if (typeof isRecusaQA !== 'boolean' || typeof ticketText !== 'string' || !ticketText.trim()) out.push(REASONS.SEM_TICKET);
+    else if (mentionsSensitiveTerm(ticketText, [...policy.sensitive_terms, ...LEVEL_TERMS])) out.push(REASONS.TERMO);
+    return out;
+}
+
+/**
+ * Motivos que saem do diff real. "Viola regra inviolável" é lido de forma conservadora: o diff
+ * toca um arquivo que uma regra do consumidor cita. Diff sem nenhum arquivo não prova entrega.
+ * @param input {changedFiles: string[]|null, regras: string[]|null}
+ */
+function diffReasons({ changedFiles, regras } = {}, policy = DEFAULT_POLICY) {
+    const out = [];
+    const files = Array.isArray(changedFiles)
+        ? changedFiles.map(normPath).filter(f => f && !isFlowArtifact(f)) : [];
+    if (!files.length) out.push(REASONS.SEM_DIFF);
+    const kinds = new Set(files.map(f => kindOfPath(f, policy)));
+    for (const [kind, reason] of Object.entries(RISK_KINDS)) if (kinds.has(kind)) out.push(reason);
+    if (!Array.isArray(regras)) out.push(REASONS.SEM_REGRAS);
+    else if (files.some(f => findRegraFor(f, regras))) out.push(REASONS.REGRA);
+    return out;
+}
+
+/**
+ * Nível final. Uma Run que já foi Completa continua Completa e guarda os motivos que teve.
+ * @param input {ticket: string[]|null, diff: string[]|null, previous?: {level, reasons}|null}
+ * @returns {{level: 'leve'|'completo', reasons: string[]}}
+ */
+function decideRunLevel({ ticket, diff, previous = null } = {}) {
+    const wasCompleto = previous?.level === COMPLETO;
+    const reasons = [
+        ...(wasCompleto && Array.isArray(previous.reasons) ? previous.reasons : []),
+        ...(Array.isArray(ticket) ? ticket : [REASONS.SEM_TICKET]),
+        ...(Array.isArray(diff) ? diff : [REASONS.SEM_DIFF]),
+    ];
+    if (wasCompleto && !reasons.length) reasons.push(REASONS.ANTERIOR);
+    return { level: reasons.length ? COMPLETO : LEVE, reasons: [...new Set(reasons)] };
+}
+
+module.exports = { LEVE, COMPLETO, REASONS, runLevelMode, ticketReasons, diffReasons, decideRunLevel };

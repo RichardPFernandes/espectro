@@ -27,3 +27,8 @@
 
 Registre aqui quando uma fase abrir sem o critério de saída da anterior: data, fase, o que
 ficou pendente e por quê.
+
+- **23/12/2026, Fase 2 (só a F2.10).** Aberta pelo Richard antes de a Fase 1 fechar. Ficam pendentes os
+  critérios de saída da Fase 1. Motivo: a F3.7 mostrou que o ciclo atual custa 2,82× o agente direto, e
+  otimizar esse ciclo antes de testar o caminho leve seria trabalho a perder. A F2.10 é feita em PRs draft,
+  com a flag desligada; ligar segue exigindo AUTORIZO. As outras fatias da Fase 2 não abrem por esta exceção.

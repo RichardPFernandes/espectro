@@ -68,6 +68,8 @@ const decompositionRuntime = require('./lib/decomposition-runtime');
 const decompositionVisit = require('./lib/decomposition-visit');
 const subagentBlock = require('./lib/subagent-block');
 const cliResult = require('./lib/cli-result');
+const runLevelObserve = require('./lib/run-level-observe');
+const { gitZ, changedFilesSince } = require('./lib/ticket-diff');
 const phaseEffort = require('./lib/phase-effort');
 const handoffLint = require('./lib/handoff-lint');
 const planImplementChain = require('./lib/plan-implement-chain');
@@ -3875,7 +3877,7 @@ function cliResultLogText(ticketId, run) {
 // .attempts[].signals); nada aqui classifica, roteia ou altera o despacho. Coleta
 // best-effort: qualquer falha vira UNKNOWN com causa e o nó/despacho segue igual.
 function prospectiveSignalsForRun(agent, nodes, signalContext) {
-    if (agent !== 'claude' || nodes[nodes.length - 1] !== 'implement') return {};
+    if (agent !== 'claude' || nodes[nodes.length - 1] !== 'implement') return runLevelObserve.qaPart(signalContext);
     const out = { signals_prospective: { status: 'UNKNOWN', cause: 'COLLECTION_FAILED', groups: [] } };
     if (!signalContext?.ticket || !signalContext.worktreePath) {
         out.signals_prospective.cause = 'NO_SIGNAL_CONTEXT';
@@ -3883,7 +3885,7 @@ function prospectiveSignalsForRun(agent, nodes, signalContext) {
     }
     const { ticket, worktreePath, base = null, isRecusaQA = false } = signalContext;
     // Só o diretório local de trabalho, para o fim do despacho; nunca vai para o Attempt.
-    out.signal_ctx = { worktree_path: worktreePath, base };
+    out.signal_ctx = { worktree_path: worktreePath, base, ...runLevelObserve.ticketPart(ticket, isRecusaQA) };
     try {
         const active = findActiveTask(ticket.id);
         if (!active || active.corrupted) { out.signals_prospective.cause = 'NO_ACTIVE_TASK'; return out; }
@@ -3911,14 +3913,6 @@ function signalBaseBranch(ticket) {
 
 // Estatística de linhas do diff do ticket (tracked desde o merge-base + untracked).
 // Qualquer leitura impossível => null (UNKNOWN); nunca subconta em silêncio.
-// git para os sinais: saída NUL-delimitada, sem aspas/escape octal em nomes com acento ou
-// espaço (core.quotepath=false + -z) e com timeout, para não travar o fechamento do run.
-function gitZ(cwd, args) {
-    return execFileSync('git', ['-c', 'core.quotepath=false', ...args],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024, timeout: 30000 })
-        .split('\0').filter(Boolean);
-}
-
 function collectDiffStat(worktreePath, mergeBase) {
     let added = 0, removed = 0;
     // --no-renames: renomeação vira remoção + adição, sem "old => new" no caminho.
@@ -3952,10 +3946,7 @@ function collectRetrospectiveSignals(run, target) {
     try { mergeBase = findMergeBase(ctx.worktree_path, ctx.base); } catch { /* UNKNOWN */ }
     if (!mergeBase) return planSignals.retrospectiveSignals(parts);
     try {
-        parts.changedFiles = [...new Set([
-            ...gitZ(ctx.worktree_path, ['diff', '--name-only', '-z', '--no-renames', mergeBase]),
-            ...gitZ(ctx.worktree_path, ['ls-files', '--others', '--exclude-standard', '-z']),
-        ])];
+        parts.changedFiles = changedFilesSince(ctx.worktree_path, mergeBase);
     } catch { /* UNKNOWN */ }
     if (parts.changedFiles) {
         try { parts.affected = serviceDetector.analyzeChangedFiles(parts.changedFiles); } catch { /* UNKNOWN */ }
@@ -4148,7 +4139,9 @@ function finishCostRun(ticketId, sessionId, endMs = null, outcome = {}) {
         ledger.tasks[target.taskId] = updated;
         writeCostLedger(ticketId, ledger);
         // Métrica é campo secundário: grava sobre o disco fresco, sem state_version novo.
-        stateWriter.update(target.dir, s => { s.cost_tracking = updated; }, { operation: 'cost_tracking', actor: 'watcher' });
+        const level = runLevelObserve.stateFields({ run, state, outcome, repoPath: REPO_PATH, // F2.10: {} sem a flag
+            findMergeBase, hasSiblingWorktree: () => siblingAddDirArgs(ticketId).length > 0 });
+        stateWriter.update(target.dir, s => { Object.assign(s, level, { cost_tracking: updated }); }, { operation: 'cost_tracking', actor: 'watcher' });
         checkWrittenState(target.dir);
         console.log(`[custo] ${target.taskId} nó ${node}: ${metrics.duration_ms}ms, ` +
             `in=${metrics.input_tokens ?? 'null'} out=${metrics.output_tokens ?? 'null'} (loop_count=${updated.totals.loop_count})`);

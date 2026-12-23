@@ -103,7 +103,7 @@ linhas de arquivo (as outras páginas ficam em 40); o teto é conferido por `scr
 | [grafo](grafo.md) | base | ligada | viva | Define o ciclo da Run como grafo de nós, com o comando de cada nó e o limite de retry. |
 | [integracoes](integracoes.md) | capacidade | ligada | sem-spec | Fala com o Redmine e o Bitbucket e avisa o dev por webhook, cobrindo ticket, anexos, PRs, horas e notificações. |
 | [medicao](medicao.md) | capacidade | ligada | sem-spec | Mede e guarda o que as Runs deixam, como custo por nó, transcrições, comparação de Runs, padrões de falha e rastreio ticket → PR. |
-| [portoes](portoes.md) | capacidade | ligada | sem-spec | Conferências entre nós do fluxo, como plano, build, churn, revisão, evidência dos ACs e UI. |
+| [portoes](portoes.md) | capacidade | ligada | viva | Conferências entre nós do fluxo, como plano, build, churn, revisão, evidência dos ACs e UI. |
 | [qa](qa.md) | capacidade | parcial | sem-spec | Trata a recusa de QA do Redmine, com ciclo próprio, devolução sem código e diagnóstico atrás de flag. |
 | [roteamento](roteamento.md) | capacidade | parcial | sem-spec | Escolhe modelo e esforço por Attempt e decompõe o Implement em subtarefas, com política versionada. |
 | [sdd-writer](sdd-writer.md) | capacidade | sem-chamador | sem-spec | Writer de SDD por projeto, que executa a consequência de uma Decision; congelado e sem chamador. |
