@@ -145,7 +145,8 @@ function attr(tag, name) {
 /** Testcases de um relatório surefire/failsafe: [{classname, name, outcome}] (PASS|FAIL|SKIPPED). */
 function parseJUnitXml(xml) {
     const cases = [];
-    const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
+    // `>` é válido dentro de atributo, e o node:test não o escapa no nome do teste.
+    const re = /<testcase\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
     // Saída do teste pode ter XML com <error> ou <failure>: não é resultado.
     const clean = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '').replace(/<(system-out|system-err)\b[^>]*(?<!\/)>[\s\S]*?<\/\1>/g, '');
     let m;
@@ -166,8 +167,9 @@ function testTarget(ev) {
     const src = ev.test || (/([A-Za-z_$][\w$.]*)#([\w$]+)/.exec(ev.description || '') || [])[0];
     if (!src) return null;
     const [cls, ...rest] = src.split('#');
-    const method = rest.join('#').replace(/\(.*$/, '').trim() || null;
-    return { cls, method, label: method ? `${cls}#${method}` : cls };
+    const full = rest.join('#').trim();
+    const method = full.replace(/\(.*$/, '').trim() || null;
+    return { cls, method, full, label: method ? `${cls}#${method}` : cls };
 }
 
 function classMatches(classname, cls) {
@@ -183,7 +185,7 @@ function nameMatches(name, method) {
 }
 
 function findCases(cases, target) {
-    return cases.filter(c => classMatches(c.classname, target.cls) && (!target.method || nameMatches(c.name, target.method)));
+    return cases.filter(c => classMatches(c.classname, target.cls) && (!target.method || c.name === target.full || nameMatches(c.name, target.method)));
 }
 
 function aggregateOutcome(cases) {
