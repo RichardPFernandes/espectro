@@ -30,7 +30,7 @@ então precisa do teto da Fase 1.
 | F3.4 | Alerta de run acima de N vezes a mediana, mais teto em dinheiro ou sonda da cota, conforme D1 | 3 | Alto ao ligar | Sim | F1.3, F1.5 | D1 | não iniciada | sem issue |
 | F3.5 | Encerrar agente vivo por tempo, com motivo registrado (sem alarme) | 5 | Alto | Sim | F1.3 | Estimativa cortada para caber | não iniciada | sem issue |
 | F3.6 | Métricas de gate no weekly: gates respondidos, espera mediana, escalations, tempo humano × máquina × espera | 2 | Leve | Não | — | Conferir a PRI-327 | não iniciada | PRI-151 |
-| F3.7 | Experimento: prova de valor antecipada com três tickets de ouro tirados de issues fechadas do próprio Espectro, Espectro contra o agente direto (Claude Code com o fluxo `/pri-*` do agent-skills). Antecipa a F5.4 | 3 | Leve | Não | PRI-391 | Aprovado em 16/11. D15: roda ao lado da Fase 1, no launcher do piloto com o Redmine local, sem esperar a F3.1; o resultado decide a ordem das Fases 4 e 5 | não iniciada | PRI-81 relacionada |
+| F3.7 | Experimento: prova de valor antecipada com três tickets de ouro tirados de issues fechadas do próprio Espectro, Espectro contra o agente direto (Claude Code com o fluxo `/pri-*` do agent-skills). Antecipa a F5.4 | 3 | Leve | Não | PRI-391 | Aprovado em 16/11. D15: roda ao lado da Fase 1, no launcher do piloto com o Redmine local, sem esperar a F3.1; o resultado decide a ordem das Fases 4 e 5. Rodada em 22/12 por roteiro fixo ([quadro](../DADOS.md#prova-de-valor-f37)); falta o tempo do Richard (AC-03) | em andamento | PRI-81 relacionada |
 | F3.8 | Cancelar uma run pelo operador e ver o diff dela; reaproveita o encerramento da F3.5 | 3 | Alto ao ligar | Sim | F3.5 | D13 | não iniciada | sem issue |
 
 ## Semente
