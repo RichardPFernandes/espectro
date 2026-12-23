@@ -62,9 +62,9 @@ test('tabela sem as colunas Dias e Nível não quebra', () => withRoot(({ phases
     assert.deepStrictEqual([s.dias, s.nivel, s.autorizo, s.issue, s.alto], [null, '', '', '', false]);
 }));
 
-test('repo real: 7 fases, ids, status no vocabulário e mesmos ids do lint', () => {
+test('repo real: 8 fases, ids, status no vocabulário e mesmos ids do lint', () => {
     const { phases } = loadRoadmap(REPO);
-    assert.deepStrictEqual(phases.map(p => p.n), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepStrictEqual(phases.map(p => p.n), [0, 1, 2, 3, 4, 5, 6, 7]);
     const slices = phases.flatMap(p => p.slices);
     for (const s of slices) {
         assert.match(s.id, /^F\d+\.\d+$/);
