@@ -89,6 +89,13 @@ test('relatório do node --test: nome com ">" ou parênteses é lido, e a falha 
     assert.deepStrictEqual(cases.map(c => [c.name, c.outcome]), [['AC-08: `:<branch>` remove (sem local)', 'PASS'], ['a -> b', 'FAIL'], ['fim', 'PASS']]);
     assert.strictEqual(findCases(cases, testTarget({ test: 'test#AC-08: `:<branch>` remove (sem local)' })).length, 1);
     assert.strictEqual(findCases(cases, testTarget({ test: 'test#a -> b' }))[0].outcome, 'FAIL');
+    const pick = (names, target) => findCases(names.map(name => ({ classname: 'test', name, outcome: 'PASS' })), testTarget({ test: `test#${target}` })).map(c => c.name);
+    assert.deepStrictEqual(pick(['foo', 'foo (sem)'], 'foo (sem)'), ['foo (sem)']);
+    assert.deepStrictEqual(pick(['foo'], 'foo (sem)'), [], 'outro teste não serve de prova');
+    assert.deepStrictEqual(pick(['foo', '(x) y'], '(x) y'), ['(x) y']);
+    assert.deepStrictEqual(pick(['foo', 'foo(a)'], 'foo(a)'), ['foo(a)']);
+    assert.deepStrictEqual(pick(['foo(String)[1]', 'foo[2]', 'bar'], 'foo(String)'), ['foo(String)[1]', 'foo[2]'], 'parametrizado do JUnit');
+    assert.strictEqual(parseJUnitXml('<testcase name="diz &amp;quot;oi&amp;quot;" classname="test"/>')[0].name, 'diz "oi"');
 });
 
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {
