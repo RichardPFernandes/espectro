@@ -26,7 +26,8 @@ reescrever (D17).
 
 ## Critério de saída
 
-- [ ] Execução leve custa até 1,3× o agente direto nos três tickets da F3.7, sem perder teste do gabarito.
+- [x] Execução leve custa até 1,3× o agente direto nos três tickets da F3.7, sem perder teste do gabarito.
+  Medido em 23/12: 0,84×, com o ticket grande mantido na Leve só para a prova ([quadro e limites](../DADOS.md#medida-da-run-leve-f210-ac-09)).
 - [ ] O tempo do Richard por ticket aparece no recibo da execução.
 - [ ] Cinco issues reais do Sense entregues pelo executor, com custo por ticket medido.
 

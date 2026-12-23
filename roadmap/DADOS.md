@@ -182,3 +182,25 @@ Limites desta medida:
   existente, e o roteiro não sabia responder. Ela conta. Sem ela, o custo dá 2,81×.
 - Uma 13ª rodada foi descartada por limite de uso da conta e refeita.
 - Rastreabilidade e governança não foram medidas. Duas repetições mostram diferença grande, não pequena.
+
+## Medida da Run Leve (F2.10, AC-09)
+
+Medida em 23/12/2026: os três tickets da F3.7 pela Run Leve, duas repetições, 6 rodadas válidas, com o
+critério travado antes. O agente direto e o ciclo completo são as rodadas da F3.7.
+
+**A Leve passou: 0,84× o agente direto (USD 7,01 contra 8,32), com os mesmos testes.** Pela regra de termo
+sensível, o ticket grande iria ao ciclo completo no uso real; com ele no completo a conta dá **1,42×**.
+
+| Ticket | Testes | Leve, USD | Agente direto, USD | Ciclo completo, USD | Sessões da Leve |
+| -- | -- | -- | -- | -- | -- |
+| Pequeno | 51/51 | 1,58 | 0,87 | 6,60 | 2 |
+| Médio | 8/8 | 2,43 | 4,05 | 9,01 | 2 |
+| Grande | 24/24 | 3,00 | 3,40 | 7,83 | 3 |
+
+Limites desta medida:
+
+- O ticket grande cita "autorização". Só nele, só na prova, o termo foi ignorado para medir a Leve.
+- O código da Leve (PR #248) foi aplicado sobre a versão da data de cada ticket. Não houve Bitbucket nem Redmine reais.
+- Uma sétima rodada foi descartada: o Mac perdeu o login do Claude no meio. O custo dela não foi apurado.
+- A conferência não lia teste com `>` no nome, o que custou duas sessões a mais numa rodada do grande.
+- O tempo do Richard e a capacidade de pegar erro não foram medidos. O agente direto não rodou de novo.
