@@ -145,3 +145,40 @@ mesmo run). A causa e a forma da rajada não mudam.
   no teto e segura o despacho de toda a conta até o horário de reset informado na mensagem
   (ou um intervalo fixo, se faltar). Mesma região de código e mesma flag da F1.3
   (Alto ao ligar). Decisão do Richard: é mudança de escopo da F1.3.
+
+## Prova de valor (F3.7)
+
+Medida em 22/12/2026: três tickets fechados do próprio Espectro (PRI-336, PR 135 e PRI-179), dois
+lados, duas repetições, 12 rodadas válidas. O critério foi escrito e travado antes da primeira
+rodada. Modelo `claude-opus-5-5`, esforço `high`; custo pela tabela da API.
+
+**O Espectro não passou, por custo: 2,82× o agente direto, com limite de 1,3×.** Nos testes, empate.
+
+| Ticket | Testes, os dois lados | Espectro, USD e min | Agente direto, USD e min | Intervenções, Espectro × direto |
+| -- | -- | -- | -- | -- |
+| Pequeno | 51/51 | 6,60 · 13,9 | 0,87 · 1,9 | 0 × 0 |
+| Médio | 8/8 | 9,01 · 25,9 | 4,05 · 12,7 | 4,0 × 1,5 |
+| Grande | 24/24 | 7,83 · 20,5 | 3,40 · 12,2 | 0 × 1,0 |
+
+Médias das duas repetições. Onde o custo foi, somando as 6 rodadas de cada lado (divisão estimada,
+total medido):
+
+| Trabalho | Espectro, USD | Agente direto, USD |
+| -- | -- | -- |
+| Código e testes | 6,77 | 6,46 |
+| Memória, registro e instruções | 13,85 | 1,91 |
+| Revisões | 12,87 | 2,83 |
+| Spec e plano | 8,37 | 3,46 |
+| Abertura das demais sessões | 3,52 | 0,34 |
+| Texto final, git e commit | 1,50 | 1,63 |
+| **Total** | **46,89** | **16,64** |
+
+Limites desta medida:
+
+- Um roteiro fixo respondeu no lugar do Richard. O tempo dele, a medida principal da D15, não foi medido.
+- O agente direto usou os comandos do plugin agent-skills, e não o fluxo `/pri-*` que o AC-02 previa.
+- O Espectro rodou na versão da data de cada ticket (13 a 18/11), porque a atual contém as soluções.
+- Uma rodada do Espectro no ticket médio não concluiu: parou numa contradição entre um AC e um teste
+  existente, e o roteiro não sabia responder. Ela conta. Sem ela, o custo dá 2,81×.
+- Uma 13ª rodada foi descartada por limite de uso da conta e refeita.
+- Rastreabilidade e governança não foram medidas. Duas repetições mostram diferença grande, não pequena.
