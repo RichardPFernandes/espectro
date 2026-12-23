@@ -4906,7 +4906,7 @@ async function dispatchTicketReserved(ticket) {
         // que marcar como running; o lease só carimba node_started_at/node_timeout_ms
         // na task nova quando o agente sai. Crash aqui no meio é autocorrigível: sem
         // task, ou com task em in_progress, o próximo tick redespacha normalmente.
-        const light = !SIMULATE && lightDispatch.startsLight(ticket, isRecusaQA, readSpecGate(id)); // F2.10: false sem a flag
+        const light = !SIMULATE && lightDispatch.startsLight(ticket, isRecusaQA, readSpecGate(id), () => siblingAddDirArgs(id).length > 0); // F2.10: false sem a flag
         const newTaskLease = {
             runsDir: taskRunsDir(id), prefix: `${id}-`, nodes: ['fetch_ticket', light ? 'implement' : 'plan'], ...(light ? { light } : {}),
             startedAt: new Date().toISOString(), timeoutMs: NODE_TIMEOUT_MS,
@@ -5174,6 +5174,7 @@ async function dispatchTicketReserved(ticket) {
     const light = SIMULATE ? null : await lightDispatch.lightStep({
         ticket, taskId, state, dir, worktreePath, base, isRecusaQA, gate: readSpecGate(id), repoPath: REPO_PATH, writeState: writeTaskState,
         findMergeBase, hasSiblingWorktree: () => siblingAddDirArgs(id).length > 0,
+        humanInput: { peek: () => peekHumanInput(dir), consume: () => { checkHumanInput(dir); Object.assign(state, readTaskState(dir)); } },
         closeDeps: { appendEvent: e => appendEvent(taskId, e, dir), sanitize: sanitizeAgentOutput },
     });
     if (light?.result) return light.result;

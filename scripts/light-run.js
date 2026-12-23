@@ -104,17 +104,51 @@ function deliveryChanged(worktreePath, delivery) {
 // Avisos que no ciclo completo passam pelo Review e aqui seriam um PASS sem prova.
 const UNPROVEN = new Set(['MANUAL_EVIDENCE_UNVERIFIED', 'RESULT_UNCONFIRMED']);
 
+// AC em PASS precisa de um teste que o relatório confirme; nota, análise ou build não bastam.
+function untestedAcs(matrix, { root, runDir }) {
+    const confirmed = ev => acceptance.TEST_TYPES.has(ev?.type) && ev.result === 'PASS' && acceptance.checkEvidence(ev, '', { root, runDir }).actual === 'PASS';
+    return Object.entries(matrix.results).filter(([id, r]) => r.verdict === 'PASS' && !(matrix.data.coverage[id].evidence || []).some(confirmed))
+        .map(([id]) => ({ code: 'NO_TEST_PROOF', message: `${id} está em PASS sem teste confirmado por relatório; aponte o teste ou marque NOT_AUTOMATED, com o motivo.` }));
+}
+
+const xmlIn = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => /\.xml$/i.test(n)).map(n => path.join(dir, n)) : []);
+
+// Teste que falhou nos relatórios desta conferência reprova, mesmo sem ser de um AC: não há outra revisão depois.
+function brokenTests(data, { root, runDir, since }) {
+    const files = new Set(xmlIn(path.join(runDir, 'evidence')).filter(f => fs.statSync(f).mtimeMs >= since));
+    for (const c of Object.values(data?.coverage || {})) {
+        for (const ev of Array.isArray(c?.evidence) ? c.evidence : []) {
+            const abs = artifactPath(ev, { root, runDir });
+            if (abs) for (const f of fs.statSync(abs).isDirectory() ? xmlIn(abs) : [abs]) files.add(f);
+        }
+    }
+    const broken = [...files].filter(f => /\.xml$/i.test(f)).flatMap(f => acceptance.parseJUnitXml(fs.readFileSync(f, 'utf8')))
+        .filter(c => c.outcome === 'FAIL').map(c => `${c.classname}#${c.name}`);
+    return [...new Set(broken)];
+}
+
+/** Arquivos de commit feito na branch por quem não é o fechamento. Não aparecem no diff do worktree se foram desfeitos. */
+function strayCommitFiles(worktreePath, { delivery, commit }) {
+    const range = ['HEAD', `^${delivery.merge_base}`, ...(commit ? [`^${commit}`] : [])];
+    return [...new Set(gitZ(worktreePath, ['log', '--format=', '--name-only', '--no-renames', '-m', '-z', ...range]).map(f => f.trim()))]
+        .filter(f => f && !delivery.files.includes(f));
+}
+
+function artifactPath(ev, { root, runDir }) {
+    if (typeof ev?.artifact !== 'string' || !ev.artifact.trim()) return null;
+    const rel = ev.artifact.trim().replace(/(#L\d+|:\d+)$/, '');
+    return [path.resolve(root, rel), path.resolve(runDir, rel)].find(p => fs.existsSync(p)) || null;
+}
+
 // Relatório anterior à conferência é o da entrega: não prova que o teste rodou de novo.
 function oldArtifacts(data, { root, runDir, since }) {
     const out = [];
     // Pasta de relatórios: vale o mais antigo, senão um XML velho passaria ao lado de um novo.
     const oldest = abs => (fs.statSync(abs).isDirectory()
-        ? Math.min(...fs.readdirSync(abs).filter(n => /\.xml$/i.test(n)).map(n => fs.statSync(path.join(abs, n)).mtimeMs)) : fs.statSync(abs).mtimeMs);
+        ? Math.min(...xmlIn(abs).map(f => fs.statSync(f).mtimeMs)) : fs.statSync(abs).mtimeMs);
     for (const [id, c] of Object.entries(data?.coverage || {})) {
         for (const ev of Array.isArray(c?.evidence) ? c.evidence : []) {
-            if (typeof ev?.artifact !== 'string' || !ev.artifact.trim()) continue;
-            const rel = ev.artifact.trim().replace(/(#L\d+|:\d+)$/, '');
-            const abs = [path.resolve(root, rel), path.resolve(runDir, rel)].find(p => fs.existsSync(p));
+            const abs = artifactPath(ev, { root, runDir });
             if (abs && oldest(abs) < since) out.push({ code: 'EVIDENCE_OLD', message: `${id}: ${ev.artifact} tem relatório de antes desta conferência; rode o teste de novo e aponte o arquivo novo.` });
         }
     }
@@ -147,6 +181,10 @@ function checkConference(runDir, state) {
     const delivery = state.light?.delivery;
     if (!delivery) fail('DELIVERY_MISSING', 'Sem a foto do diff que foi à conferência.');
     else if (deliveryChanged(root, delivery)) fail('CODE_CHANGED', 'O código mudou depois que a conferência começou; o que foi conferido não é o que iria ao commit.');
+    if (delivery) {
+        const stray = strayCommitFiles(root, state.light);
+        if (stray.length) fail('COMMIT_OUTSIDE_DELIVERY', `A branch tem commit com arquivo fora do diff entregue (${stray.join(', ')}): desfaça com git reset, sem perder o worktree.`);
+    }
 
     const file = path.join(runDir, acceptance.FILE);
     if (!fs.existsSync(file)) {
@@ -160,6 +198,9 @@ function checkConference(runDir, state) {
     });
     failures.push(...matrix.failures, ...matrix.warnings.filter(w => UNPROVEN.has(w.code)));
     if (matrix.data && !Object.values(matrix.results).some(r => r.verdict === 'PASS')) fail('NOTHING_PROVEN', 'Nenhum AC tem prova de teste ou de execução.');
+    if (matrix.data) failures.push(...untestedAcs(matrix, { root, runDir }));
+    const broken = brokenTests(matrix.data, { root, runDir, since: Date.parse(delivery?.at || 0) });
+    if (broken.length) fail('TEST_BROKEN', `Teste falhou na conferência: ${broken.join(', ')}.`);
     if (delivery) failures.push(...oldArtifacts(matrix.data, { root, runDir, since: Date.parse(delivery.at) }));
     return { failures, matrix, specHash };
 }
@@ -296,7 +337,8 @@ function cliCheck(runDir) {
     return failures.length ? { ok: false, message: failLines(failures) } : { ok: true, message: 'A matriz se sustenta: rode conclude.' };
 }
 
-function cliConclude(runDir) {
+// `rejected`: o que reprova e não cabe num AC (restrição quebrada, teste antigo enfraquecido).
+function cliConclude(runDir, { rejected = [] } = {}) {
     const refused = finalizeMatrix(runDir);
     if (refused) return refused;
     let verdict = null;
@@ -304,6 +346,7 @@ function cliConclude(runDir) {
     const res = step(runDir, 'light_conclude', s => {
         if (!isLight(s) || s.node !== 'verify') return refuse(`A Run saiu da conferência leve (nó ${s.node}).`);
         const check = checkConference(runDir, s);
+        check.failures.push(...rejected.map(message => ({ code: 'REJECTED', message })));
         failures = check.failures;
         verdict = applyVerdict(s, check, { runDir });
         return undefined;
@@ -322,11 +365,11 @@ if (require.main === module) {
     const [cmd, target, ...rest] = process.argv.slice(2);
     const values = name => rest.filter(a => a.startsWith(`--${name}=`)).map(a => a.slice(name.length + 3).trim()).filter(Boolean);
     const commands = {
-        start: cliStart, deliver: cliDeliver, check: cliCheck, conclude: cliConclude,
+        start: cliStart, deliver: cliDeliver, check: cliCheck, conclude: dir => cliConclude(dir, { rejected: values('fail') }),
         question: dir => cliQuestion(dir, { question: values('question')[0], options: values('option') }),
     };
     if (!Object.hasOwn(commands, cmd || '') || !target) {
-        console.error('Uso: node scripts/light-run.js start | deliver | check | conclude <run-dir>\n     node scripts/light-run.js question <run-dir> --question="…" --option="…" --option="…"');
+        console.error('Uso: node scripts/light-run.js start | deliver | check | conclude <run-dir> [--fail="…"]\n     node scripts/light-run.js question <run-dir> --question="…" --option="…" --option="…"');
         process.exit(2);
     }
     let out;

@@ -236,7 +236,7 @@ function checkEvidence(ev, where, ctx) {
         return { problems, notes, actual: null };
     }
 
-    const art = resolveArtifact(ev.artifact, ctx);
+    const art = resolveArtifact(ev.artifact, { ...ctx, io });
     if (!art.abs) {
         bad('ARTIFACT_NOT_FOUND', `artifact "${ev.artifact}" não existe (procurado em ${art.tried.join(', ')}).`);
         return { problems, notes, actual: null };
@@ -531,7 +531,7 @@ function scanReports(targets, io = defaultIo) {
 }
 
 module.exports = {
-    FILE, SCHEMA_PATH, SCHEMA_VERSION, RESULTS, TYPES,
+    FILE, SCHEMA_PATH, SCHEMA_VERSION, RESULTS, TYPES, TEST_TYPES,
     validateSchema, parseJUnitXml, testTarget, findCases, checkEvidence, aggregateStatus,
     summarize, checkMatrix, planStepsFor, finalize, renderMarkdown, scanReports, duplicateAcKeys,
 };

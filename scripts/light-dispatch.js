@@ -7,6 +7,7 @@
 const runLevel = require('./lib/run-level');
 const observe = require('./lib/run-level-observe');
 const lightRun = require('./light-run');
+const { messageHash } = require('./lib/human-input-intent');
 const { closeLightRun } = require('./light-close');
 
 function mode() {
@@ -17,8 +18,9 @@ function mode() {
 }
 
 /** Ticket novo: o segmento é fetch_ticket + entrega leve? */
-function startsLight(ticket, isRecusaQA, gate) {
-    return mode() === 'on' && observe.ticketReasonsOf(ticket, isRecusaQA, gate).length === 0;
+function startsLight(ticket, isRecusaQA, gate, hasSiblingWorktree = () => false) {
+    // Com worktree de repo irmão o diff inteiro não é lido: sairia Completo depois da entrega paga.
+    return mode() === 'on' && !hasSiblingWorktree() && observe.ticketReasonsOf(ticket, isRecusaQA, gate).length === 0;
 }
 
 /** Marca de recusa de QA no gate file, gravada antes de a sessão tirar o ticket desse status. */
@@ -48,13 +50,13 @@ function conferenceNote({ specPath, delivery }) {
  * @returns {Promise<null | {result: object} | {node, commands, note} | {note}>}
  *   result = o tick termina aqui; commands = comando do nó; só note = nota para o /plan que assume.
  */
-async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRecusaQA, gate = null, repoPath, writeState, findMergeBase, hasSiblingWorktree, closeDeps }) {
+async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRecusaQA, gate = null, repoPath, writeState, findMergeBase, hasSiblingWorktree, humanInput, closeDeps }) {
     const at = new Date().toISOString();
     const save = () => writeState(dir, state, 'light_run');
     const flag = mode();
     if (!state.light) {
         // Run que parou no /fetch-ticket (spec aguardando aceite, sessão que caiu) e segue agora.
-        if (flag !== 'on' || !lightRun.canStart(state) || observe.qaRefusedBefore(state)
+        if (flag !== 'on' || !lightRun.canStart(state) || hasSiblingWorktree() || observe.qaRefusedBefore(state)
             || observe.ticketReasonsOf(ticket, isRecusaQA, gate).length) return null;
         const started = lightRun.startLight(state, { root: worktreePath, taskId, now: at });
         save();
@@ -88,6 +90,20 @@ async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRec
         state.light.delivery = lightRun.snapshotDelivery(worktreePath, diff.mergeBase, at);
         save();
         return { node: 'verify', commands: [`/verify-leve ${taskId}`], note: conferenceNote({ specPath: state.spec_path, delivery: state.light.delivery }) };
+    }
+    // Mensagem da pessoa antes do fechamento: nenhum agente a leria. A Run para, o watcher interpreta a
+    // mensagem como a de qualquer Run parada, e só volta aqui se ela mandar seguir.
+    const message = humanInput?.peek();
+    if (message) {
+        const last = (state.human_input_interpretations || []).at(-1);
+        if (last?.action !== 'resume' || last.message_hash !== messageHash(message)) {
+            const reason = 'Chegou uma mensagem sua antes do fechamento. O commit e o PR esperam: diga se é para fechar assim ou o que mudar.';
+            Object.assign(state, { status: 'blocked', blocked_reason: reason, updated_at: at });
+            lightRun.note(state, 'commit', reason, at, 'watcher');
+            save();
+            return { result: { action: 'skip', reason: 'mensagem_antes_do_fechamento', status: 'blocked', taskId, node: 'commit' } };
+        }
+        humanInput.consume();
     }
     return { result: await closeLightRun({ ticket, taskId, state, dir, worktreePath, base, repoPath, save, ...closeDeps }) };
 }

@@ -44,6 +44,7 @@ git(tmp, 'init', '-q', '--bare', remote);
 git(tmp, 'init', '-q', '-b', 'development', repo);
 git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't'); git(repo, 'config', 'commit.gpgsign', 'false');
 write(path.join(repo, '.gitignore'), 'memory\n.claude/\n.env\n');
+write(path.join(repo, '.gitattributes'), '* text\n');
 write(path.join(repo, 'src/pedidos.js'), 'exports.listar = p => p;\n');
 write(path.join(repo, '.claude/spec-hash-config.json'), fs.readFileSync(path.join(PRISMA_ROOT, '.claude/spec-hash-config.json'), 'utf8'));
 git(repo, 'add', '.'); git(repo, 'commit', '-q', '-m', 'base');
@@ -61,7 +62,8 @@ const w = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.wri
 const cli = (...a) => { const r = spawnSync(process.execPath, [${JSON.stringify(path.join(__dirname, 'light-run.js'))}, ...a], { encoding: 'utf8' });
     fs.appendFileSync(${JSON.stringify(path.join(tmp, 'cli.log'))}, JSON.stringify([a[0], r.status, r.stdout + r.stderr]) + '\\n'); };
 for (const [op, a, b] of steps) {
-    if (op === 'fetch') {
+    if (op === 'rm') fs.rmSync(a);
+    else if (op === 'fetch') {
         w('memory/spec/' + id + '-spec.md', ${JSON.stringify(DESCRIPTION)} + (a || ''));
         w('/tmp/' + task + '.json', JSON.stringify({ task_id: task, node: 'plan', history: ['fetch_ticket'], status: 'in_progress', started_at: new Date().toISOString(),
             updated_at: new Date().toISOString(), redmine_ticket: { id: Number(id), subject: 'Ordenar pedidos', tracker: 'Melhoria', base_branch: 'development' } }));
@@ -73,7 +75,8 @@ for (const [op, a, b] of steps) {
         fs.mkdirSync(run + '/evidence', { recursive: true });
         const env = { ...process.env }; delete env.NODE_TEST_CONTEXT;
         spawnSync(process.execPath, ['--test', '--test-reporter=junit', '--test-reporter-destination=' + run + '/evidence/' + (a || 'junit') + '.xml', 'test/pedidos.test.js'], { env });
-    } else if (op === 'matrix') w(run + '/acceptance-evidence.json', JSON.stringify({ coverage: a }));
+    } else if (op === 'git') spawnSync('git', a, { stdio: 'inherit' });
+    else if (op === 'matrix') w(run + '/acceptance-evidence.json', JSON.stringify({ coverage: a }));
     else if (op === 'cli') cli(a, run, ...(b || []));
 }
 `);
@@ -274,6 +277,14 @@ test('AC-05: sem prova, com relatório velho, com teste que não rodou ou com c�
         [94043, [], x => [['junit'], ['matrix', { ...matrix(x), 'AC-02': pass(x, 'teste que não existe') }], ['cli', 'conclude']], /TEST_NOT_EXECUTED: AC-02/],
         [94044, [], x => [['write', 'src/pedidos.js', `${CODE}// ajeitei\n`], ...conference(x)], /CODE_CHANGED/],
         [94045, [], x => [['junit'], ['matrix', { 'AC-01': naoAuto, 'AC-02': naoAuto }], ['cli', 'conclude']], /NOTHING_PROVEN/],
+        // Nota escrita pela própria sessão não prova nada, mesmo com arquivo apontado.
+        [94047, [], x => [['junit'], ['write', `memory/runs/${x}-ordenar/evidence/nota.txt`, 'ok'], ['matrix', { ...matrix(x),
+            'AC-02': { status: 'PASS', evidence: [{ description: 'li o código', type: 'static-analysis', result: 'PASS', artifact: `memory/runs/${x}-ordenar/evidence/nota.txt` }] } }], ['cli', 'conclude']], /NO_TEST_PROOF: AC-02/],
+        // Os dois ACs passam, mas outro teste do mesmo relatório quebrou.
+        [94048, [['write', 'test/pedidos.test.js', `${TEST}test('comportamento antigo', () => assert.ok(false));\n`]], x => conference(x), /TEST_BROKEN: .*comportamento antigo/],
+        [94049, [], x => [['junit'], ['matrix', matrix(x)], ['cli', 'conclude', ['--fail=restrição quebrada em src/pedidos.js']]], /REJECTED: restrição quebrada/],
+        // Arquivo commitado pela sessão e apagado do disco: não está no diff, mas iria no push.
+        [94051, [['write', 'package.json', '{}'], ['git', ['add', 'package.json']], ['git', ['commit', '-qm', 'x']], ['git', ['rm', '-q', 'package.json']]], x => conference(x), /COMMIT_OUTSIDE_DELIVERY: .*package\.json/],
         [94046, [], x => [['junit'], ['matrix', { 'AC-01': pass(x, 'mais novo primeiro') }], ['cli', 'conclude']], /AC_WITHOUT_EVIDENCE: AC-02/],
     ];
     for (const [id, before, steps, code] of casos) {
@@ -282,7 +293,8 @@ test('AC-05: sem prova, com relatório velho, com teste que não rodou ou com c�
         const s = r.state();
         assert.deepStrictEqual([s.node, s.spec_conformance?.verdict], ['implement', 'FAIL'], `${id}: ${JSON.stringify(cliLog())}`);
         assert.match(s.spec_conformance.failures.join('\n'), code);
-        assert.strictEqual(r.commits(), 0);
+        assert.strictEqual(git(r.wt, 'log', '--format=%s', 'origin/development..HEAD').includes('Ordenar'), false, 'nenhum commit do fechamento');
+        assert.strictEqual(prs.length, 0);
     }
 });
 
@@ -332,6 +344,42 @@ test('fechamento que falha para a Run com o motivo; ao retomar, não repete comm
     assert.deepStrictEqual(redmine.filter(i => i.status_id).at(-1), { status_id: 20, custom_fields: [{ id: 7, value: '0' }] });
     assert.strictEqual(r.commits(), 1);
     assert.strictEqual(prompts().length, 2);
+});
+
+test('fechamento refeito depois de nova entrega: remoção já commitada e arquivo que saiu do diff não travam', async () => {
+    const id = 94073;
+    const second = [['write', 'src/pedidos.js', `${CODE}// ajuste\n`], ['rm', 'src/extra.js'], ['cli', 'deliver']];
+    const r = begin(id, [[['fetch'], ...delivery([['rm', '.gitattributes'], ['write', 'src/extra.js', '1;\n']])], conference(id, 'um'), second, conference(id, 'dois')]);
+    await r.tick(); await r.tick();
+    ticketStatusReply = () => 500;
+    assert.strictEqual((await r.tick()).reason, 'fechamento_leve_parou');
+    ticketStatusReply = () => 200;
+    r.setState({ status: 'in_progress' });
+    fs.appendFileSync(path.join(r.wt, 'src/pedidos.js'), '// a pessoa mexeu\n');
+    assert.strictEqual((await r.tick()).reason, 'conferencia_nao_vale_mais');
+    await r.tick(); await r.tick();
+    const res = await r.tick();
+    assert.strictEqual(res.action, 'dispatched', JSON.stringify(res));
+    assert.deepStrictEqual(git(r.wt, 'diff', '--name-only', 'origin/development', 'HEAD').split('\n'), ['.gitattributes', 'src/pedidos.js', 'test/pedidos.test.js']);
+    assert.strictEqual(git(remote, 'rev-parse', String(id)), git(r.wt, 'rev-parse', 'HEAD'));
+});
+
+test('mensagem da pessoa antes do fechamento para a Run; só fecha depois que ela é interpretada como "siga"', async () => {
+    const id = 94074;
+    const r = begin(id, [[['fetch'], ...delivery()], conference(id)]);
+    await r.tick(); await r.tick();
+    const text = 'PARE. Não abra o PR.';
+    write(path.join(r.dir, 'human-input.md'), text);
+    assert.strictEqual((await r.tick()).reason, 'mensagem_antes_do_fechamento');
+    assert.deepStrictEqual([r.state().status, r.commits(), prs.length], ['blocked', 0, 0]);
+    assert.ok(fs.existsSync(path.join(r.dir, 'human-input.md')), 'a mensagem continua lá para ser interpretada');
+    // O intérprete decidiu seguir (o estado que ele deixa).
+    r.setState({ status: 'in_progress', human_input_interpretations: [{ at: new Date().toISOString(), action: 'resume', intent: 'resume', from_status: 'blocked', from_node: 'commit', node: 'commit',
+        confidence: 1, understood: 'pode seguir', reply: 'ok', message_hash: require('./lib/human-input-intent').messageHash(text) }] });
+    const res = await r.tick();
+    assert.strictEqual(res.action, 'dispatched', JSON.stringify(res));
+    const done = JSON.parse(fs.readFileSync(path.join(r.archived, 'state.json'), 'utf8'));
+    assert.deepStrictEqual([done.human_inputs.at(-1).content, prs.length], [text, 1]);
 });
 
 test('sem credencial do Bitbucket: commit local e recibo na pasta da Run, sem push nem mudança no ticket', async () => {

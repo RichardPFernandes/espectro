@@ -12,7 +12,7 @@ const { buildReceipt, costText } = require('./lib/light-receipt');
 const { requiredFields } = require('./light-close');
 const { fetchSegment } = require('./lib/fetch-segment');
 const { plainJavaCheck } = require('./lib/ticket-diff');
-const { lightStep } = require('./light-dispatch');
+const { lightStep, startsLight } = require('./light-dispatch');
 const lightRun = require('./light-run');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-parts-'));
@@ -36,7 +36,7 @@ test('recibo: AC não automatizado aparece como tal e na validação manual, e "
         matrix: {
             results: { 'AC-01': { verdict: 'PASS' }, 'AC-02': { verdict: 'NOT_AUTOMATED' } },
             data: { coverage: {
-                'AC-01': { evidence: [{ description: 'a|b', result: 'PASS', command: 'mvn test' }, { description: 'falhou', result: 'FAIL' }] },
+                'AC-01': { evidence: [{ description: 'a|b', type: 'automated-test', result: 'PASS', command: 'mvn test' }, { description: 'falhou', result: 'FAIL' }] },
                 'AC-02': { justification: 'ver na tela', evidence: [{ description: 'tela', result: 'NOT_AUTOMATED' }] },
             } },
         },
@@ -46,6 +46,22 @@ test('recibo: AC não automatizado aparece como tal e na validação manual, e "
     assert.match(text, /### Validação manual pendente\n- AC-02: ver na tela/);
     assert.match(text, /reprovou 1 vez antes de passar/);
     assert.match(text, /Pergunta feita à pessoa: Qual vale\?/);
+});
+
+test('recibo: valor de variável, senha, token e credencial em URL não saem; o resto do comando fica', () => {
+    const command = `API_TOKEN=segredo1 X="segredo2 y" mvn -Dtest=PedidoTest --password=segredo3 -H "Authorization: Bearer segredo4" https://u:segredo5@h/x`;
+    const text = buildReceipt({ state: {}, matrix: { results: { 'AC-01': { verdict: 'PASS' }, 'AC-02': { verdict: 'NOT_AUTOMATED' } }, data: { coverage: {
+        'AC-01': { evidence: [{ description: 'T#a', type: 'automated-test', result: 'PASS', command }] }, 'AC-02': { justification: 'senha: segredo6 na tela' } } } } });
+    assert.doesNotMatch(text, /segredo/);
+    assert.match(text, /API_TOKEN=\[oculto\] X=\[oculto\] mvn -Dtest=PedidoTest/);
+});
+
+test('repo irmão com worktree: nem começa como Leve', () => {
+    process.env.WATCHER_RUN_LEVEL = 'on';
+    try {
+        const ticket = { id: 7, subject: 'x', description: 'Ordenar pedidos.' };
+        assert.deepStrictEqual([startsLight(ticket, false, null), startsLight(ticket, false, null, () => true)], [true, false]);
+    } finally { delete process.env.WATCHER_RUN_LEVEL; }
 });
 
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {
@@ -61,6 +77,8 @@ test('despacho do ticket novo: a Leve troca o /plan pela entrega e não leva as 
     const make = light => fetchSegment({ id: 7, light, specCheck, base: 'dev', prismaRoot: '/p' });
     const full = make(false);
     assert.deepStrictEqual(full.commands, ['/fetch-ticket 7', '/plan (use o task-id que acabou de gerar)']);
+    // Texto inteiro, para o /plan de quem não liga a flag não mudar sem querer.
+    assert.strictEqual(require('crypto').createHash('sha256').update(full.extraNote).digest('hex'), '7970478df1c7e4021ce5cf61a886572ab26bc9c65dc2e295eff760b543b69160');
     assert.match(full.extraNote, /^Ao terminar o \/plan, o handoff\.md[\s\S]*spec-enricher\.js memory\/spec\/7-spec\.md[\s\S]*NÃO rode o \/plan[\s\S]*Inclua no context\.md/);
     const light = make(true);
     assert.deepStrictEqual(light.commands, ['/fetch-ticket 7', '/implement-leve (use o task-id que acabou de gerar)']);

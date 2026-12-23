@@ -1,9 +1,16 @@
 'use strict';
 // Recibo da Run Leve (F2.10, AC-07): a descrição do PR, montada do estado e da matriz conferida.
 // Puro, sem LLM. O que não se sabe aparece como não sabido, nunca como zero ou como aprovado.
+const acceptance = require('./acceptance-evidence');
 const specVersion = require('./spec-version');
 
-const cell = s => String(s ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+const cell = s => mask(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+// O texto é da sessão e vai para fora: valor de variável, senha e token saem, mesmo os que o sanitizador
+// (que só conhece os segredos do ambiente) não reconhece.
+const mask = s => String(s ?? '')
+    .replace(/(^|[\s;&|(])([A-Za-z_]\w*)=("[^"]*"|'[^']*'|\S+)/g, '$1$2=[oculto]')
+    .replace(/((?:token|secret|senha|passw(?:or)?d|api[_-]?key|authorization)[\w-]*["']?\s*[=:]\s*)(?:(?:bearer|basic)\s+)?("[^"]*"|'[^']*'|[^\s"']+)/gi, '$1[oculto]')
+    .replace(/(:\/\/)[^/\s@]+@/g, '$1[oculto]@');
 const money = v => `US$ ${v.toFixed(2).replace('.', ',')}`;
 
 /** Custo das sessões. Nó sem preço deixa o total desconhecido, mesmo que os outros tenham preço. */
@@ -24,8 +31,8 @@ function buildReceipt({ state, matrix }) {
     const coverage = matrix?.data?.coverage || {};
     const ids = Object.keys(matrix?.results || {});
     const rows = ids.map(id => {
-        const proof = (coverage[id]?.evidence || []).filter(e => e.result === 'PASS')
-            .map(e => `${e.description}${e.command ? ` (\`${e.command}\`)` : ''}`).join('; ');
+        const proof = (coverage[id]?.evidence || []).filter(e => e.result === 'PASS' && acceptance.TEST_TYPES.has(e.type))
+            .map(e => `${mask(e.description)}${e.command ? ` (\`${mask(e.command)}\`)` : ''}`).join('; ');
         const verdict = matrix.results[id].verdict;
         return `| ${id} | ${verdict === 'NOT_AUTOMATED' ? 'não automatizado' : verdict} | ${cell(proof) || 'sem prova automática'} |`;
     });

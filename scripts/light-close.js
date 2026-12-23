@@ -35,13 +35,20 @@ function exec(cmd, args, { cwd, env = process.env, input = '', timeout = 10 * 60
 async function commitDelivery({ state, worktreePath, taskId, title, run }) {
     const { files, digest } = state.light.delivery;
     const git = (...args) => run('git', ['--literal-pathspecs', ...args], { cwd: worktreePath });
-    if ((await git('status', '--porcelain', '--untracked-files=all', '--', ...files)).trim()) {
-        await git('reset', '-q');
-        await git('add', '-A', '--', ...files);
+    const list = async (...args) => (await git('-c', 'core.quotepath=false', ...args)).split('\0').filter(f => f && !/^memory(\/|$)/.test(f));
+    // Mudança contra o último commit, que pode ser o de um fechamento anterior: inclui desfazer o que ele levou.
+    const pending = async () => [
+        ...await list('diff', '--name-only', '-z', '--no-renames', 'HEAD'),
+        ...(await list('ls-files', '--others', '--exclude-standard', '-z')).filter(f => files.includes(f)),
+    ];
+    await git('reset', '-q');
+    const toCommit = await pending();
+    if (toCommit.length) {
+        await git('add', '-A', '--', ...toCommit);
         await git('commit', '-q', '-m', specVersion.commitMessage(state, title));
     }
     // Hook de commit pode reescrever arquivo: o que entrou tem de ser o que foi conferido.
-    if (lightRun.deliveryChanged(worktreePath, state.light.delivery) || (await git('status', '--porcelain', '--untracked-files=all', '--', ...files)).trim()) {
+    if (lightRun.deliveryChanged(worktreePath, state.light.delivery) || (await pending()).length) {
         throw new Error(`o commit de ${taskId} não ficou igual ao que foi conferido (impressão ${digest.slice(0, 12)}); veja se um hook de commit mudou arquivos`);
     }
     return (await git('rev-parse', 'HEAD')).trim();
@@ -112,7 +119,7 @@ async function closeLightRun({ ticket, taskId, state, dir, worktreePath, base, r
         const sha = await commitDelivery({ state, worktreePath, taskId, title: `${ticket.id} - ${subject}`, run });
         if (state.light.commit !== sha) { state.light.commit = sha; save(); }
 
-        const receipt = buildReceipt({ state, matrix: check.matrix });
+        const receipt = sanitize(buildReceipt({ state, matrix: check.matrix }));
         fs.writeFileSync(path.join(dir, 'recibo.md'), receipt);
 
         const missing = CREDENTIALS.filter(k => !String(env[k] || '').trim());
