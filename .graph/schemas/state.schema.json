@@ -1252,6 +1252,16 @@
       "type": "string",
       "description": "Critério(s) de risco atingido(s), gravado junto de risk_level pelo /verify."
     },
+    "run_level": {
+      "type": "string",
+      "enum": ["leve", "completo"],
+      "description": "Nível da Run (F2.10), gravado pelo watcher ao fim do implement só com WATCHER_RUN_LEVEL=observe (scripts/lib/run-level.js, sem LLM). Ausente = Run não classificada. Observacional: nada decide o caminho da Run por ele. Completo nunca volta a leve."
+    },
+    "run_level_reasons": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Códigos do motivo de completo (REASONS em scripts/lib/run-level.js); vazio quando leve. Sem caminho de arquivo nem texto do ticket."
+    },
     "pr_status": {
       "type": [
         "string",

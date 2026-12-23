@@ -344,6 +344,41 @@
     });
     return { runs, rows };
   }
+  // ---------------------------------------------------------------- por nível da Run (F2.10, AC-08)
+  // Runs concluídos da janela, por state.run_level (gravado só com WATCHER_RUN_LEVEL=observe; sem ele, "Sem nível").
+  // Custo é o do run inteiro e só conta com a medida completa; retrabalho é o da linha de base, somado nos nós.
+  // Run sem a medida entra em unknown, nunca como zero.
+  const LEVELS = [['leve', 'Leve'], ['completo', 'Completo'], ['', 'Sem nível']];
+  const LEVEL_REASONS = { PEDIDO_DA_PESSOA: 'pedido da pessoa', RECUSA_QA: 'recusa de QA', TERMO_SENSIVEL: 'termo sensível no ticket',
+    DIFF_SENSIVEL: 'área sensível', DIFF_SCHEMA: 'banco', DIFF_COMPORTAMENTO: 'instrução ou memória', DIFF_CONFIG: 'configuração',
+    REGRA_INVIOLAVEL: 'regra inviolável', TICKET_NAO_LIDO: 'ticket não lido', DIFF_NAO_LIDO: 'diff não lido', REGRAS_NAO_LIDAS: 'regras não lidas', JA_ERA_COMPLETO: 'já era completo' };
+  const levelOf = r => (['leve', 'completo'].includes(r?.state?.run_level) ? r.state.run_level : '');
+  function reworkUsdOf(r) {
+    if (!costOf(r)) return null;
+    const rows = reworkBaseline([r], []).rows;
+    return rows.some(x => x.usd.v == null || x.usd.unknown) ? null : sum(rows.map(x => x.usd.v));
+  }
+  function levelCosts(list, env) {
+    const done = list.filter(env.isDone);
+    const measure = (rs, f) => { const v = rs.map(f).filter(x => x != null); return { median: median(v), mean: v.length ? sum(v) / v.length : null, known: v.length, unknown: rs.length - v.length }; };
+    const rows = LEVELS.map(([key, label]) => {
+      const rs = done.filter(r => levelOf(r) === key), looped = rs.filter(r => loopsOf(r) != null), passed = looped.filter(firstPass).length;
+      return { key, label, n: rs.length, usd: measure(rs, TICKET_METRICS.usd), rework: measure(rs, reworkUsdOf),
+        pass: { passed, known: looped.length, unknown: rs.length - looped.length } };
+    });
+    const count = new Map();
+    for (const r of done) if (levelOf(r) === 'completo') for (const c of new Set(r.state.run_level_reasons || [])) count.set(c, (count.get(c) || 0) + 1);
+    const reasons = [...count.entries()].map(([code, n]) => ({ code, label: LEVEL_REASONS[code] || code, n })).sort((a, b) => b.n - a.n || a.code.localeCompare(b.code));
+    return { n: done.length, classified: rows[0].n + rows[1].n, rows, reasons };
+  }
+  function levelCells(row) {
+    const more = m => (m.unknown ? ` +${m.unknown} sem medição` : '');
+    const cell = m => (!row.n ? 'nenhum run' : m.known ? `mediana ${imputed(m.median)} · média ${imputed(m.mean)}${more(m)}` : 'sem medição');
+    return { usd: cell(row.usd), rework: cell(row.rework),
+      pass: !row.n ? 'nenhum run' : row.pass.known ? `${Math.round((row.pass.passed / row.pass.known) * 100)}% (${row.pass.passed} de ${row.pass.known})${more(row.pass)}` : 'sem medição' };
+  }
+  const levelReasonLine = L => (L.reasons.length ? L.reasons.map(x => `${x.label} ${x.n}`).join(', ') : L.rows[1].n ? 'sem motivo gravado' : 'nenhum run completo na janela');
+
   // Células de uma linha (tela e texto copiado): valor, mais "+N desconhecido" quando parte não tem medida.
   function reworkCells(row) {
     const cell = (m, fmt) => (m.v == null ? 'desconhecido' : `${fmt(m.v)}${m.unknown ? ` +${plural(m.unknown, 'desconhecido', 'desconhecidos')}` : ''}`);
@@ -526,7 +561,7 @@
       nodes: nodeCosts(list, env.nodes), stages: stageTokens(list, env.nodes), types: trackerCosts(list), projects: projectCosts(list, env),
       retries: retryRows(list, env.nodes), highlights: highlights(list, env), gates: openGates(all, env, now),
       baseline: { ...reworkBaseline(list, env.nodes), meta: baselineMeta(list, env, now, all) },
-      perTicket: ticketCosts(all, list, env), nodeModels: nodeModels(list, env.nodes), costSource: costSource(list), config: configSeen(list),
+      perTicket: ticketCosts(all, list, env), levels: levelCosts(list, env), nodeModels: nodeModels(list, env.nodes), costSource: costSource(list), config: configSeen(list),
       summary: summaryText({ isAll, range, cur, prev, scopeLabel, weeks }),
     };
   }
@@ -580,6 +615,10 @@
     const T = M.perTicket;
     L.push(`Custo por ticket entregue (${M.range}, n = ${plural(T.rows[0].n, 'ticket', 'tickets')} em ${plural(T.runs, 'run somado', 'runs somados')}): soma todos os runs do ticket e os ciclos de recusa de QA; sem meta definida (D6 em aberto).`);
     for (const x of T.rows) { const c = ticketCostCells(x); L.push(`  ${x.label} (n = ${x.n}): ${c.usd} · ${c.tokens} · ${c.ms}`); }
+    const V = M.levels;
+    L.push(`Por nível da run (${M.range}, ${V.classified} de ${plural(V.n, 'run concluído', 'runs concluídos')} com nível):`);
+    for (const x of V.rows) { const c = levelCells(x); L.push(`  ${x.label} (n = ${x.n}): custo ${c.usd}; retrabalho ${c.rework}; primeira passada ${c.pass}`); }
+    L.push(`  Motivos de completo: ${levelReasonLine(V)}.`);
     L.push('Linha para a série semanal (roadmap/ACOMPANHAMENTO.md):', seriesRow(five, M.week));
     for (const [dt, dd] of configLines(M)) L.push(`${dt}: ${dd}.`);
     L.push(`PRs por estado: ${PR_ORDER.map(s => `${s || 'desconhecido'} ${M.cur.prCounts[s]}`).join(', ')}.`);
@@ -709,7 +748,7 @@
   }
 
   const pub = { DAY, TZ, money, tok, pct1, modelName, msLabel, weekStart, rangeLabel, isoWeek, windowOf, inWindow, aggregate, delta, series, ticks,
-    nodeCosts, stageTokens, trackerCosts, projectCosts, imputed, reworkBaseline, reworkCells, qaRefusalsOf, ticketCosts, ticketCostCells, seriesLine, fiveMetrics, metricText, seriesRow, nodeModels, nodeModelsText, costSource, costSourceText, configSeen, baselineMeta, captureLabel, sinceLabel, retryRows, openGates, highlights, buildReport, summaryText, copyText, buildLearning, parsePatterns, patternDots, firstPass };
+    nodeCosts, stageTokens, trackerCosts, projectCosts, imputed, reworkBaseline, reworkCells, qaRefusalsOf, levelCosts, levelCells, ticketCosts, ticketCostCells, seriesLine, fiveMetrics, metricText, seriesRow, nodeModels, nodeModelsText, costSource, costSourceText, configSeen, baselineMeta, captureLabel, sinceLabel, retryRows, openGates, highlights, buildReport, summaryText, copyText, buildLearning, parsePatterns, patternDots, firstPass };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pub; return; }
 
   // ================================================================ navegador
@@ -846,6 +885,27 @@
       `;
   }
 
+  // F2.10 (AC-08): custo, retrabalho e primeira passada por nível da Run.
+  function levelSection(M) {
+    const V = M.levels;
+    const none = t => (/^(sem medição|nenhum run)/.test(t) ? ' wr-none' : '');
+    const cols = ['Nível', 'n', 'Custo por run (USD imputado)', 'Retrabalho por run (USD imputado)', 'Passou de primeira'];
+    const rows = V.rows.map(x => {
+      const c = levelCells(x);
+      return `<div class="wr-lb-row wr-tk-row"><span class="wr-mono" data-l="${cols[0]}">${esc(x.label)}</span><span class="wr-num" data-l="${cols[1]}">${x.n}</span>`
+        + [c.usd, c.rework, c.pass].map((t, i) => `<span class="wr-num${none(t)}" data-l="${cols[i + 2]}">${esc(t)}</span>`).join('') + '</div>';
+    }).join('');
+    return `<section class="wr-sec wr-sec-rule" aria-labelledby="wr-lv-h">
+        ${secHead('wr-lv-h', 'Custo por nível da run', `${M.range} · ${V.classified} de ${plural(V.n, 'run concluído', 'runs concluídos')} com nível`)}
+        <div class="wr-box wr-box-foot">
+          ${V.n ? `<div class="wr-lb-row wr-tk-row wr-lb-head" aria-hidden="true">${cols.map(l => `<span>${l}</span>`).join('')}</div>${rows}` : '<p class="wr-empty">Nenhum run concluído na janela.</p>'}
+          <span class="wr-foot"><span class="wr-foot-main">O nível sai do ticket e do diff, sem LLM, e por enquanto só é observado: todo run percorre o ciclo completo. "Sem nível" são runs concluídos sem classificação (WATCHER_RUN_LEVEL desligada ou run anterior a ela). Run sem preço aparece como sem medição, nunca como zero.</span><span>Fonte: state.json · run_level e cost_tracking</span></span>
+        </div>
+        <dl class="wr-lb-meta"><div><dt>Motivos de completo (um run pode ter mais de um)</dt><dd${V.reasons.length ? '' : ' class="wr-none"'}>${esc(levelReasonLine(V))}</dd></div></dl>
+      </section>
+      `;
+  }
+
   // F0.9 (AC-03): as cinco métricas do ACOMPANHAMENTO no topo da capa, cada uma com valor, n e fonte.
   function fiveSection(M) {
     const F = st.flags;
@@ -904,6 +964,7 @@
       </section>
       ${baselineSection(M)}
       ${ticketSection(M)}
+      ${levelSection(M)}
       <section class="wr-sec wr-sec-rule" aria-labelledby="wr-gt-h">
         ${secHead('wr-gt-h', 'Gates e decisões da semana', 'quanto tempo os runs esperaram por uma pessoa')}
         <div class="wr-grid wr-grid-thirds">

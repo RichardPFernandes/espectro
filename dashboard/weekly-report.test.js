@@ -787,3 +787,46 @@ test('copyText: a linha da série é a seriesRow com 7 colunas, a semana da jane
     assert.strictEqual(cellsOf(seriesOf(W.copyText(W.buildReport([], env(), { win: 'prev', now: NOW }), '')))[0], '2026-11-02');
     assert.strictEqual(cellsOf(seriesOf(W.copyText(W.buildReport([], env(), { win: 'all', now: NOW }), '')))[0], '2026-11-09 (todo o histórico)');
 });
+
+// ---------------------------------------------------------------- por nível da Run (F2.10, AC-08)
+const lv = (id, level, opts = {}, reasons = []) => {
+    const r = run(id, '2026-11-10T12:00:00Z', opts);
+    if (level) Object.assign(r.state, { run_level: level, run_level_reasons: reasons });
+    return r;
+};
+
+test('levelCosts: custo, retrabalho e primeira passada por nível; só runs concluídos', () => {
+    const two = { implement: { cost_usd: 5, runs: 2, attempts: [{ cost: { usd: 3 } }, { cost: { usd: 2 } }] } };
+    const L = W.levelCosts([lv(1, 'leve', { usd: 2 }), lv(2, 'leve', { usd: 4 }), lv(3, 'completo', { usd: 5, loops: 1, nodes: two }, ['DIFF_CONFIG', 'TERMO_SENSIVEL']),
+        lv(4, 'completo', { usd: 7 }, ['DIFF_CONFIG']), lv(5, null, { usd: 9 }), lv(6, 'leve', { usd: 99, done: false })], env());
+    assert.deepStrictEqual([L.n, L.classified], [5, 4]);
+    const [leve, completo, sem] = L.rows;
+    assert.deepStrictEqual([leve.n, leve.usd.mean, leve.rework.mean, leve.pass.passed], [2, 3, 0, 2]);
+    assert.deepStrictEqual([completo.n, completo.usd.mean, completo.rework.mean, completo.pass.passed, completo.pass.known], [2, 6, 1, 1, 2]);
+    assert.deepStrictEqual([sem.n, sem.usd.mean], [1, 9]);
+    assert.deepStrictEqual(L.reasons.map(x => [x.code, x.n]), [['DIFF_CONFIG', 2], ['TERMO_SENSIVEL', 1]]);
+});
+
+test('levelCells: run sem preço ou com preço parcial aparece como sem medição, nunca zero', () => {
+    const partial = lv(2, 'leve', { usd: 1 });
+    partial.state.cost_tracking.nodes.plan.runs_without_cost = 1;
+    const only = W.levelCells(W.levelCosts([lv(1, 'leve', { usd: null }), partial], env()).rows[0]);
+    assert.strictEqual(only.usd, 'sem medição');
+    const semCusto = W.levelCells(W.levelCosts([lv(1, 'leve', { usd: null })], env()).rows[0]);
+    assert.deepStrictEqual(semCusto, { usd: 'sem medição', rework: 'sem medição', pass: 'sem medição' });
+    const mixed = W.levelCells(W.levelCosts([lv(1, 'leve', { usd: null }), lv(3, 'leve', { usd: 2 })], env()).rows[0]);
+    assert.strictEqual(mixed.usd, 'mediana US$ 2,00 imputado · média US$ 2,00 imputado +1 sem medição');
+    assert.strictEqual(mixed.pass, '100% (1 de 1) +1 sem medição');
+    assert.ok(!/US\$ 0,00/.test(JSON.stringify([only.usd, semCusto])));
+});
+
+test('copyText: bloco por nível, com nível desconhecido em "Sem nível" e os motivos de completo', () => {
+    const list = [lv(1, 'leve', { usd: 2 }), lv(2, 'completo', { usd: 4 }, ['DIFF_CONFIG']), lv(3, 'outro', { usd: 1 })];
+    const t = W.copyText(W.buildReport(list, env(), { win: 'cur', now: NOW }), '');
+    assert.match(t, /^Por nível da run \(09–15\/11\/2026, 2 de 3 runs concluídos com nível\):$/m);
+    assert.match(t, /^ {2}Leve \(n = 1\): custo mediana US\$ 2,00 imputado/m);
+    assert.match(t, /^ {2}Sem nível \(n = 1\): custo/m);
+    assert.match(t, /^ {2}Motivos de completo: configuração 1\.$/m);
+    const vazio = W.copyText(W.buildReport([], env(), { win: 'cur', now: NOW }), '');
+    assert.match(vazio, /^ {2}Leve \(n = 0\): custo nenhum run; retrabalho nenhum run; primeira passada nenhum run$/m);
+});

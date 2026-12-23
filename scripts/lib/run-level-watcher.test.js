@@ -1,0 +1,108 @@
+// node --test scripts/lib/run-level-watcher.test.js
+// F2.10, parte 1: o watcher grava run_level ao fim do implement só com WATCHER_RUN_LEVEL=observe.
+// Repositório git sintético, REPO_PATH e HOME descartáveis; nenhum agente é executado.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'run-level-'));
+const repo = path.join(root, 'app-back');
+const home = path.join(root, 'home');
+fs.mkdirSync(repo, { recursive: true });
+fs.mkdirSync(path.join(home, '.claude', 'projects'), { recursive: true });
+process.env.REPO_PATH = repo;
+process.env.HOME = home;
+process.env.DASHBOARD_PREFS_FILE = path.join(root, 'prefs.json');
+delete process.env.WATCHER_CLAUDE_CONFIG_DIR;
+delete process.env.WATCHER_RUN_LEVEL;
+global.fetch = async () => { throw new Error('fetch não deveria ser chamado neste teste'); };
+
+const watcher = require('../readmine-watcher');
+
+const wt = id => path.join(repo, '.claude', 'worktrees', String(id));
+const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+
+function setup(id, extra = {}) {
+    const dir = path.join(wt(id), 'memory', 'runs', `${id}-x`);
+    write(path.join(dir, 'state.json'), JSON.stringify({ task_id: `${id}-x`, node: 'implement', history: [], status: 'in_progress',
+        started_at: '2026-12-23T10:00:00.000Z', updated_at: '2026-12-23T10:00:00.000Z', ...extra }));
+    write(path.join(wt(id), 'src/a.js'), 'a\n');
+    git(wt(id), 'init', '-q', '-b', 'main');
+    git(wt(id), 'config', 'user.email', 't@t'); git(wt(id), 'config', 'user.name', 't');
+    git(wt(id), 'add', 'src'); git(wt(id), 'commit', '-q', '-m', 'base');
+    return { dir, ticket: { id, subject: 'Ordenar lista', description: 'Ordenar os pedidos por data.', status: { name: 'Em Desenvolvimento' } } };
+}
+const stateOf = dir => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+let n = 0;
+function implement(id, ticket, files, { flag = 'observe', nodes = ['implement'], outcome = { exitCode: 0 } } = {}) {
+    if (flag) process.env.WATCHER_RUN_LEVEL = flag;
+    const sessionId = `s${n += 1}`;
+    try {
+        const run = watcher.startCostRun(id, { agent: 'claude', nodes, sessionId, signalContext: { ticket, worktreePath: wt(id), base: 'main' } });
+        for (const f of files) write(path.join(wt(id), f), `${sessionId}\n`);
+        watcher.finishCostRun(id, sessionId, run.started_at_ms + 10, outcome);
+        return run;
+    } finally { delete process.env.WATCHER_RUN_LEVEL; }
+}
+const levelOf = dir => { const s = stateOf(dir); return [s.run_level, s.run_level_reasons]; };
+
+test('observe: diff comum sai leve; o estado continua válido no schema e o nó não muda', () => {
+    const { dir, ticket } = setup(92001);
+    implement(92001, ticket, ['src/a.js', 'src/b.js']);
+    assert.deepStrictEqual(levelOf(dir), ['leve', []]);
+    const s = stateOf(dir);
+    assert.deepStrictEqual([s.node, s.status], ['implement', 'in_progress']);
+    const Ajv = require('ajv');
+    const ajv = new Ajv({ allErrors: true, strict: false });
+    try { require('ajv-formats')(ajv); } catch { /* opcional */ }
+    const validate = ajv.compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '.graph', 'schemas', 'state.schema.json'))));
+    assert.equal(validate(s), true, JSON.stringify(validate.errors));
+});
+
+test('observe: configuração no diff sobe para completo, e um implement seguinte não rebaixa', () => {
+    const { dir, ticket } = setup(92002);
+    implement(92002, ticket, ['package.json']);
+    assert.deepStrictEqual(levelOf(dir), ['completo', ['DIFF_CONFIG']]);
+    fs.rmSync(path.join(wt(92002), 'package.json'));
+    implement(92002, ticket, ['src/a.js']);
+    assert.deepStrictEqual(levelOf(dir), ['completo', ['DIFF_CONFIG']]);
+});
+
+test('observe: ticket sem descrição, Run com recusa de QA e git ilegível dão completo', () => {
+    const a = setup(92003);
+    implement(92003, { ...a.ticket, description: undefined }, ['src/a.js']);
+    assert.deepStrictEqual(levelOf(a.dir), ['completo', ['TICKET_NAO_LIDO']]);
+    const b = setup(92004, { qa_retry_count: 1 });
+    implement(92004, b.ticket, ['src/a.js']);
+    assert.deepStrictEqual(levelOf(b.dir), ['completo', ['RECUSA_QA']]);
+    const c = setup(92005);
+    fs.rmSync(path.join(wt(92005), '.git'), { recursive: true });
+    implement(92005, c.ticket, ['src/a.js']);
+    assert.deepStrictEqual(levelOf(c.dir), ['completo', ['DIFF_NAO_LIDO']]);
+});
+
+test('observe: arquivo citado em regra inviolável do consumidor dá completo', () => {
+    const yaml = path.join(repo, 'memory', 'project.yaml');
+    write(yaml, 'regras_invioláveis:\n  - "Nunca mudar frete.js sem aprovação"\n');
+    try {
+        const { dir, ticket } = setup(92006);
+        implement(92006, ticket, ['src/frete.js']);
+        assert.deepStrictEqual(levelOf(dir), ['completo', ['REGRA_INVIOLAVEL']]);
+    } finally { fs.rmSync(yaml); }
+});
+
+test('sem nível: flag desligada, valor inválido, sessão com erro e outro nó', () => {
+    const casos = [[92007, { flag: null }], [92008, { flag: 'sim' }], [92009, { outcome: { exitCode: 1 } }], [92010, { nodes: ['review'] }]];
+    for (const [id, opts] of casos) {
+        const { dir, ticket } = setup(id);
+        const run = implement(id, ticket, ['package.json'], opts);
+        const s = stateOf(dir);
+        assert.ok(s.cost_tracking, `${id}: o custo continua gravado`);
+        assert.ok(!('run_level' in s) && !('run_level_reasons' in s), `${id}: sem nível no estado`);
+        if (id === 92007) assert.deepStrictEqual(Object.keys(run.signal_ctx).sort(), ['base', 'worktree_path'], 'ledger como antes da flag');
+    }
+});
