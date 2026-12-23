@@ -69,6 +69,8 @@ const decompositionVisit = require('./lib/decomposition-visit');
 const subagentBlock = require('./lib/subagent-block');
 const cliResult = require('./lib/cli-result');
 const runLevelObserve = require('./lib/run-level-observe');
+const lightDispatch = require('./light-dispatch');
+const { fetchSegment, acceptedAsWarnings } = require('./lib/fetch-segment');
 const { gitZ, changedFilesSince } = require('./lib/ticket-diff');
 const phaseEffort = require('./lib/phase-effort');
 const handoffLint = require('./lib/handoff-lint');
@@ -2154,11 +2156,6 @@ async function specAccepted(ticketId, replies) {
     return true;
 }
 
-// Pendências de uma spec aceita viram avisos do context.md (erros + recomendações).
-function acceptedAsWarnings(result) {
-    return { valid: true, errors: [], warnings: [...(result.errors || []), ...(result.warnings || [])] };
-}
-
 // Mantém o bloco de avisos do validador no context.md da task (insere, atualiza ou
 // remove — idempotente via marcadores). Não cria context.md se ele ainda não existe
 // E não há o que avisar.
@@ -3885,7 +3882,7 @@ function prospectiveSignalsForRun(agent, nodes, signalContext) {
     }
     const { ticket, worktreePath, base = null, isRecusaQA = false } = signalContext;
     // Só o diretório local de trabalho, para o fim do despacho; nunca vai para o Attempt.
-    out.signal_ctx = { worktree_path: worktreePath, base, ...runLevelObserve.ticketPart(ticket, isRecusaQA) };
+    out.signal_ctx = { worktree_path: worktreePath, base, ...runLevelObserve.ticketPart(ticket, isRecusaQA, readSpecGate(ticket.id)) };
     try {
         const active = findActiveTask(ticket.id);
         if (!active || active.corrupted) { out.signals_prospective.cause = 'NO_ACTIVE_TASK'; return out; }
@@ -4407,14 +4404,14 @@ function buildClaudeArgs({ prompt, sessionName, sessionId, nodes, routing = null
     return args;
 }
 
-async function dispatchClaudeSegment({ ticket, isRecusaQA, qaFeedback, worktreePath, commands, nodes, extraNote, contextBlock = '', lease = null, extraEnv = {}, admissionDecision = null, routing = null }) {
+async function dispatchClaudeSegment({ ticket, isRecusaQA, qaFeedback, worktreePath, commands, nodes, extraNote, contextBlock = '', lease = null, extraEnv = {}, admissionDecision = null, routing = null, light = false }) {
     const qaSection = isRecusaQA
         ? `\n\nEste ticket voltou como Recusa QA — é retrabalho, não trabalho novo. ` +
           `Motivo(s) da recusa (comentários do QA, mais recente primeiro):\n${qaFeedback.join('\n')}\n` +
           `Trate isso como o critério de aceite principal do /plan.`
         : '';
 
-    const handoffNote = resolveHandoffNote(nodes);
+    const handoffNote = light ? '' : resolveHandoffNote(nodes);
     const prompt =
         `Você foi despachado pelo orquestrador (scripts/readmine-watcher.js) pra este ` +
         `ticket #${ticket.id} (tipo: ${ticket.tracker?.name || '?'}). Rode, nesta ordem: ` +
@@ -4909,8 +4906,9 @@ async function dispatchTicketReserved(ticket) {
         // que marcar como running; o lease só carimba node_started_at/node_timeout_ms
         // na task nova quando o agente sai. Crash aqui no meio é autocorrigível: sem
         // task, ou com task em in_progress, o próximo tick redespacha normalmente.
+        const light = !SIMULATE && lightDispatch.startsLight(ticket, isRecusaQA, readSpecGate(id), () => siblingAddDirArgs(id).length > 0); // F2.10: false sem a flag
         const newTaskLease = {
-            runsDir: taskRunsDir(id), prefix: `${id}-`, nodes: ['fetch_ticket', 'plan'],
+            runsDir: taskRunsDir(id), prefix: `${id}-`, nodes: ['fetch_ticket', light ? 'implement' : 'plan'], ...(light ? { light } : {}),
             startedAt: new Date().toISOString(), timeoutMs: NODE_TIMEOUT_MS,
             gatePath: specGatePath(id),
         };
@@ -4923,7 +4921,7 @@ async function dispatchTicketReserved(ticket) {
         try {
             writeSpecGate(id, {
                 ...(readSpecGate(id) || { ticket_id: id }),
-                subject: ticket.subject,
+                subject: ticket.subject, ...lightDispatch.gateFields(isRecusaQA),
                 fetch_dispatch: { started_at: newTaskLease.startedAt, timeout_ms: NODE_TIMEOUT_MS, dispatch_id: crypto.randomUUID() },
             });
         } catch (e) {
@@ -4962,46 +4960,16 @@ async function dispatchTicketReserved(ticket) {
         }
         attachDom06Lease(newTaskLease, fetchAdmission, 'fetch_ticket');
         beginCycle({ ticketId: id, node: 'fetch_ticket' });
-        logRun(id, '[watcher]', 'iniciando nós: fetch_ticket, plan');
+        logRun(id, '[watcher]', `iniciando nós: ${newTaskLease.nodes.join(', ')}`);
         let fetchResult = null;
         try {
         fetchResult = await dispatchClaudeSegment({
             ticket, isRecusaQA, qaFeedback, worktreePath, lease: newTaskLease,
             extraEnv: dom06AttemptEnv(fetchAdmission), admissionDecision: fetchAdmission, routing: fetchRouting,
-            commands: [`/fetch-ticket ${id}`, '/plan (use o task-id que acabou de gerar)'],
-            nodes: ['fetch_ticket', 'plan'],
-            contextBlock: nodeContextBlock('plan', { ticket, worktreePath }),
-            extraNote:
-                'Ao terminar o /plan, o handoff.md já deve estar escrito (é o último passo do próprio comando /plan). ' +
-                `Assim que o /fetch-ticket terminar de escrever memory/spec/${id}-spec.md — antes do /plan, e independente ` +
-                'do resultado do spec-validator abaixo —, rode `node ' + PRISMA_ROOT + '/scripts/lib/spec-enricher.js ' +
-                `memory/spec/${id}-spec.md <task-id que acabou de gerar>\`: acrescenta (só APPEND, idempotente) uma seção ` +
-                '"## Contexto Histórico" com o que memory/knowledge-graph.json e memory/patterns.md já sabem sobre os ' +
-                'arquivos citados na spec (regra inviolável, retrabalho anterior, padrões conhecidos). É best-effort — ' +
-                'sempre sai 0, nunca bloqueia o ciclo, não precisa conferir o resultado antes de seguir. ' +
-                (specCheck.approvedRepair
-                    ? `O watcher já gravou ${specCheck.approvedRepair.specRel} com a descrição do ticket + as seções ` +
-                      `${specCheck.approvedRepair.merged.join(', ')} sugeridas por IA e APROVADAS no Redmine por ` +
-                      `${specCheck.approvedRepair.by}. No passo 5 do /fetch-ticket, ao reorganizar esse arquivo no formato do ` +
-                      'template, preserve literalmente o conteúdo dessas seções aprovadas (não resuma nem reescreva). '
-                    : '') +
-                (specCheck.completedBy
-                    ? `A descrição do ticket está incompleta, mas a spec foi COMPLETADA num comentário (${specCheck.completedBy}) ` +
-                      'em resposta ao pedido do watcher — use esse comentário como fonte de Problema/Solução/Critérios de Aceite ' +
-                      'ao gravar memory/spec/ (além da descrição). '
-                    : '') +
-                (specCheck.accepted
-                    ? 'A spec deste ticket está incompleta mas foi ACEITA pelo usuário assim mesmo — não pare por causa ' +
-                      'do spec-validator e não invente conteúdo pras seções que faltam. '
-                    : `Entre o /fetch-ticket e o /plan, rode \`node ${PRISMA_ROOT}/scripts/lib/spec-validator.js memory/spec/${id}-spec.md\`: ` +
-                      'se sair com código 1, NÃO rode o /plan — grave status="spec-invalid" no state.json da task e pare (o ' +
-                      'orquestrador pede aceite no Redmine no próximo tick; nunca "conserte" a spec inventando conteúdo). ') +
-                (specCheck.accepted || specCheck.result.warnings.length
-                    ? 'Inclua no context.md, literalmente, este bloco de avisos:\n' +
-                      specValidator.formatContextWarnings(
-                          specCheck.accepted ? acceptedAsWarnings(specCheck.result) : specCheck.result,
-                          { sourceLabel: specCheck.sourceLabel, accepted: specCheck.accepted }) + '\n'
-                    : ''),
+            light,
+            nodes: light ? ['fetch_ticket', 'implement'] : ['fetch_ticket', 'plan'],
+            contextBlock: light ? '' : nodeContextBlock('plan', { ticket, worktreePath }),
+            ...fetchSegment({ id, light, specCheck, base, prismaRoot: PRISMA_ROOT }),
         });
         } catch (e) {
             dropUnspawnedFetchDispatch(id, newTaskLease);
@@ -5009,7 +4977,7 @@ async function dispatchTicketReserved(ticket) {
         } finally {
             endCycle(cycleOutcome(fetchResult));
         }
-        logRun(id, '[watcher]', `nós "fetch_ticket, plan" finalizados (code=${fetchResult.code ?? 'detached'})`);
+        logRun(id, '[watcher]', `nós "${newTaskLease.nodes.join(', ')}" finalizados (code=${fetchResult.code ?? 'detached'})`);
         if (looksUnavailable(fetchResult.output)) {
             console.warn(`Ticket #${id}: Claude pareceu indisponível rodando fetch_ticket (ver output) — tento de novo no próximo tick.`);
         }
@@ -5202,6 +5170,17 @@ async function dispatchTicketReserved(ticket) {
         return { action: 'dry-run', taskId, node };
     }
 
+    // F2.10: passo da Run Leve (light-dispatch.js). null = despacho de sempre; sem a flag, sempre null.
+    const light = SIMULATE ? null : await lightDispatch.lightStep({
+        ticket, taskId, state, dir, worktreePath, base, isRecusaQA, gate: readSpecGate(id), repoPath: REPO_PATH, writeState: writeTaskState,
+        findMergeBase, hasSiblingWorktree: () => siblingAddDirArgs(id).length > 0,
+        humanInput: { peek: () => peekHumanInput(dir), consume: () => { checkHumanInput(dir); Object.assign(state, readTaskState(dir)); } },
+        closeDeps: { appendEvent: e => appendEvent(taskId, e, dir), sanitize: sanitizeAgentOutput },
+    });
+    if (light?.result) return light.result;
+    const lightNode = light?.commands ? light : null;
+    if (lightNode) node = lightNode.node;
+
     // PRI-233 (PRI-205 S4): roteamento ANTES dos portões com efeito (pré-build, churn,
     // consumo de human-input), para que uma recusa não os execute nem sobrescreva o que
     // eles gravaram (revisão do Checkpoint B, MINOR-1).
@@ -5225,7 +5204,7 @@ async function dispatchTicketReserved(ticket) {
         }
         const runSnapshot = routingRun.loadRunSnapshot(state, fetchRunDir);
         if (runSnapshot.mode === 'ON') {
-            if (runSnapshot.ok && decompositionVisit.isDecomposedSnapshot(runSnapshot.snapshot) && (node === 'implement' || DECOMPOSED_GATES.has(node))) {
+            if (!lightNode && runSnapshot.ok && decompositionVisit.isDecomposedSnapshot(runSnapshot.snapshot) && (node === 'implement' || DECOMPOSED_GATES.has(node))) {
                 const prep = await prepareDecomposedNode({ ticket, taskId, id, node, state, dir, worktreePath, base, isRecusaQA, stateReadAt, runSnapshot });
                 if (prep.result) return prep.result;
                 decomposed = prep.decomposed;
@@ -5264,7 +5243,7 @@ async function dispatchTicketReserved(ticket) {
     // subtarefa (não antes da integração nem de cada passo).
     const preBuildDue = decomposed
         ? decomposed.action.kind === 'subtask' && needsPreBuildGate(state) && decompositionVisit.preBuildDue(dir)
-        : needsPreBuildGate(state);
+        : !lightNode && needsPreBuildGate(state);
     if (preBuildDue) {
         // DRY-RUN: mesmo portão, com `mvn compile` simulado (sucesso) no lugar do Maven.
         const gate = await runPreBuildGate(ticket, active, worktreePath, SIMULATE ? { validate: dryRun.simulatedBuild } : undefined);
@@ -5283,7 +5262,7 @@ async function dispatchTicketReserved(ticket) {
     // PRI-311 (S5.2b, B5.1/AC-23): churn uma vez por visita, antes da primeira subtarefa dela.
     const churnDue = decomposed
         ? needsChurnGate(state) && decompositionVisit.churnDue(dir, state.decomposition, decomposed.action)
-        : needsChurnGate(state);
+        : !lightNode && needsChurnGate(state);
     // PRI-354: no segmento, a âncora do churn (1º implement) é gravada antes do plan, que só
     // escreve em memory/. Sem implement no histórico, runChurnGate só grava a âncora.
     if (chainActive && !SIMULATE) {
@@ -5394,12 +5373,12 @@ async function dispatchTicketReserved(ticket) {
     const schemaResult = stampSchemaChecklist(taskId, dir, worktreePath, base);
 
     segment = await dispatchClaudeSegment({
-        ticket, isRecusaQA, qaFeedback, worktreePath, lease, admissionDecision: nodeAdmission, routing: nodeRouting,
-        commands: decomposed && decomposed.commands ? decomposed.commands
+        ticket, isRecusaQA, qaFeedback, worktreePath, lease, admissionDecision: nodeAdmission, routing: nodeRouting, light: !!lightNode,
+        commands: lightNode ? lightNode.commands : decomposed && decomposed.commands ? decomposed.commands
             : chainActive ? planImplementChain.chainCommands({ taskId, ticketId: id, prismaRoot: PRISMA_ROOT }) : [`/${node} ${taskId}`],
         nodes: chainActive ? ['plan', 'implement'] : [node],
         contextBlock: decomposed && decomposed.contextBlock ? decomposed.contextBlock : nodeContextBlock(node, { ticket, dir, worktreePath }),
-        extraNote: (node === 'commit'
+        extraNote: (light?.note || '') + (node === 'commit'
             ? commitRiskNote(state)
             : node === 'plan'
                 ? `Se memory/runs/${taskId}/context.md tiver o bloco entre ${specValidator.CONTEXT_BEGIN} e ` +

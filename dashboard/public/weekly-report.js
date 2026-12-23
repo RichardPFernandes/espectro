@@ -351,7 +351,8 @@
   const LEVELS = [['leve', 'Leve'], ['completo', 'Completo'], ['', 'Sem nível']];
   const LEVEL_REASONS = { PEDIDO_DA_PESSOA: 'pedido da pessoa', RECUSA_QA: 'recusa de QA', TERMO_SENSIVEL: 'termo sensível no ticket',
     DIFF_SENSIVEL: 'área sensível', DIFF_SCHEMA: 'banco', DIFF_COMPORTAMENTO: 'instrução ou memória', DIFF_CONFIG: 'configuração',
-    REGRA_INVIOLAVEL: 'regra inviolável', TICKET_NAO_LIDO: 'ticket não lido', DIFF_NAO_LIDO: 'diff não lido', REGRAS_NAO_LIDAS: 'regras não lidas', JA_ERA_COMPLETO: 'já era completo' };
+    REGRA_INVIOLAVEL: 'regra inviolável', TICKET_NAO_LIDO: 'ticket não lido', DIFF_NAO_LIDO: 'diff não lido', REGRAS_NAO_LIDAS: 'regras não lidas', JA_ERA_COMPLETO: 'já era completo',
+    SAIU_DO_CAMINHO_LEVE: 'saiu do caminho leve', FLAG_DESLIGADA: 'flag desligada no meio da Run', SPEC_SEM_AC: 'spec sem critério numerado' };
   const levelOf = r => (['leve', 'completo'].includes(r?.state?.run_level) ? r.state.run_level : '');
   function reworkUsdOf(r) {
     if (TICKET_METRICS.usd(r) == null) return null; // sem preço completo, nem o retrabalho é conhecido

@@ -1,7 +1,7 @@
 // Nível da Run (F2.10): Leve ou Completo, sem LLM. SPEC: tasks/f2-10-nivel-da-run/SPEC.md.
 //
-// Funções puras: quem lê ticket, git e disco é o watcher. Nesta parte o nível só é
-// observado (gravado no state.json e mostrado no weekly); nada aqui muda o caminho da Run.
+// Funções puras: quem lê ticket, git e disco é o watcher. Em `observe` o nível só é gravado e
+// mostrado no weekly; em `on` ele também escolhe o caminho da Run (light-dispatch.js).
 // Regra de ouro: entrada ausente ou ilegível dá Completo, nunca Leve.
 
 const { kindOfPath, isFlowArtifact, mentionsSensitiveTerm, DEFAULT_POLICY } = require('./plan-signals');
@@ -25,6 +25,9 @@ const REASONS = Object.freeze({
     SEM_DIFF: 'DIFF_NAO_LIDO',
     SEM_REGRAS: 'REGRAS_NAO_LIDAS',
     ANTERIOR: 'JA_ERA_COMPLETO',
+    FORA_DO_CAMINHO: 'SAIU_DO_CAMINHO_LEVE',
+    FLAG: 'FLAG_DESLIGADA',
+    SEM_AC: 'SPEC_SEM_AC',
 });
 const RISK_KINDS = Object.freeze({
     sensitive: REASONS.SENSIVEL, schema: REASONS.SCHEMA, behavior: REASONS.COMPORTAMENTO, config: REASONS.CONFIG,
@@ -33,13 +36,19 @@ const RISK_KINDS = Object.freeze({
 // A lista dos sinais não casa "autenticação" nem "autorização"; mudá-la mexeria na PRI-222.
 const LEVEL_TERMS = ['autentic', 'autoriza'];
 
-// WATCHER_RUN_LEVEL: off (padrão) ou observe, que classifica e grava sem mudar o caminho.
+// WATCHER_RUN_LEVEL: off (padrão), observe (classifica e grava sem mudar o caminho) ou on
+// (a Run Leve segue o caminho leve).
 function runLevelMode(env = process.env) {
     const mode = (env.WATCHER_RUN_LEVEL || 'off').toLowerCase();
-    if (!['off', 'observe'].includes(mode)) {
-        throw new Error(`WATCHER_RUN_LEVEL deve ser observe ou off (veio "${env.WATCHER_RUN_LEVEL}")`);
+    if (!['off', 'observe', 'on'].includes(mode)) {
+        throw new Error(`WATCHER_RUN_LEVEL deve ser on, observe ou off (veio "${env.WATCHER_RUN_LEVEL}")`);
     }
     return mode;
+}
+
+// A pessoa pede a Run Completa com uma linha "Nível da Run: completo" no ticket.
+function requestedLevel(text) {
+    return /^[\s*_>-]*n[ií]vel da run[\s*_]*:[\s*_]*complet[oa]\b/mi.test(String(text || '').normalize('NFC')) ? COMPLETO : null;
 }
 
 /** Motivos que saem do ticket, antes de qualquer código. @param input {requested?, isRecusaQA, ticketText} */
@@ -55,14 +64,21 @@ function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}, policy
 /**
  * Motivos que saem do diff real. "Viola regra inviolável" é lido de forma conservadora: o diff
  * toca um arquivo que uma regra do consumidor cita. Diff sem nenhum arquivo não prova entrega.
- * @param input {changedFiles: string[]|null, regras: string[]|null}
+ * Todo `.java` é candidato a schema pelo caminho; `isPlainJava(arquivo)` diz se o conteúdo, antes
+ * e depois, não tem marca de persistência. Sem ela, ou se ela não responder true, conta como schema.
+ * @param input {changedFiles: string[]|null, regras: string[]|null, isPlainJava?: (file) => boolean}
  */
-function diffReasons({ changedFiles, regras } = {}, policy = DEFAULT_POLICY) {
+function diffReasons({ changedFiles, regras, isPlainJava = () => false } = {}, policy = DEFAULT_POLICY) {
     const out = [];
     const files = Array.isArray(changedFiles)
         ? changedFiles.map(normPath).filter(f => f && !isFlowArtifact(f)) : [];
     if (!files.length) out.push(REASONS.SEM_DIFF);
-    const kinds = new Set(files.map(f => kindOfPath(f, policy)));
+    const kindOf = f => {
+        const kind = kindOfPath(f, policy);
+        // Sem a extensão o caminho deixa de ser candidato a schema e segue nas outras listas.
+        return kind === 'schema' && /\.java$/i.test(f) && isPlainJava(f) === true ? kindOfPath(f.replace(/\.java$/i, ''), policy) : kind;
+    };
+    const kinds = new Set(files.map(kindOf));
     for (const [kind, reason] of Object.entries(RISK_KINDS)) if (kinds.has(kind)) out.push(reason);
     if (!Array.isArray(regras)) out.push(REASONS.SEM_REGRAS);
     else if (files.some(f => findRegraFor(f, regras))) out.push(REASONS.REGRA);
@@ -85,4 +101,4 @@ function decideRunLevel({ ticket, diff, previous = null } = {}) {
     return { level: reasons.length ? COMPLETO : LEVE, reasons: [...new Set(reasons)] };
 }
 
-module.exports = { LEVE, COMPLETO, REASONS, runLevelMode, ticketReasons, diffReasons, decideRunLevel };
+module.exports = { LEVE, COMPLETO, REASONS, runLevelMode, requestedLevel, ticketReasons, diffReasons, decideRunLevel };

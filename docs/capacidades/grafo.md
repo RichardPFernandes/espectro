@@ -39,7 +39,7 @@ custa mais que parar e chamar o humano.
 
 | ID | Comportamento | Porquê |
 | -- | -- | -- |
-| GRAFO-R01 | A Run avança por `plan` → `implement` → `review` → `test` → `verify` → `commit`; `commit` é o único nó terminal. | Uma ordem fixa permite retomar a Run de onde parou. |
+| GRAFO-R01 | A Run avança por `plan` → `implement` → `review` → `test` → `verify` → `commit`; `commit` é o único nó terminal. A Run Leve (`light` no estado, PORTOES-R10) vai de `implement` a `verify` e a `commit`, volta do `verify` ao `implement` uma vez, e quem a encaminha é o watcher, não o arquivo do grafo. | Uma ordem fixa permite retomar a Run de onde parou; a Leve usa os mesmos nomes de nó. |
 | GRAFO-R02 | `fetch_ticket` é entrada alternativa, só para ticket do Redmine: cria a Run e a spec inicial e passa a `plan`, sem diagnosticar. Tarefa avulsa entra direto em `plan`. | Buscar o ticket e decidir o escopo são papéis separados. |
 | GRAFO-R03 | Voltas declaradas: `review` → `implement` (até 3), `test` → `implement` (até 3), `verify` → `test` (até 2). `plan` e `implement` não têm volta declarada. | Toda volta tem limite escrito. |
 | GRAFO-R04 | O comando do `verify` também devolve a `implement` (escopo ou comportamento divergente da spec), contando no mesmo limite do `verify`. Essa volta não está no `graph.yaml`. | Divergência entre arquivo e comando, registrada aqui até a F2.7 resolver. |
@@ -47,9 +47,9 @@ custa mais que parar e chamar o humano.
 | GRAFO-R06 | O watcher despacha o nó que está no estado da Run; não consulta o grafo para escolher o próximo. A transição gravada pelo agente não é conferida contra as arestas. | Estado atual; a F2.7 (PRI-394) faz do `graph.yaml` a única fonte e recusa transição fora dele. |
 | GRAFO-R07 | Mudança de spec aprovada não é aresta: a Run volta a `plan`, e o que foi produzido antes fica velho (capacidade `spec`). | O como pode precisar mudar; por isso nunca volta direto ao `review`. |
 | GRAFO-R08 | O replay reentra em qualquer nó de `plan` a `commit` numa Run nova, reaproveitando os nós anteriores do ciclo parado. | Refazer só o trecho que falhou. |
-| GRAFO-R09 | Cada nó tem um comando em `.claude/commands/`, que é o prompt do agente. `implement-step`, `implement-integrate`, `verify-ui` e `init-project` são comandos sem nó: não mudam o nó da Run. | Subtarefa e verificação auxiliar não são etapas do ciclo. |
+| GRAFO-R09 | Cada nó tem um comando em `.claude/commands/`, que é o prompt do agente. `implement-step`, `implement-integrate`, `verify-ui` e `init-project` são comandos sem nó: não mudam o nó da Run. `implement-leve` e `verify-leve` são o comando de `implement` e de `verify` na Run Leve, e mudam o nó pela CLI `light-run.js`. | Subtarefa e verificação auxiliar não são etapas do ciclo. |
 | GRAFO-R10 | A validação de configuração (capacidade `config`) reprova nó sem comando ou com comando vazio, aresta para nó inexistente, volta sem limite, ciclo nas arestas de avanço e nó sem saída que não seja terminal. | Edição manual do grafo quebrava em silêncio e só aparecia numa Run. |
-| GRAFO-R11 | `plan` escolhe o contexto da tarefa pelo índice de specs; os nós seguintes trabalham sobre essa seleção. Só `commit` escreve de forma permanente na memória do consumidor; a exceção é o `implement`, que pode acrescentar em "Decisões de Implementação" da spec da task. | Nenhum nó lê a memória inteira. |
+| GRAFO-R11 | `plan` escolhe o contexto da tarefa pelo índice de specs; os nós seguintes trabalham sobre essa seleção. Só `commit` escreve de forma permanente na memória do consumidor; a exceção é o `implement`, que pode acrescentar em "Decisões de Implementação" da spec da task. Na Run Leve não há `plan` escolhendo contexto, e o fechamento não escreve na memória do consumidor. | Nenhum nó lê a memória inteira. |
 
 ## Invariantes
 
@@ -61,7 +61,7 @@ custa mais que parar e chamar o humano.
 ## Flags
 
 Nenhuma flag é lida no grafo nem nos comandos. Mudam o caminho de uma Run, a partir de outras
-capacidades: `WATCHER_PLAN_IMPLEMENT_CHAIN` (`execucao`, plan e implement no mesmo despacho), a
+capacidades: `WATCHER_RUN_LEVEL` (`portoes`, Run Leve), `WATCHER_PLAN_IMPLEMENT_CHAIN` (`execucao`, plan e implement no mesmo despacho), a
 decomposição do `implement` (`roteamento`) e `PRISMA_UI_VERIFY` (`portoes`). Todas em
 [`docs/flags.md`](../flags.md).
 

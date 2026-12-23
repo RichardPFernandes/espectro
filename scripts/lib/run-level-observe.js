@@ -1,19 +1,25 @@
-// Nível da Run (F2.10, parte 1), só com WATCHER_RUN_LEVEL=observe: classifica o ticket no
+// Nível da Run (F2.10), com WATCHER_RUN_LEVEL em observe ou on: classifica o ticket no
 // despacho do implement e o diff no fim dele. Quem grava run_level no state.json é o
-// watcher. Nada lê esse campo para decidir o caminho; com a flag desligada, estado e ledger
-// ficam como antes. Best-effort: falha aqui deixa a Run sem nível e nunca derruba o custo.
+// watcher. O caminho leve (light-dispatch.js) usa as mesmas funções; com a flag desligada,
+// estado e ledger ficam como antes. Best-effort: falha aqui deixa a Run sem nível e nunca derruba o custo.
 const fs = require('fs');
 const path = require('path');
 const runLevel = require('./run-level');
-const { changedFilesSince } = require('./ticket-diff');
+const { changedFilesSince, plainJavaCheck } = require('./ticket-diff');
 const { readRegrasInvioláveis } = require('./spec-enricher');
 
+// `gate` é o gate file do ticket: guarda a recusa de QA mesmo se a sessão do /fetch-ticket cair
+// depois de tirar o ticket de "Recusa QA" e antes de criar o estado.
+function ticketReasonsOf(ticket, isRecusaQA, gate = null) {
+    const ticketText = typeof ticket.description === 'string' ? `${ticket.subject || ''}\n${ticket.description}` : null;
+    return runLevel.ticketReasons({ requested: runLevel.requestedLevel(ticketText), isRecusaQA: isRecusaQA || gate?.run_level_qa === true, ticketText });
+}
+
 // Vai no ledger do despacho (signal_ctx): só os códigos, nunca o texto do ticket.
-function ticketPart(ticket, isRecusaQA) {
+function ticketPart(ticket, isRecusaQA, gate = null) {
     try {
         if (runLevel.runLevelMode() === 'off') return {};
-        const ticketText = typeof ticket.description === 'string' ? `${ticket.subject || ''}\n${ticket.description}` : null;
-        return { run_level_ticket: runLevel.ticketReasons({ isRecusaQA, ticketText }) };
+        return { run_level_ticket: ticketReasonsOf(ticket, isRecusaQA, gate) };
     } catch (e) {
         console.error(`[nivel] #${ticket?.id}: falha lendo o ticket (Run fica sem nível):`, e.message);
         return {};
@@ -27,6 +33,23 @@ function qaPart(signalContext) {
         return signalContext?.isRecusaQA === true && runLevel.runLevelMode() !== 'off' ? { run_level_qa: true } : {};
     } catch { return {}; } // valor inválido da flag: ticketPart avisa no implement
 }
+
+/**
+ * Motivos do diff do ticket, com o merge-base e os arquivos lidos (null = não lido).
+ * Repo irmão com worktree do ticket: o diff dele não é lido aqui, então o nível é Completo.
+ */
+function readDiff({ worktreePath, base, repoPath, findMergeBase, hasSiblingWorktree }) {
+    let changedFiles = null;
+    let mergeBase = null;
+    try {
+        mergeBase = hasSiblingWorktree() ? null : findMergeBase(worktreePath, base);
+        if (mergeBase) changedFiles = changedFilesSince(worktreePath, mergeBase);
+    } catch { changedFiles = null; }
+    const isPlainJava = mergeBase ? plainJavaCheck(worktreePath, mergeBase) : undefined;
+    return { mergeBase, changedFiles, reasons: runLevel.diffReasons({ changedFiles, regras: readRegras(repoPath), isPlainJava }) };
+}
+
+const qaRefusedBefore = state => state.qa_retry_count > 0 || (Array.isArray(state.qa_rejections) && state.qa_rejections.length > 0);
 
 // [] = o projeto não declarou regra (sem project.yaml, sem a chave, ou lista vazia escrita).
 // null = há arquivo ou chave que não se conseguiu ler: Completo.
@@ -55,18 +78,15 @@ function stateFields({ run, state, outcome = {}, repoPath, findMergeBase, hasSib
     const previous = state.run_level ? { level: state.run_level, reasons: state.run_level_reasons } : null;
     const fields = ({ level, reasons }) => ({ run_level: level, run_level_reasons: reasons });
     if (run.run_level_qa) return fields(runLevel.decideRunLevel({ ticket: [runLevel.REASONS.RECUSA_QA], diff: [], previous }));
+    // Entrega leve: quem lê o diff é a conferência (light-dispatch.js); aqui a sessão pode ter parado
+    // antes de mudar código, e diff vazio viraria Completo.
+    if (state.node === 'plan' || (state.light && !state.light.ended_at)) return {};
     if (!ctx?.run_level_ticket || (outcome.exitCode !== undefined && outcome.exitCode !== 0)) return {};
     try {
-        let changedFiles = null;
-        try {
-            // Repo irmão com worktree do ticket: o diff dele não é lido aqui, então o nível é Completo.
-            const mergeBase = hasSiblingWorktree() ? null : findMergeBase(ctx.worktree_path, ctx.base);
-            if (mergeBase) changedFiles = changedFilesSince(ctx.worktree_path, mergeBase);
-        } catch { /* diff não lido: Completo */ }
-        const qaRefused = state.qa_retry_count > 0 || (Array.isArray(state.qa_rejections) && state.qa_rejections.length > 0);
+        const diff = readDiff({ worktreePath: ctx.worktree_path, base: ctx.base, repoPath, findMergeBase, hasSiblingWorktree });
         return fields(runLevel.decideRunLevel({
-            ticket: [...ctx.run_level_ticket, ...(qaRefused ? [runLevel.REASONS.RECUSA_QA] : [])],
-            diff: runLevel.diffReasons({ changedFiles, regras: readRegras(repoPath) }),
+            ticket: [...ctx.run_level_ticket, ...(qaRefusedBefore(state) ? [runLevel.REASONS.RECUSA_QA] : [])],
+            diff: diff.reasons,
             previous,
         }));
     } catch (e) {
@@ -75,4 +95,4 @@ function stateFields({ run, state, outcome = {}, repoPath, findMergeBase, hasSib
     }
 }
 
-module.exports = { ticketPart, qaPart, readRegras, stateFields };
+module.exports = { ticketReasonsOf, ticketPart, qaPart, readDiff, qaRefusedBefore, readRegras, stateFields };
