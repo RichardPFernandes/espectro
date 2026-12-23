@@ -22,7 +22,7 @@ const acceptance = require('./lib/acceptance-evidence');
 const runLevel = require('./lib/run-level');
 const specAuthority = require('./lib/spec-authority');
 const specVersion = require('./lib/spec-version');
-const { gitZ, changedFilesSince } = require('./lib/ticket-diff');
+const { gitZ, changedFilesSince, ignoredSince } = require('./lib/ticket-diff');
 
 const MAX_FAILURES = 2; // reprovou, volta à entrega uma vez; na segunda, chama a pessoa
 
@@ -50,9 +50,11 @@ function startLight(state, { root, taskId, now = iso() }) {
         Object.assign(state, { run_level: runLevel.COMPLETO, run_level_reasons: [runLevel.REASONS.SEM_AC], updated_at: now });
         return { ok: false, reason: runLevel.REASONS.SEM_AC };
     }
+    let head = null; // commit que a pessoa já tinha na branch não é da entrega
+    try { head = gitZ(root, ['rev-parse', 'HEAD'])[0].trim(); } catch { /* sem git: a conferência acusa */ }
     specAuthority.applyBaseline(state, { root, specPath, by: 'implement-leve', now, taskId });
     Object.assign(state, {
-        node: 'implement', ac_ids: spec.acs.map(a => a.id), light: { started_at: now },
+        node: 'implement', ac_ids: spec.acs.map(a => a.id), light: { started_at: now, ...(head ? { head } : {}) },
         run_level: runLevel.LEVE, run_level_reasons: [], updated_at: now,
     });
     return { ok: true };
@@ -88,9 +90,10 @@ function digestOf(worktreePath, files) {
 }
 
 /** Foto do diff no despacho da conferência. */
-function snapshotDelivery(worktreePath, mergeBase, now = iso()) {
+function snapshotDelivery(worktreePath, mergeBase, now = iso(), startedAt = now) {
     const files = deliveryFiles(worktreePath, mergeBase);
-    return { merge_base: mergeBase, files, digest: digestOf(worktreePath, files), at: now };
+    const left = ignoredSince(worktreePath, Date.parse(startedAt)).filter(f => !files.includes(f));
+    return { merge_base: mergeBase, files, digest: digestOf(worktreePath, files), at: now, ...(left.length ? { ignored: left } : {}) };
 }
 
 /** O diff ainda é o que foi à conferência? Arquivo novo fora do git (relatório de teste) não conta. */
@@ -131,8 +134,8 @@ function brokenTests(data, { root, runDir, since }) {
 }
 
 /** Commits da branch que não são do fechamento: o conteúdo deles não foi conferido e iria no push. */
-function strayCommits(worktreePath, { delivery, commit }) {
-    return gitZ(worktreePath, ['log', '--format=%h', '-z', 'HEAD', `^${delivery.merge_base}`, ...(commit ? [`^${commit}`] : [])]);
+function strayCommits(worktreePath, { delivery, commit, head }) {
+    return gitZ(worktreePath, ['log', '--format=%h', '-z', 'HEAD', `^${delivery.merge_base}`, ...[commit, head].filter(Boolean).map(c => `^${c}`)]);
 }
 
 function artifactPath(ev, { root, runDir }) {
@@ -184,7 +187,7 @@ function checkConference(runDir, state) {
     else if (deliveryChanged(root, delivery)) fail('CODE_CHANGED', 'O código mudou depois que a conferência começou; o que foi conferido não é o que iria ao commit.');
     if (delivery) {
         const stray = strayCommits(root, state.light);
-        if (stray.length) fail('COMMIT_OUTSIDE_CLOSE', `A branch tem commit que não é do fechamento (${stray.join(', ')}): desfaça com git reset ${state.light.commit || delivery.merge_base}, que mantém os arquivos.`);
+        if (stray.length) fail('COMMIT_OUTSIDE_CLOSE', `A branch tem commit que não é do fechamento (${stray.join(', ')}): desfaça com git reset ${state.light.commit || state.light.head || delivery.merge_base}, que mantém os arquivos.`);
     }
 
     const file = path.join(runDir, acceptance.FILE);

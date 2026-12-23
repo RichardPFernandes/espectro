@@ -20,6 +20,16 @@ function changedFilesSince(worktreePath, mergeBase) {
     ])];
 }
 
+// Pastas que o build ou a máquina enchem: nunca são parte de uma entrega.
+const GENERATED = new Set(['memory', '.claude', 'target', 'build', 'dist', 'out', 'bin', 'coverage', 'node_modules', '.gradle', '.idea', '.vscode',
+    '.venv', 'venv', '__pycache__', '.pytest_cache', '.next', '.cache', 'surefire-reports']);
+
+/** Arquivo ou pasta ignorado pelo git e mexido desde `since` (ms): existe no disco, mas não vai ao commit. */
+function ignoredSince(worktreePath, since) {
+    return gitZ(worktreePath, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])
+        .filter(f => !f.split('/').some(part => GENERATED.has(part)) && (fs.statSync(path.join(worktreePath, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since);
+}
+
 // Mapeamento JPA/Hibernate ou DDL no texto: o `.java` mexe em schema.
 const PERSISTENCE_RE = /@(Entity|Table|SecondaryTable|Column|JoinColumn|JoinTable|Embeddable|MappedSuperclass|Id)\b|(javax|jakarta)\.persistence|org\.hibernate|\b(CREATE|ALTER|DROP)\s+(TABLE|INDEX|SEQUENCE|VIEW)\b/i;
 
@@ -37,4 +47,4 @@ function plainJavaCheck(worktreePath, mergeBase) {
     };
 }
 
-module.exports = { gitZ, changedFilesSince, plainJavaCheck };
+module.exports = { gitZ, changedFilesSince, ignoredSince, plainJavaCheck };

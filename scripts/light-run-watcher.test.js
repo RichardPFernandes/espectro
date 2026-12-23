@@ -43,7 +43,7 @@ fs.mkdirSync(binDir);
 git(tmp, 'init', '-q', '--bare', remote);
 git(tmp, 'init', '-q', '-b', 'development', repo);
 git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't'); git(repo, 'config', 'commit.gpgsign', 'false');
-write(path.join(repo, '.gitignore'), 'memory\n.claude/\n.env\ngerado/\n');
+write(path.join(repo, '.gitignore'), 'memory\n.claude/\n.env\ngerado/\n*.log\n');
 write(path.join(repo, '.gitattributes'), '* text\n');
 write(path.join(repo, 'src/pedidos.js'), 'exports.listar = p => p;\n');
 write(path.join(repo, '.claude/spec-hash-config.json'), fs.readFileSync(path.join(PRISMA_ROOT, '.claude/spec-hash-config.json'), 'utf8'));
@@ -385,13 +385,24 @@ test('mensagem da pessoa antes do fechamento para a Run; só fecha depois que el
     assert.deepStrictEqual([done.human_inputs.at(-1).content, prs.length], [text, 1]);
 });
 
-test('arquivo conferido que o .gitignore esconderia para o fechamento, em vez de sumir do PR', async () => {
+test('arquivo ignorado pelo git: com "add -f" vai ao commit; sem isso, a conferência e o recibo dizem que fica fora', async () => {
     const id = 94075;
-    const r = begin(id, [[['fetch'], ...delivery([['write', 'gerado/x.js', '1;\n'], ['git', ['add', '-f', 'gerado/x.js']]])], conference(id)]);
+    const r = begin(id, [[['fetch'], ...delivery([['write', 'gerado/x.js', '1;\n'], ['git', ['add', '-f', 'gerado/x.js']], ['write', 'solto.log', 'x']])], conference(id)]);
     await r.tick(); await r.tick();
-    assert.strictEqual((await r.tick()).reason, 'fechamento_leve_parou');
-    assert.match(r.state().blocked_reason, /faltou gerado\/x\.js/);
-    assert.strictEqual(prs.length, 0);
+    assert.match(prompts()[1][1], /Ficam fora do commit, pelo \.gitignore: solto\.log\. Se a entrega/);
+    const res = await r.tick();
+    assert.strictEqual(res.action, 'dispatched', JSON.stringify(res));
+    assert.match(git(r.wt, 'show', '--name-only', '--format=', 'HEAD'), /^gerado\/x\.js$/m);
+    assert.match(prs[0].description, /Fora do PR, pelo \.gitignore: `solto\.log`/);
+});
+
+test('commit que a pessoa já tinha na branch não reprova a entrega, e a Run fecha', async () => {
+    const id = 94076;
+    const r = begin(id, [[['fetch'], ['write', 'src/antes.js', '1;\n'], ['git', ['add', 'src/antes.js']], ['git', ['commit', '-qm', 'da pessoa']], ...delivery()], conference(id)]);
+    await r.tick(); await r.tick();
+    const res = await r.tick();
+    assert.strictEqual(res.action, 'dispatched', JSON.stringify(res));
+    assert.strictEqual(r.commits(), 2);
 });
 
 test('sem credencial do Bitbucket: commit local e recibo na pasta da Run, sem push nem mudança no ticket', async () => {
@@ -416,6 +427,7 @@ test('hook de commit que muda o conteúdo para o fechamento antes do push', asyn
         assert.strictEqual((await r.tick()).reason, 'fechamento_leve_parou');
         assert.match(r.state().blocked_reason, /não ficou igual ao que foi conferido/);
         assert.strictEqual(prs.length, 0);
+        assert.strictEqual(r.state().light.commit, git(r.wt, 'rev-parse', 'HEAD'), 'o commit parado continua reconhecido como do fechamento');
     } finally { fs.rmSync(hook); }
 });
 

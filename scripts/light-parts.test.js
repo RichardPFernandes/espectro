@@ -49,7 +49,7 @@ test('recibo: AC não automatizado aparece como tal e na validação manual, e "
 });
 
 test('recibo: valor de variável, senha, token e credencial em URL não saem; o resto do comando fica', () => {
-    const command = `API_TOKEN=segredo1 DB_SENHA="segredo2 y" ENV=ci mvn -Dtest=PedidoTest --password=segredo3 --token segredo7 -H "Authorization: Bearer segredo4" https://u:segredo5@h/x; curl -u bob:segredo8 h; mysql -psegredo9`;
+    const command = `API_TOKEN=segredo1 DB_SENHA="segredo2 y" ENV=ci mvn -Dtest=PedidoTest --password=segredo3 --token segredo7 -H "Authorization: Bearer segredo4" https://u:segredo5@h/x; curl -u bob:segredo8 h; mysql -psegredo9; DB_PASS=segredo10 GITHUB_PAT=segredo11`;
     const text = buildReceipt({ state: {}, matrix: { results: { 'AC-01': { verdict: 'PASS' }, 'AC-02': { verdict: 'NOT_AUTOMATED' } }, data: { coverage: {
         'AC-01': { evidence: [{ description: 'T#a', type: 'automated-test', result: 'PASS', command }] }, 'AC-02': { justification: 'senha: segredo6 na tela' } } } } });
     assert.doesNotMatch(text, /segredo/);
@@ -76,8 +76,9 @@ test('conclude só aceita --fail="texto": argumento torto sai com 2 e não grava
 
 test('JUnit: <error> dentro da saída de um teste que passou não é falha', () => {
     const { parseJUnitXml } = require('./lib/acceptance-evidence');
-    const xml = '<testsuite><testcase classname="A" name="ok"><system-out><![CDATA[<error code="1"/></testcase>]]></system-out></testcase><testcase classname="A" name="ruim"><failure>x</failure></testcase></testsuite>';
-    assert.deepStrictEqual(parseJUnitXml(xml).map(c => [c.name, c.outcome]), [['ok', 'PASS'], ['ruim', 'FAIL']]);
+    const xml = '<testsuite><testcase classname="A" name="ok"><system-out><![CDATA[<error code="1"/></testcase>]]></system-out></testcase><testcase classname="A" name="vazio"><system-out/></testcase>'
+        + '<testcase classname="A" name="ruim"><failure>x</failure></testcase><testcase classname="A" name="fim"><system-out>oi</system-out></testcase></testsuite>';
+    assert.deepStrictEqual(parseJUnitXml(xml).map(c => [c.name, c.outcome]), [['ok', 'PASS'], ['vazio', 'PASS'], ['ruim', 'FAIL'], ['fim', 'PASS']]);
 });
 
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {

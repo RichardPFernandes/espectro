@@ -16,7 +16,8 @@ const mask = s => String(s ?? '')
     .replace(new RegExp(`(--?[\\w-]*${SECRET}[\\w-]*\\s+)${VALUE}`, 'gi'), '$1[oculto]')
     .replace(/(\s-u\s*|\s--user[\s=]+)[^\s:]+:\S+/g, '$1[oculto]')
     .replace(/(\bmysql\w*\b.*?\s-p)[^\s"']+/g, '$1[oculto]')
-    .replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, '[oculto]');
+    .replace(/\b(\w*_(?:PASS|PAT|KEY|PWD)=)("[^"]*"|'[^']*'|[^\s"'`]+)/gi, '$1[oculto]')
+    .replace(/\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_\w{8,}|github_pat_\w+|glpat-[\w-]+|xox[a-z]-[\w-]+|sk-[\w-]{16,})/g, '[oculto]');
 const money = v => `US$ ${v.toFixed(2).replace('.', ',')}`;
 
 /** Custo das sessões. Nó sem preço deixa o total desconhecido, mesmo que os outros tenham preço. */
@@ -56,6 +57,7 @@ function buildReceipt({ state, matrix }) {
         `- Custo das sessões: ${costText(state.cost_tracking)}.`,
         ...(q ? [`- Pergunta feita à pessoa: ${cell(mask(q.text))}`] : []),
         ...(state.light?.message ? [`- Mensagem da pessoa antes do fechamento (o texto não muda o commit nem o PR): ${cell(mask(state.light.message))}`] : []),
+        ...(state.light?.delivery?.ignored ? [`- Fora do PR, pelo .gitignore: ${state.light.delivery.ignored.map(f => `\`${cell(f)}\``).join(', ')}.`] : []),
         '',
         '| Critério | Resultado | Prova |',
         '| -- | -- | -- |',

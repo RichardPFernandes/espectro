@@ -147,7 +147,7 @@ function parseJUnitXml(xml) {
     const cases = [];
     const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
     // Saída do teste pode ter XML com <error> ou <failure>: não é resultado.
-    const clean = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '').replace(/<(system-out|system-err)\b[^>]*>[\s\S]*?<\/\1>/g, '');
+    const clean = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '').replace(/<(system-out|system-err)\b[^>]*(?<!\/)>[\s\S]*?<\/\1>/g, '');
     let m;
     while ((m = re.exec(clean))) {
         const body = m[3] || '';

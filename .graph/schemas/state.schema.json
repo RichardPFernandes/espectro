@@ -1276,6 +1276,7 @@
             "merge_base": { "type": "string" },
             "files": { "type": "array", "items": { "type": "string" } },
             "digest": { "type": "string" },
+            "ignored": { "type": "array", "description": "Mexidos na entrega e ignorados pelo git: ficam fora do commit.", "items": { "type": "string" } },
             "at": { "type": "string" }
           }
         },
@@ -1288,6 +1289,7 @@
           "description": "A única pergunta que a entrega leve pode fazer; a resposta fica em human_inputs e human_input_interpretations.",
           "properties": { "text": { "type": "string" }, "options": { "type": "array", "items": { "type": "string" } }, "asked_at": { "type": "string" } }
         },
+        "head": { "type": "string", "description": "HEAD da branch quando a entrega começou." },
         "message": { "type": "string", "description": "Mensagem da pessoa lida logo antes do fechamento." },
         "commit": { "type": "string" }
       }

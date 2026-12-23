@@ -32,20 +32,23 @@ function exec(cmd, args, { cwd, env = process.env, input = '', timeout = 10 * 60
     });
 }
 
-async function commitDelivery({ state, worktreePath, taskId, title, run }) {
+async function commitDelivery({ state, worktreePath, taskId, title, run, onCommit }) {
     const { files, digest } = state.light.delivery;
     const git = (...args) => run('git', ['--literal-pathspecs', ...args], { cwd: worktreePath });
     const list = async (...args) => (await git('-c', 'core.quotepath=false', ...args)).split('\0').filter(f => f && !/^memory(\/|$)/.test(f));
     // Mudança contra o último commit, que pode ser o de um fechamento anterior: inclui desfazer o que ele levou.
     const pending = async () => [
         ...await list('diff', '--name-only', '-z', '--no-renames', 'HEAD'),
-        ...(await list('ls-files', '--others', '--exclude-standard', '-z')).filter(f => files.includes(f)),
+        // Sem --exclude-standard: arquivo ignorado que a entrega pôs com `git add -f` foi conferido e vai junto.
+        ...(await list('ls-files', '--others', '-z')).filter(f => files.includes(f)),
     ];
     await git('reset', '-q');
     const toCommit = await pending();
     if (toCommit.length) {
-        await git('add', '-A', '--', ...toCommit);
+        await git('add', '-A', '-f', '--', ...toCommit);
         await git('commit', '-q', '-m', specVersion.commitMessage(state, title));
+        // Antes das conferências abaixo: se uma falhar, o commit continua reconhecido como do fechamento.
+        onCommit((await git('rev-parse', 'HEAD')).trim());
     }
     // Hook de commit pode reescrever arquivo: o que entrou tem de ser o que foi conferido.
     if (lightRun.deliveryChanged(worktreePath, state.light.delivery) || (await pending()).length) {
@@ -121,8 +124,7 @@ async function closeLightRun({ ticket, taskId, state, dir, worktreePath, base, r
     try {
         const t = state.redmine_ticket || {};
         const subject = t.subject || ticket.subject;
-        const sha = await commitDelivery({ state, worktreePath, taskId, title: `${ticket.id} - ${subject}`, run });
-        if (state.light.commit !== sha) { state.light.commit = sha; save(); }
+        const sha = await commitDelivery({ state, worktreePath, taskId, title: `${ticket.id} - ${subject}`, run, onCommit: c => { state.light.commit = c; save(); } });
 
         const receipt = sanitize(buildReceipt({ state, matrix: check.matrix }));
         fs.writeFileSync(path.join(dir, 'recibo.md'), receipt);

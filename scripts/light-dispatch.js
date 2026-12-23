@@ -42,7 +42,8 @@ function conferenceNote({ specPath, delivery }) {
     const tests = delivery.files.filter(isTest);
     return `Conferência da Run Leve. Spec: ${specPath}. Diff: compare o worktree com ${delivery.merge_base} ` +
         `(${delivery.files.length} arquivo(s): ${delivery.files.join(', ')}). ` +
-        `Testes no diff: ${tests.length ? tests.join(', ') : 'nenhum'}. `;
+        `Testes no diff: ${tests.length ? tests.join(', ') : 'nenhum'}. ` +
+        (delivery.ignored ? `Ficam fora do commit, pelo .gitignore: ${delivery.ignored.join(', ')}. Se a entrega ou um teste depende de um deles, reprove com --fail. ` : '');
 }
 
 /**
@@ -87,7 +88,7 @@ async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRec
 
     if (delivering) return { node: 'implement', commands: [`/implement-leve ${taskId}`], note: deliveryNote(state, base) };
     if (state.node === 'verify') {
-        state.light.delivery = lightRun.snapshotDelivery(worktreePath, diff.mergeBase, at);
+        state.light.delivery = lightRun.snapshotDelivery(worktreePath, diff.mergeBase, at, state.light.started_at);
         save();
         return { node: 'verify', commands: [`/verify-leve ${taskId}`], note: conferenceNote({ specPath: state.spec_path, delivery: state.light.delivery }) };
     }
