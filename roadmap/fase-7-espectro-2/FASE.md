@@ -25,7 +25,8 @@ reescrever (D17).
 | 6 | Modo completo enxuto e tickets de ouro a cada mudança de skill | F7.4 |
 
 **Redesign do painel (D18).** Quinze telas do canvas vão para o código, uma por ticket, nas fatias F7.5 a F7.9, nessa
-ordem; cada uma abre com a anterior pronta. O caminho de cada tela: [pedido simples](../../plugins/espectro/README.md#tela-nova) (o desenho vira ticket com critérios) →
+ordem; cada uma abre com a anterior pronta. O caminho de cada tela: [pedido simples](../../plugins/espectro/README.md#tela-nova)
+(o desenho vira ticket com critérios) →
 o Richard aprova desenho e critérios → `/espectro:entregar` → script de comparação com o canvas →
 `/espectro:conferir` em sessão limpa → PR em draft → o Richard usa numa run real e mescla. Todo ticket anota o tempo
 dele e o custo. Telas que ficam fora, e por quê: [proposta aprovada em 24/12/2026](https://claude.ai/artifact/QsyUezXqjYxAp5jBs2jHwA).
