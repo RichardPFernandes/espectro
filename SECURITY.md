@@ -27,6 +27,6 @@ no relatório da varredura de 17/11/2026 (F1.9, PRI-401).
 ## Aviso sobre o dashboard
 
 O dashboard é uma ferramenta local. Ele escuta em loopback (`127.0.0.1`) e não foi feito para
-ser exposto em rede. Não publique a porta dele fora de loopback: nada de bind em `0.0.0.0`,
+ser exposto em rede: com `HOST` fora de loopback, não sobe. Não publique a porta dele por
 proxy reverso, túnel ou encaminhamento de porta. Quem alcança o dashboard pode ler runs e
 acionar ações do agente na máquina.
