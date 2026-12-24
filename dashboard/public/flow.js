@@ -207,7 +207,7 @@
   function endLines(r, p, { lines, meta: m }) {
     const step = p.steps.find(x => x.node === p.node), ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt), failed = stepFailed(r, p, m);
     if (step?.empty.includes(p.attempt) && step.empty.length > 1) return [{ k: 'dim', t: `${step.empty.length} tentativas desta etapa pararam sem trabalhar. Esta é ${p.attempt === step.empty.at(-1) ? 'a última' : 'uma'} delas.` }];
-    if (failed && lines.findLast(l => l.k !== 'blank')?.limit) return [];
+    if (failed && lines.slice(-10).some(l => l.limit)) return [];
     return [{ k: failed ? 'err' : 'ok', t: `${LABEL[p.node]} terminou${failed ? ' com falha' : ''}${ms > 0 ? ` em ${M.dur(ms)}` : ''}`,
       note: m.status === 'failed' && !failed ? 'a sessão fechou com erro, mas a etapa foi concluída' : '', at: m.finishedAt, end: true }];
   }
@@ -540,7 +540,9 @@
     if (html === st.html && host.querySelector('.fl')) return;
     st.html = html;
     const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: focusKey(a), s: a.selectionStart, e: a.selectionEnd } : null;
-    const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, { top: x.scrollTop, end: nearBottom(x) }]));
+    // A saída aberta (out|id) só vale dentro do mesmo terminal: os ids se repetem entre etapas.
+    const keepKey = x => (x.dataset.keep.startsWith('out|') ? `${$('fl-pane')?.dataset.keep}|${x.dataset.keep}` : x.dataset.keep);
+    const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [keepKey(x), { top: x.scrollTop, end: nearBottom(x) }]));
     const top = host.scrollTop, fresh = !host.querySelector(`.fl[data-screen="${st.screen}"]`);
     // A caixa de SQL tem campos próprios (authorization.js): o que foi digitado não volta ao texto original.
     // Só na mesma run: os ids se repetem, e a nota de um ticket não pode aparecer em outro.
@@ -549,7 +551,7 @@
     host.innerHTML = html;
     for (const [id, value] of typed) if ($(id)) $(id).value = value;
     host.scrollTop = fresh ? 0 : top;
-    host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(x.dataset.keep); if (x.dataset.keep.startsWith('pane') && (!k || (k.end && 'stick' in x.dataset))) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
+    host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(keepKey(x)); if (x.dataset.keep.startsWith('pane') && (!k || (k.end && 'stick' in x.dataset))) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
     if (focus) {
       const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => focusKey(x) === focus.val);
       el?.focus({ preventScroll: true });

@@ -8,7 +8,7 @@
   // eslint-disable-next-line no-control-regex
   const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
   const cut = (s, n = LINE_MAX) => (s.length > n ? `${s.slice(0, n)}…` : s);
-  const clean = s => String(s ?? '').replace(ANSI, '').replace(/\r/g, '').trimEnd();
+  const clean = s => String(s ?? '').replace(ANSI, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trimEnd();
   // Linha gigante (log sem limite) é cortada antes de qualquer regex.
   const splitLines = s => clean(s).split('\n').map(l => cut(l, RAW_MAX).trimEnd());
 
@@ -23,7 +23,7 @@
     if (/^\$ /.test(t)) return 'cmd';
     // Resumo com zero falha não é erro: "Tests run: 12, Failures: 0, Errors: 0", "# fail 0", "0 failed".
     const failed = /(?:Failures|Errors):\s*[1-9]|^(?:# |ℹ )?fail\s+[1-9]|\b[1-9]\d* (?:failed|failing)\b/.test(t);
-    if (failed || /^(?:✗|✕|✖|×|not ok\b|FAIL\b|\[ERROR\]|ERROR\b|Error:|npm (?:ERR!|error)|fatal:|Exit code [1-9])|BUILD FAILURE|^\S*(?:Exception|Error)(?::|$)|\berror TS\d+/.test(t)) return 'err';
+    if (failed || /^(?:✗|✕|✖|×|not ok\b|FAIL\b|\[ERROR\]|ERROR\b|Error:|npm (?:ERR!|error)|fatal:|Exit code [1-9])|^(?:\[\w+\] )?BUILD FAILURE$|\([1-9]\d* FAILED\)|\bFAILED$|<<< (?:FAILURE|ERROR)!|^\S*(?:Exception|Error)(?::|$)|\berror TS\d+/.test(t)) return 'err';
     if (/^(?:✓|✔|√|ok \d+|PASS\b)/.test(t)) return 'ok';
     if (/BUILD SUCCESS|Tests run:|^(?:# |ℹ )?(?:tests|pass|fail) \d+|\b\d+ (?:passing|passed)\b/.test(t)) return 'sum';
     if (/^(?:⚠|\[WARN(?:ING)?\]|WARN(?:ING)?\b|npm warn)/i.test(t)) return 'warn';
@@ -68,13 +68,17 @@
     for (let n = 0; n < 3 && CD.test(c); n++) c = c.replace(CD, '');
     return (c.split('\n').find(l => l.trim()) || '').trim().replace(/(?:\/[\w.@-]+){5,}/g, shortPath);
   }
-  // Comando que só lê: um erro dentro do texto lido não é falha dele.
-  const READS = /^(?:grep|rg|cat|head|tail|sed -n|less|ls|find|wc|awk|jq|git (?:log|show|diff|status|blame|grep))\b/;
+  // Comando que só lê, em todos os trechos: a saída é de um arquivo ou log, não o resultado dele.
+  const READS = /^(?:cd|grep|rg|cat|head|tail|sed (?!-i)|less|ls|find|wc|awk|jq|sort|uniq|cut|tr|echo|printf|pwd|true|git (?:log|show|diff|status|blame|grep))(?:\s|$)/;
+  const segments = command => cut(clean(command), RAW_MAX).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""').split(/&&|\|\||[;|\n]/).map(x => x.trim()).filter(Boolean);
+  const onlyReads = command => { const all = segments(command); return all.length > 0 && all.every(x => READS.test(x)); };
+  // grep sem resultado sai com 1. Só vale sozinho: numa cadeia, quem falhou pode ser outro.
+  const isSearch = command => { const all = segments(command).filter(x => !/^cd\s/.test(x)); return all.length === 1 && /^(?:grep|rg|git grep)\s/.test(all[0]); };
   function toolLine(name, json, at) {
     const { input: i, whole } = inputOf(json), file = shortPath(i.file_path || i.notebook_path || i.path);
     if (name === 'Bash') {
       const cmd = shortCommand(i.command), title = clean(i.description).split('\n')[0];
-      return { k: 'cmd', t: cut(title || cmd), cmd: title ? cut(cmd) : '', full: cut(clean(i.command), RAW_MAX), reads: READS.test(cmd), at };
+      return { k: 'cmd', t: cut(title || cmd), cmd: title ? cut(cmd) : '', full: cut(clean(i.command), RAW_MAX), reads: onlyReads(i.command), search: isSearch(i.command), at };
     }
     if (name === 'Edit' || name === 'MultiEdit') {
       const edits = Array.isArray(i.edits) ? i.edits : [i];
@@ -95,38 +99,82 @@
     const hidden = realCount(mid.filter(l => !errs.includes(l)));
     return [...lines.slice(0, OUT_HEAD), ...errs, { k: 'more', t: `mais ${hidden} linhas`, n: hidden, out: true }, ...lines.slice(-tail)];
   }
-  // Contagem do último resumo de testes da saída: Maven, node --test, vitest e jest. null = não é teste.
+  const CUT_MARK = /^… \[truncado: \d+ caracteres\]$/;
+  // Testes na saída: { failed, pass, fail }. `failed` vale com qualquer resumo de falha, mesmo que outro
+  // resumo depois dele esteja limpo; pass e fail ficam null quando a conta não fecha. null = não há teste.
   function testsOf(lines) {
-    let found = null, tap = null;
-    for (const { t } of lines) {
-      const mvn = /Tests run: *(\d+), *Failures: *(\d+), *Errors: *(\d+)(?:, *Skipped: *(\d+))?/.exec(t);
-      if (mvn) { found = { total: +mvn[1] - +(mvn[4] || 0), fail: +mvn[2] + +mvn[3] }; continue; }
-      const node = /^(?:# |ℹ )(pass|fail) (\d+)$/.exec(t.trim());
-      if (node) { tap = { ...tap, [node[1]]: +node[2] }; if (tap.pass != null && tap.fail != null) found = { total: tap.pass + tap.fail, fail: tap.fail }; continue; }
-      const pass = /\b(\d+) pass(?:ed|ing)\b/.exec(t), fail = /\b(\d+) fail(?:ed|ing)\b/.exec(t);
-      if (pass || (fail && /tests?\b/i.test(t))) found = { total: +(pass?.[1] || 0) + +(fail?.[1] || 0), fail: +(fail?.[1] || 0) };
+    let evidence = false, pass = 0, fail = 0, counted = false, partial = false, karma = null, node = null;
+    const add = (p, f) => { pass += p; fail += f; counted = true; if (f) evidence = true; };
+    for (const l of lines) {
+      const t = l.t.trim().replace(GREP, '');
+      if (CUT_MARK.test(t)) { partial = true; continue; }
+      const mvn = /^(?:\[\w+\]\s*)?Tests run: *(\d+), *Failures: *(\d+), *Errors: *(\d+)(?:, *Skipped: *(\d+))?(.*)$/.exec(t);
+      if (mvn) {
+        const bad = +mvn[2] + +mvn[3];
+        // Linha por classe repete o que o total do módulo já soma: serve de prova, não de conta.
+        if (/Time elapsed|<<<|^\s*-+ in /.test(mvn[5])) { if (bad) evidence = true; else partial ||= !counted; } else { partial = false; add(+mvn[1] - bad - +(mvn[4] || 0), bad); }
+        continue;
+      }
+      const runs = [...t.matchAll(/Executed (\d+) of \d+(?: \(skipped \d+\))?(?: \((\d+) FAILED\))?/g)];
+      if (runs.length) { karma = runs.at(-1); if (runs.some(x => +x[2] > 0)) evidence = true; continue; }
+      const tap = /^(?:# |ℹ )(pass|fail|cancelled) (\d+)$/.exec(t);
+      if (tap) {
+        if (tap[1] === 'pass') node = +tap[2];
+        else if (tap[1] === 'cancelled') { if (+tap[2]) add(0, +tap[2]); }
+        else if (node != null) { add(node, +tap[2]); node = null; } else if (+tap[2]) { evidence = true; partial = true; }
+        continue;
+      }
+      if (/^Snapshots:?\s/.test(t)) continue;
+      const suites = /^Test (?:Suites|Files):?\s/.test(t), total = /^Tests:?\s+(?=\d)/.test(t);
+      const f = +(/\b(\d+) (?:failed|failing)\b/.exec(t)?.[1] || 0), p = +(/\b(\d+) (?:passed|passing)\b/.exec(t)?.[1] || 0);
+      if (suites) { if (f) evidence = true; continue; }
+      if (total || /^(?:=+ )?\d+ (?:passed|passing|failed|failing)\b/.test(t)) { if (p || f) add(p, f); continue; }
+      if ((/^not ok\b/.test(t) && !/# (?:TODO|SKIP)\b/i.test(t)) || /^(?:\[\w+\]\s*)?There are test failures\b|<<< (?:FAILURE|ERROR)!|\([1-9]\d* FAILED\)|\bFAILED$/.test(t)) evidence = true;
     }
-    return found;
+    if (karma) add(+karma[1] - +(karma[2] || 0), +(karma[2] || 0));
+    if (!evidence && !counted) return null;
+    const known = counted && !partial && !(evidence && !fail);
+    return { failed: evidence, pass: known ? pass : null, fail: known ? fail : null };
   }
-  // Guarda a saída no comando: fechada na tela, com o resumo na linha e as falhas à vista.
+  const BLOCKED = /permission to use|requires? approval|has been denied|was blocked|permission denied|not allowed|blocked by/i;
+  const MISSING = /no such file|not found|does not exist|cannot access|ENOENT/i;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // Guarda a saída no comando: fechada na tela, com o resumo na linha. Vermelho só para teste ou build que
+  // falhou; comando bloqueado, sem arquivo ou com outro erro fica em âmbar (tone: bad, warn, good ou '').
   function closeCommand(line, text, error) {
     const all = splitLines(text).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), out: true }));
-    const code = /^Exit code (\d+)$/.exec(all[0]?.t || '')?.[1], tests = line.reads ? null : testsOf(all);
-    // grep sem resultado sai com 1 e não é falha.
-    const none = error && line.reads && all.length === 1 && code === '1';
-    line.failed = (error && !none) || (!line.reads && (tests?.fail > 0 || all.some(l => /BUILD FAILURE|COMPILATION ERROR/.test(l.t))));
+    const code = /^Exit code (\d+)$/.exec(all[0]?.t || '')?.[1], rest = all.filter(l => !/^Exit code \d+$/.test(l.t)), real = rest.filter(l => !CUT_MARK.test(l.t));
+    const errs = real.filter(l => l.k === 'err'), tests = testsOf(real.length < rest.length ? rest : real), clipped = real.length < rest.length;
+    const build = real.some(l => /^(?:\[\w+\] )?(?:BUILD FAILURE|COMPILATION ERROR ?:?)$/.test(l.t.trim().replace(GREP, '')));
+    // Num log lido, os erros do Maven contam: é onde o agente costuma procurar a falha.
+    const logged = line.reads ? errs.filter(l => /^\[ERROR\]/.test(l.t.trim().replace(GREP, ''))).length : 0;
     line.lines = outputLines(all);
-    line.count = all.length;
-    line.sum = none ? 'nada encontrado' : tests ? (tests.fail ? `${tests.fail} de ${tests.total} falharam` : `${tests.total} passaram`)
-      : line.failed ? (code ? `falhou, código ${code}` : 'falhou') : all.length ? `${all.length} linha${all.length === 1 ? '' : 's'}` : 'sem saída';
-    line.good = !line.failed && !!tests;
-    if (!line.failed) return;
-    const rest = all.filter(l => !/^Exit code \d+$/.test(l.t)), errs = rest.filter(l => l.k === 'err');
-    // O que o resumo da linha já diz não se repete, a não ser que seja só isso.
-    const told = errs.filter(l => !/BUILD FAILURE|Tests run:|Failed to execute goal/.test(l.t)), best = told.length ? told : errs;
-    const seen = new Set(), keys = (best.length ? best : rest).filter(l => !seen.has(l.t) && seen.add(l.t));
-    line.keys = keys.slice(0, errs.length ? KEY_MAX : 2).map(l => ({ ...l, k: 'err', t: l.t.replace(/^\[ERROR\]\s*/, '') }));
-    if (errs.length && keys.length > KEY_MAX) line.keys.push({ k: 'more', t: `mais ${keys.length - KEY_MAX} linhas de erro`, out: true });
+    line.tone = ''; line.sum = real.length ? plural(real.length, 'linha', 'linhas') : 'sem saída';
+    if (clipped) line.sum = 'saída cortada';
+    let keys = [];
+    if (tests?.failed || build || logged) {
+      line.tone = 'bad';
+      line.sum = line.reads ? (logged && !tests?.failed ? `log com ${plural(logged, 'linha', 'linhas')} de erro` : 'log com teste que falhou')
+        : tests?.failed ? (tests.fail != null ? `${tests.fail} de ${tests.pass + tests.fail} ${tests.fail === 1 ? 'falhou' : 'falharam'}` : 'há teste que falhou') : 'build falhou';
+      // O que o resumo da linha já diz não se repete, a não ser que seja só isso.
+      const told = errs.filter(l => !/BUILD FAILURE|Tests run:|Failed to execute goal|^(?:# |ℹ )?fail \d|There are test failures|^\[ERROR\]\s+(?:Failures|Errors):\s*$/.test(l.t.trim().replace(GREP, '')));
+      keys = told.length ? told : errs;
+    } else if (error) {
+      const head = real.slice(0, 5), blocked = head.find(l => BLOCKED.test(l.t)), missing = real.find(l => MISSING.test(l.t));
+      if (line.search && code === '1' && !real.length) { line.sum = 'nada encontrado'; return; }
+      line.tone = 'warn';
+      line.sum = blocked ? 'bloqueado' : missing ? 'não encontrado' : code ? `saiu com código ${code}` : 'erro';
+      // O começo de um arquivo lido não explica o erro: sem a linha que explica, só o resumo.
+      keys = blocked || missing ? [blocked || missing] : line.reads ? [] : errs.length ? errs : real.length <= 3 ? real : [];
+    } else if (tests && !line.reads && tests.pass) {
+      line.sum = plural(tests.pass, 'passou', 'passaram');
+      if (!errs.length) line.tone = 'good';
+    }
+    const seen = new Set(), k = line.tone === 'bad' ? 'err' : 'warn';
+    keys = keys.filter(l => !seen.has(l.t) && seen.add(l.t));
+    if (!keys.length) return;
+    line.keys = keys.slice(0, KEY_MAX).map(l => ({ ...l, k, t: l.t.replace(GREP, '').replace(/^\[ERROR\]\s*/, '').replace(/<\/?tool_use_error>/g, '') }));
+    if (keys.length > KEY_MAX) line.keys.push({ k: 'more', t: `mais ${plural(keys.length - KEY_MAX, 'linha', 'linhas')} de erro`, out: true });
   }
 
   // Repetição vira uma linha: testes que passaram, leituras seguidas e linha igual à anterior.
@@ -177,9 +225,9 @@
         // Os resultados voltam na ordem dos pedidos. De outra ferramenta só o erro interessa, em uma linha.
         const line = (pending.get(src) || []).shift();
         if (line?.k === 'cmd') closeCommand(line, result[2], !!result[1]);
-        else if (result[1]) out.push({ k: 'err', t: cut(clean(result[2]).replace(/<\/?tool_use_error>/g, '').split('\n')[0], 200), at, out: true });
+        else if (result[1]) out.push({ k: 'warn', t: cut(clean(result[2]).replace(/<\/?tool_use_error>/g, '').split('\n')[0], 200), at, out: true });
       } else if (m.role === 'assistant' && !text.startsWith('[thinking]')) out.push({ k: 'blank', t: '', at }, ...proseLines(text, at));
-      else if (m.role === 'system' && text.startsWith('[saída do processo]')) out.push(...outputLines(splitLines(text.slice(20)).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), at, out: true }))));
+      else if (m.role === 'system' && text.startsWith('[saída do processo]')) out.push(...outputLines(splitLines(text.slice(20)).filter(l => l.trim() && !LIMIT.test(l.trim())).map(t => ({ k: kindOf(t), t: cut(t), at, out: true }))));
     }
     return limit(fold(out));
   }
@@ -216,7 +264,8 @@
   }
 
   // Tentativa que caiu antes de trabalhar (limite da conta, por exemplo): quase sem mensagens e sem texto do modelo.
-  const isEmpty = t => t.status === 'failed' && Number.isInteger(t.messages) && t.messages <= 6 && !(t.tokenUsage?.output_tokens > 0);
+  // Sem token medido, uma mensagem só é o resultado do Codex, que trabalhou.
+  const isEmpty = t => t.status === 'failed' && Number.isInteger(t.messages) && t.messages <= 6 && (t.tokenUsage?.output_tokens === 0 || (t.tokenUsage?.output_tokens == null && t.messages >= 2));
   // Etapas com transcrição, na ordem do grafo. `last` é a última que trabalhou; sem nenhuma, a última.
   function steps(state, order) {
     const by = new Map();
@@ -237,9 +286,8 @@
   // Comando: título, comando curto e resumo numa linha; a saída só entra no HTML aberta (`open`, por id).
   function commandHtml(l, esc, hour, open) {
     const when = hour(l.at), isOpen = open.has(String(l.id)), body = [{ k: 'code', t: l.full, out: true }, ...(l.lines || [])];
-    const tone = l.failed ? 'bad' : l.good ? 'good' : '';
-    return `<button type="button" class="t-cmd${l.sub ? ' sub' : ''}" data-fl="out" data-id="${esc(l.id)}" aria-expanded="${isOpen}"${when ? ` title="${esc(when)}"` : ''}><i aria-hidden="true">$</i><span>${esc(l.t)}</span><code>${esc(l.cmd || '')}</code><small class="${tone}">${l.lines ? esc(l.sum) : 'sem resultado gravado'}</small></button>${
-      isOpen ? `<span class="t-out">${html(body, esc, hour)}</span>` : l.keys ? html(l.keys, esc, hour) : ''}`;
+    return `<button type="button" class="t-cmd${l.sub ? ' sub' : ''}" data-fl="out" data-id="${esc(l.id)}" aria-expanded="${isOpen}"${when ? ` title="${esc(when)}"` : ''}><i aria-hidden="true">$</i><span>${esc(l.t)}</span><code>${esc(l.cmd || '')}</code><small class="${l.tone || ''}">${l.lines ? esc(l.sum) : 'sem resultado gravado'}</small></button>${
+      isOpen ? `<span class="t-out" data-keep="out|${esc(l.id)}">${html(body, esc, hour)}</span>` : l.keys ? html(l.keys, esc, hour) : ''}`;
   }
   function html(lines, esc, hour = () => '', open = new Set()) {
     return lines.map(l => {

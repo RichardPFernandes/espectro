@@ -243,7 +243,7 @@ li.now > .fl-st-line { color: var(--fl-vi-text); } li.waiting > .fl-st-line { co
 .fl-term .t-cmd > span { overflow-wrap: anywhere; }
 .fl-term .t-cmd > code { margin: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fl-text3); }
 .fl .fl-term .t-cmd > small { white-space: nowrap; } .fl .fl-term .t-cmd > small::after { content: '▸'; display: inline-block; width: 16px; text-align: right; } .fl .fl-term .t-cmd[aria-expanded="true"] > small::after { content: '▾'; }
-.fl .fl-term .t-cmd > small.good { color: var(--fl-ok); } .fl .fl-term .t-cmd > small.bad { color: var(--fl-red-text); }
+.fl .fl-term .t-cmd > small.good { color: var(--fl-ok); } .fl .fl-term .t-cmd > small.warn { color: var(--fl-am-text); } .fl .fl-term .t-cmd > small.bad { color: var(--fl-red-text); }
 .fl-term > .t-out { display: block; margin: 2px 0 6px 3px; border-left: 1px solid var(--fl-edge); padding-left: 10px; max-height: 420px; overflow: auto; }
 .fl-term .t-out > span { display: grid; grid-template-columns: 14px minmax(0, 1fr); }
 .fl-term .t-cmd > i, .fl-term .t-tool > i { color: var(--fl-vi-text); }

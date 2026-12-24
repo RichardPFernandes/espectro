@@ -35,25 +35,63 @@ test('transcrição: comando com título e saída guardada, arquivo editado e te
     assert.deepEqual(kinds(lines), ['read:…/y/app/src/a.ts', 'edit:src/a.ts', 'cmd:Roda os testes', 'head:Fim', 'item:**10** testes']);
     assert.equal(lines.find(l => l.k === 'edit').note, '+2 −1');
     const cmd = lines.find(l => l.k === 'cmd');
-    assert.deepEqual([cmd.cmd, cmd.sum, cmd.failed, cmd.good], ['npm test', '10 passaram', false, true]);
+    assert.deepEqual([cmd.cmd, cmd.sum, cmd.tone], ['npm test', '10 passaram', 'good']);
     assert.deepEqual(kinds(cmd.lines).slice(5), ['ok:✓ t5', 'more:mais 4 passaram', 'sum:10 passed']);
 });
 
 test('comando fechado: só a falha fica à vista; aberto, a saída aparece', () => {
     const run = (cmd, text, failed) => T.fromTranscript({ conversation: [use('Bash', { command: cmd }), result(text, failed)] })[0];
     const mvn = run('mvn test', 'Exit code 1\n[INFO] compilando\n[ERROR]   PedidoTest.soma:45 expected 2\nTests run: 12, Failures: 2, Errors: 0\n[ERROR] Re-run Maven using -X', true);
-    assert.deepEqual([mvn.failed, mvn.sum], [true, '2 de 12 falharam']);
+    assert.deepEqual([mvn.tone, mvn.sum], ['bad', '2 de 12 falharam']);
     assert.deepEqual(mvn.keys.map(l => l.t), ['PedidoTest.soma:45 expected 2']);
     const shut = T.html([mvn], String), open = T.html([mvn], String, () => '', new Set(['1']));
     assert.match(shut, /aria-expanded="false"[\s\S]*PedidoTest/);
     assert.doesNotMatch(shut, /compilando/);
     assert.match(open, /aria-expanded="true"[\s\S]*compilando/);
-    // Falha escondida por um cano (sem marca de erro) também conta; ler um log com erro, não.
-    assert.equal(run('mvn test | tail -5', 'Tests run: 3, Failures: 1, Errors: 0').failed, true);
-    assert.equal(run('grep -n ERROR build.log', '140:[ERROR] x\nBUILD FAILURE').failed, false);
-    assert.deepEqual((({ failed, sum }) => [failed, sum])(run('grep x a.txt', 'Exit code 1', true)), [false, 'nada encontrado']);
-    assert.equal(run('ls', '').sum, 'sem saída');
-    assert.equal(run('mvn test', 'Tests run: 214, Failures: 0, Errors: 0, Skipped: 2').sum, '212 passaram'); // pulado não passou
+});
+
+const run = (command, text, error) => { const [l] = T.fromTranscript({ conversation: [use('Bash', { command }), result(text, error)] }); return [l.tone, l.sum, (l.keys || []).map(k => k.t)]; };
+const look = (...a) => run(...a).slice(0, 2);
+
+test('teste que falhou nunca aparece como sucesso, em nenhum executor', () => {
+    const cases = {
+        'mocha': ['10 passing (3s)\n2 failing', '2 de 12 falharam'], 'playwright': ['1 failed\n5 passed (3s)', '1 de 6 falhou'],
+        'jest': ['Test Suites: 1 failed, 1 passed, 2 total\nTests:       2 failed, 10 passed, 12 total\nSnapshots:   1 passed, 1 total', '2 de 12 falharam'],
+        'vitest, arquivo que não carrega': [' Test Files  1 failed | 3 passed (4)\n      Tests  10 passed (10)', 'há teste que falhou'],
+        'maven, dois módulos': ['[ERROR] Tests run: 5, Failures: 1, Errors: 0, Skipped: 0\n[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0', '1 de 17 falhou'],
+        'node, duas vezes': ['# pass 3\n# fail 2\n# cancelled 0\n# pass 5\n# fail 0\n# cancelled 0', '2 de 10 falharam'], 'node cancelado': ['# pass 3\n# fail 0\n# cancelled 2', '2 de 5 falharam'],
+        'node filtrado': ['not ok 3 - soma\nnot ok 9 - y', 'há teste que falhou'],
+        'karma': ['Chrome (Linux): Executed 1 of 9 SUCCESS\rChrome (Linux): Executed 9 of 9 (2 FAILED) (0.3 secs)', '2 de 9 falharam'],
+        'pytest': ['===== 2 failed, 3 passed in 1.02s =====', '2 de 5 falharam'], 'cortado': ['[ERROR] Tests run: 5, Failures: 1, Errors: 0\n… [truncado: 9000 caracteres]', 'há teste que falhou'],
+    };
+    for (const [name, [text, sum]] of Object.entries(cases)) assert.deepEqual(look('npm test | tail -50', text), ['bad', sum], name);
+    for (const cmd of ['git status --short && mvn test | tail', 'cat pom.xml | head -3; mvn test | tail -5']) assert.deepEqual(look(cmd, 'x\nTests run: 3, Failures: 1, Errors: 0\n[INFO] BUILD FAILURE'), ['bad', '1 de 3 falhou'], cmd);
+    assert.deepEqual(look('mvn -q package', '[INFO] BUILD FAILURE', true), ['bad', 'build falhou']);
+});
+
+test('teste que passou: soma os módulos, ignora linha por classe e não afirma conta incompleta', () => {
+    assert.deepEqual(look('mvn test', '[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1 s - in A\n[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0\n[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 2'), ['good', '17 passaram']);
+    assert.deepEqual(look('mvn test', '[INFO] Tests run: 5, Failures: 0, Errors: 0, Time elapsed: 1 s - in A\n… [truncado: 9000 caracteres]'), ['', 'saída cortada']);
+    assert.deepEqual(look('npm test', '# pass 4\n# fail 0\n# cancelled 0\n1..4\nnot ok 9 - x # TODO'), ['', '4 passaram']);
+    assert.deepEqual(look('npm test && npm run lint', 'Exit code 1\n10 passed\nlint: x', true), ['warn', 'saiu com código 1']);
+    assert.deepEqual(look('git commit -m x', '[b 1a2] fix: 3 passed'), ['', '1 linha']);
+});
+
+test('âmbar para comando bloqueado ou sem arquivo; vermelho só para teste e build', () => {
+    assert.deepEqual(run('rm x', 'Permission to use Bash with command rm x has been denied.', true), ['warn', 'bloqueado', ['Permission to use Bash with command rm x has been denied.']]);
+    assert.deepEqual(run('cat a.md b.md', 'Exit code 1\n# Handoff\ntexto\ncat: b.md: No such file or directory', true), ['warn', 'não encontrado', ['cat: b.md: No such file or directory']]);
+    assert.deepEqual(run('cat a.md; ls x', 'Exit code 2\n# Handoff\ntexto', true), ['warn', 'saiu com código 2', []]);
+    assert.deepEqual(look('cat a.js', "if (t.includes('BUILD FAILURE')) return 1; // 2 failed"), ['', '1 linha']);
+    assert.deepEqual(look('grep x a.txt', 'Exit code 1', true), ['', 'nada encontrado']);
+    for (const cmd of ['grep -q x pom.xml && mvn -q test', 'git diff --quiet']) assert.deepEqual(look(cmd, 'Exit code 1', true), ['warn', 'saiu com código 1'], cmd);
+    assert.equal(look('ls', '')[1], 'sem saída');
+});
+
+test('falha lida de um log aparece, sem fingir que é a conta do comando', () => {
+    assert.deepEqual(run("grep -nE 'ERROR|FAIL' target/build.log | head -20", '140:[ERROR]   PedidoTest.soma:45 expected 2\n141:[ERROR]   PedidoTest.x:50 expected 3\n150:[ERROR] Re-run Maven using -X'),
+        ['bad', 'log com 2 linhas de erro', ['PedidoTest.soma:45 expected 2', 'PedidoTest.x:50 expected 3']]);
+    assert.deepEqual(look('tail -2 karma.log', 'Chrome (Linux) Carrinho soma FAILED\nChrome (Linux): Executed 9 of 9 (2 FAILED)'), ['bad', 'log com teste que falhou']);
+    assert.deepEqual(look('grep "Tests run" x.log', 'Tests run: 3, Failures: 0, Errors: 0'), ['', '1 linha']);
 });
 
 test('resultados em paralelo vão para o comando certo', () => {
@@ -94,6 +132,7 @@ test('steps: ordem do grafo, tentativas e só o que foi gravado', () => {
     const dead = n => ({ ...t('plan', n), status: 'failed', messages: 2, tokenUsage: { output_tokens: 0 } });
     const [plan] = T.steps({ transcripts: [t('plan', 1), dead(2), dead(3)] }, ['plan']);
     assert.deepEqual([plan.empty, plan.last], [[2, 3], 1]);
+    assert.deepEqual(T.steps({ transcripts: [{ ...dead(1), messages: 1, tokenUsage: { output_tokens: null } }] }, ['plan'])[0].empty, []); // Codex sem medição
     assert.equal(T.steps({ transcripts: [dead(1), dead(2)] }, ['plan'])[0].last, 2);
     assert.deepEqual(T.steps(null, ['plan']), []);
 });
