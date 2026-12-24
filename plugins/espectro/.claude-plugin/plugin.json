@@ -1,5 +1,5 @@
 {
   "name": "espectro",
-  "version": "0.3.0",
-  "description": "Do desenho ao ticket, e do ticket à entrega conferida, com critérios de aceite."
+  "version": "0.4.0",
+  "description": "Do ticket à entrega conferida, com critérios de aceite."
 }
