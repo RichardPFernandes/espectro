@@ -262,26 +262,38 @@ test('tempo e custo: só com medição; a curva some quando a soma não bate com
     assert.equal(M.costCurve(run, 9), null);
 });
 
-test('moldura: a variável liga e desliga; desligada, o menu fica como era', () => {
+test('moldura: já nasce ligada, desliga e volta; desligada, o menu fica como era', () => {
     const src = fs.readFileSync(path.join(__dirname, 'public', 'flow-shell.js'), 'utf8'), classes = new Set(), els = {}, attrs = new Map();
-    const mark = { get outerHTML() { return this.html; }, set outerHTML(v) { this.html = v; }, html: '<svg antigo>' };
+    const mark = { get outerHTML() { return this.html; }, set outerHTML(v) { this.html = v; }, html: '<svg lente>' };
     els.appStatus = els.tabs = { addEventListener() {} };
     els.sbWatcher = { addEventListener() {}, setAttribute: (k, v) => attrs.set(k, v), removeAttribute: k => attrs.delete(k),
         insertAdjacentHTML: () => { els.flStatus = { dataset: {}, innerHTML: '', remove() { delete els.flStatus; } }; } };
+    const health = els.whb = { at: 'navFoot' };
+    for (const id of ['wctl', 'wctlFacts']) els[id] = { after: el => { el.at = id; } };
     const ctx = { $: id => els[id] || null, runs: new Map([[running.taskId, running]]), isHidden: () => false, titleOf: r => ({ num: '#4120', text: r.title }), esc: v => String(v).replace(/</g, '&lt;'),
-        fmtUsd: v => `US$ ${v}`, setInterval: () => 0, Date, Map, RunListModel: { kpis: () => ({ cost7: null }) },
+        fmtUsd: v => `US$ ${v}`, needsYou: r => r.status === 'failed', setInterval: () => 0, Date, Map, RunListModel: { kpis: () => ({ cost7: null }) },
         document: { hidden: false, body: { classList: { toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) } }, querySelector: sel => (sel === '.app-brand svg' ? mark : null) } };
     ctx.window = ctx; ctx.FlowModel = require('./public/flow-model.js');
     vm.runInNewContext(src, ctx);
-    assert.equal(ctx.FlowShell.navHtml(), '');
-    ctx.FlowShell.set(false);
-    assert.deepEqual([classes.size, mark.html, els.flStatus], [0, '<svg antigo>', undefined]);
-    ctx.FlowShell.set(true);
+    assert.deepEqual([ctx.FlowShell.isOn(), mark.html], [true, '<svg lente>']);
     assert.ok(classes.has('flow-on'));
     assert.match(ctx.FlowShell.navHtml(), /data-fl-run="4120"[\s\S]*&lt;b>Filtro/);
     assert.match(els.flStatus.innerHTML, /1 rodando · 0 esperando você[\s\S]*sem medição/);
+    // A saúde do watcher sai do menu e entra no painel dele.
+    assert.equal(health.at, 'wctlFacts');
+    // "Esperando você": sem as telas novas, a conta da lista de runs; com elas, a do "Decidir".
+    const odd = { ...running, taskId: '4210', status: 'planned', state: { ...running.state, status: 'state_corrupted' } };
+    assert.ok(ctx.FlowModel.isWaiting(odd));
+    ctx.runs.set('4210', odd);
+    assert.equal(ctx.FlowShell.waiting(), 0);
+    ctx.RunFlow = { isOn: () => true };
+    assert.equal(ctx.FlowShell.waiting(), 1);
     ctx.FlowShell.set(false);
-    assert.deepEqual([classes.size, mark.html, els.flStatus, attrs.size], [0, '<svg antigo>', undefined, 0]);
+    assert.equal(ctx.FlowShell.navHtml(), '');
+    assert.match(mark.html, /viewBox="0 0 28 28"/);
+    assert.deepEqual([classes.size, els.flStatus, attrs.size, health.at], [0, undefined, 0, 'wctl']);
+    ctx.FlowShell.set(true);
+    assert.equal(mark.html, '<svg lente>');
 });
 
 test('Terminal: etapa concluída não aparece como falha; saída aberta continua aberta no redesenho', async () => {

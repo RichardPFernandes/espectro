@@ -1,20 +1,22 @@
-// flow-shell.js — moldura das telas novas (canvas "Espectro — Redesign": Sidebar e StatusBar), só com
-// PRISMA_RUN_FLOW=on. Reaproveita o menu (views.js), o painel do watcher (watcher.js) e a saúde
+// flow-shell.js — moldura do app (canvas "Espectro — Redesign": Sidebar e StatusBar), em todas as telas.
+// PRISMA_NEW_SHELL=off volta à antiga (flow.js, probe). Reaproveita o menu (views.js), o painel do watcher (watcher.js) e a saúde
 // (watcher-health.js): aqui só entram a marca Lente, "Rodando agora" e os resumos do rodapé.
 // O desenho fica em screens/flow.css, preso a body.flow-on. Script clássico, antes de flow.js.
 (() => {
   'use strict';
-  const LENTE = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path d="M6.1 15 A20 20 0 0 1 41.9 15 Z" fill="var(--fl-lens-1)"/><path d="M4.9 18 H43.1 A20 20 0 0 1 43.1 30 H4.9 A20 20 0 0 1 4.9 18 Z" fill="var(--fl-lens-2)"/><path d="M6.1 33 H41.9 A20 20 0 0 1 6.1 33 Z" fill="var(--fl-lens-3)"/></svg>';
+  // Marca da moldura antiga; a Lente já vem no index.html.
+  const OLD_MARK = '<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 4 L25 23 H3 Z" stroke-width="1.8" stroke-linejoin="round" style="stroke: var(--text)"/><path d="M14 14 L27 11" stroke-width="1.6" stroke-linecap="round" style="stroke: var(--accent)"/><path d="M14 14 L27 15" stroke-width="1.6" stroke-linecap="round" style="stroke: var(--state-done)"/><path d="M14 14 L27 19" stroke-width="1.6" stroke-linecap="round" style="stroke: var(--state-waiting)"/><path d="M1 16 L14 14" stroke-width="1.6" stroke-linecap="round" style="stroke: var(--muted)"/></svg>';
   const LIVE_MAX = 5;
-  let on = false, oldMark = '';
+  let on = false, lens = '';
 
   const visible = () => [...runs.values()].filter(r => !isHidden(r) && !r.archived);
-  // Uma conta só para o menu, o rodapé e o "Decidir" da run.
-  const waiting = () => visible().filter(window.FlowModel.isWaiting).length;
+  // Uma conta só para o menu, o rodapé e o "Decidir" da run. Sem as telas novas, a mesma da lista de runs.
+  const isWaiting = r => (window.RunFlow?.isOn() ? window.FlowModel.isWaiting(r) : needsYou(r));
+  const waiting = () => visible().filter(isWaiting).length;
 
   // Runs andando ou paradas esperando a pessoa, a mais recente primeiro. Âmbar = espera você.
   function liveRuns() {
-    return visible().filter(r => r.status === 'running' || window.FlowModel.isWaiting(r))
+    return visible().filter(r => r.status === 'running' || isWaiting(r))
       .sort((a, b) => (a.status !== 'running') - (b.status !== 'running') || (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   }
   // Entra no menu entre o grupo Trabalho e os outros (renderTabs, views.js). Desligada: vazio.
@@ -51,7 +53,9 @@
     on = value;
     document.body.classList.toggle('flow-on', on);
     const mark = document.querySelector('.app-brand svg');
-    if (mark) { if (on) oldMark = mark.outerHTML; mark.outerHTML = on ? LENTE : oldMark; }
+    if (mark && !on) { lens = mark.outerHTML; mark.outerHTML = OLD_MARK; } else if (mark && lens) mark.outerHTML = lens;
+    // A saúde do watcher (ciclo atual e último) entra no painel que o rodapé abre.
+    if ($('whb')) (on ? $('wctlFacts') : $('wctl'))?.after($('whb'));
     const sb = $('sbWatcher');
     if (on) { sb?.setAttribute('role', 'button'); sb?.setAttribute('tabindex', '0'); sb?.setAttribute('title', 'Abrir o controle do watcher'); }
     else for (const a of ['role', 'tabindex', 'title']) sb?.removeAttribute(a);
@@ -70,4 +74,5 @@
   $('tabs')?.addEventListener('click', e => { const b = e.target.closest('[data-fl-run]'); if (b) { window.Views.openRun(b.dataset.flRun); openRunDetail(); } });
 
   window.FlowShell = { set, navHtml, paintStatus, isOn: () => on, waiting };
+  set(true);
 })();

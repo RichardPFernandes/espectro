@@ -4,7 +4,7 @@ tipo: fluxo
 resumo: Painel local do Espectro, com Runs, custo, PRs, tickets, roteamento e pedidos de autorização, mais preview e checkout local.
 situacao: ligada
 spec: viva
-flags: [PRISMA_DASHBOARD_READONLY, PRISMA_RUN_FLOW]
+flags: [PRISMA_DASHBOARD_READONLY, PRISMA_RUN_FLOW, PRISMA_NEW_SHELL]
 modulos:
   - dashboard/*
   - scripts/preview-manager.js
@@ -41,7 +41,7 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 | DASHBOARD-R10 | O tempo por portão vai da parada à resposta gravada, em tempo corrido, numa janela de 7 dias. Parada sem fim gravado fica fora da soma e da mediana, e portão que não grava a abertura (spec) aparece como "sem medição". | É a medida do tempo que as Runs esperam pela pessoa. |
 | DASHBOARD-R11 | A tela de portões só lê: mostra o valor em vigor e a configuração que o muda. | O watcher ainda não lê portão editado no painel. |
 | DASHBOARD-R12 | O terminal da tela Run mostra a transcrição da última etapa quando a Run parou ou terminou, e o log quando ela anda. Saída de comando vem fechada, com o resumo na linha e só a falha à vista: vermelho para teste ou build, âmbar para comando bloqueado ou com erro; tentativa que caiu antes de trabalhar vira uma opção só. | O agente só escreve no log ao fim da etapa; os comandos e os testes estão na transcrição. |
-| DASHBOARD-R13 | A moldura nova (menu, marca e rodapé) segue `PRISMA_RUN_FLOW`: desligada, nada muda. Ligada, o controle do watcher abre pelo rodapé. | Duas molduras ao mesmo tempo confundem, e a volta tem que ser só desligar a variável. |
+| DASHBOARD-R13 | A moldura nova (menu, marca, rodapé e cores) vale em todas as telas, sem ligar nada. O controle, a saúde e os avisos do watcher abrem pelo rodapé. `PRISMA_NEW_SHELL=off` volta à antiga, a não ser com `PRISMA_RUN_FLOW=on`. | Duas molduras ao mesmo tempo confundem, e a volta tem que ser só mudar uma variável. |
 
 ## Invariantes
 
@@ -53,7 +53,7 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 ## Flags
 
 `PRISMA_DASHBOARD_READONLY` (desligada) bloqueia as escritas. `PRISMA_RUN_FLOW` (desligada) liga as
-telas Run, Decisão e portões, a moldura nova e a rota dos critérios de aceite. Prazos em [`docs/flags.md`](../flags.md).
+telas Run, Decisão e portões e a rota dos critérios de aceite. `PRISMA_NEW_SHELL` (ligada) é a moldura nova. Prazos em [`docs/flags.md`](../flags.md).
 
 ## Por onde começar
 

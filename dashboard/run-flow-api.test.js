@@ -24,8 +24,8 @@ fs.writeFileSync(path.join(mainRuns, TASK, 'acceptance-evidence.json'), JSON.str
 
 process.env.BITBUCKET_API_TOKEN = 'segredo-que-nao-vaza';
 const { createDashboard } = require('./server');
-function start(flag) {
-    const dash = createDashboard({ memoryDir: mainRuns, env: { ...process.env, PRISMA_RUN_FLOW: flag } });
+function start(flag, shell = '') {
+    const dash = createDashboard({ memoryDir: mainRuns, env: { ...process.env, PRISMA_RUN_FLOW: flag, PRISMA_NEW_SHELL: shell } });
     return new Promise(r => dash.server.listen(0, '127.0.0.1', async () => { await dash.ready; r({ dash, base: `http://localhost:${dash.server.address().port}` }); }));
 }
 let off, on;
@@ -35,12 +35,12 @@ test.after(() => { off.dash.close(); on.dash.close(); fs.rmSync(tmp, { recursive
 test('flag desligada: a página recebe enabled:false sem 4xx e os critérios respondem 404', async () => {
     const flag = await fetch(`${off.base}/api/run-flow`);
     assert.equal(flag.status, 200);
-    assert.deepEqual(await flag.json(), { enabled: false });
+    assert.deepEqual(await flag.json(), { enabled: false, shell: true });
     assert.equal((await fetch(`${off.base}/api/runs/${TASK}/acceptance`)).status, 404);
 });
 
 test('flag ligada: texto dos critérios ativos com o resultado do /test, sem segredo nem caminho', async () => {
-    assert.deepEqual(await (await fetch(`${on.base}/api/run-flow`)).json(), { enabled: true });
+    assert.deepEqual(await (await fetch(`${on.base}/api/run-flow`)).json(), { enabled: true, shell: true });
     const res = await fetch(`${on.base}/api/runs/${TASK}/acceptance`);
     assert.equal(res.status, 200);
     const raw = await res.text();
@@ -48,6 +48,12 @@ test('flag ligada: texto dos critérios ativos com o resultado do /test, sem seg
     const body = JSON.parse(raw);
     assert.equal(body.stale, true);
     assert.deepEqual(body.acs.map(a => [a.id, a.text, a.status, a.evidence.length]), [['AC-1', 'Aplicar a faixa', 'PASS', 1], ['AC-2', 'Mostrar no carrinho', null, 0]]);
+});
+
+test('moldura: ligada sem configurar nada; só PRISMA_NEW_SHELL=off volta à antiga', async t => {
+    const old = await start('', 'off');
+    t.after(() => old.dash.close());
+    assert.deepEqual(await (await fetch(`${old.base}/api/run-flow`)).json(), { enabled: false, shell: false });
 });
 
 test('sem a matriz do /test, status null: a tela diz "sem prova ainda"', async () => {
