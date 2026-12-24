@@ -21,7 +21,7 @@ test('lê o horário de reset das mensagens da CLI, no fuso que ela informa', ()
         [`5-hour limit reached ∙ resets 15:00 ${SP}`, '2026-12-24T18:00:00Z'],
         [`You've hit your weekly limit · resets Dec 26 at 9am ${SP}`, '2026-12-26T12:00:00Z'],
         [`Weekly limit reached ∙ resets Dec 26, 9am ${SP}`, '2026-12-26T12:00:00Z'],
-        [`You've hit your Opus limit · resets Dec 26 ${SP}`, '2026-12-26T03:00:00Z'],
+        [`You've hit your weekly limit · resets Dec 26 ${SP}`, '2026-12-26T03:00:00Z'],
         [`Claude AI usage limit reached|${Date.parse('2026-12-24T18:00:00Z') / 1000}`, '2026-12-24T18:00:00Z'],
         ['You\'ve hit your session limit · resets in 2h 5m', '2026-12-24T19:15:00Z'],
     ]) {
@@ -35,6 +35,17 @@ test('lê o horário de reset das mensagens da CLI, no fuso que ela informa', ()
 test('reset que acabou de passar libera em um minuto, não no dia seguinte', () => {
     const now = Date.parse('2026-12-24T18:01:00Z');
     assert.equal(Date.parse(untilOf(`You've hit your session limit · resets 3pm ${SP}`, now)), now + limit.MARGIN_MS);
+    const midnight = Date.parse('2026-12-25T03:01:00Z'); // 00:01 em São Paulo
+    for (const kind of ['session', 'weekly']) {
+        assert.equal(Date.parse(untilOf(`You've hit your ${kind} limit · resets 11:59pm ${SP}`, midnight)), midnight + limit.MARGIN_MS, `${kind}, virada do dia`);
+    }
+});
+
+test('limite de sessão nunca espera mais que a janela de 5 horas', () => {
+    const hit = detect(`You've hit your session limit · resets 1pm ${SP}`); // lido às 14:10: venceu há mais de uma hora
+    assert.equal(hit.source, 'intervalo');
+    assert.equal(Date.parse(hit.until), NOW + limit.FALLBACK_MS);
+    assert.equal(detect(`You've hit your session limit · resets 7pm ${SP}`).source, 'mensagem');
 });
 
 test('sem horário que se entenda, espera o intervalo fixo', () => {
@@ -50,7 +61,8 @@ test('só vale a mensagem da CLI no fim da saída com erro', () => {
     const line = `You've hit your session limit · resets 3pm ${SP}`;
     assert.equal(detect(line, NOW, 0), null, 'saída 0');
     for (const other of ['O teste cobre "You\'ve hit your session limit"', 'usage limit reached in the docs', 'Error: 429 too many requests',
-        'You\'ve hit your monthly spend limit · /usage-credits to raise it', 'context window exceeded', '']) assert.equal(detect(other), null, other);
+        'You\'ve hit your monthly spend limit · /usage-credits to raise it', 'context window exceeded', '',
+        `You've hit your Opus limit · resets Dec 30, 9am ${SP}`, `Sonnet weekly limit reached ∙ resets Dec 30, 9am ${SP}`]) assert.equal(detect(other), null, other);
     assert.equal(detect([line, ...Array(8).fill('seguiu trabalhando')].join('\n')), null, 'mensagem antiga');
 });
 

@@ -6,7 +6,12 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const childProcess = require('child_process');
+const { execFileSync } = childProcess;
+// O watcher guarda o spawn ao carregar: o registro entra antes.
+const spawned = [];
+const realSpawn = childProcess.spawn;
+childProcess.spawn = (...a) => { spawned.push(a); return realSpawn(...a); };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'limite-watcher-'));
 const repo = path.join(tmp, 'loja');
@@ -47,13 +52,15 @@ write(path.join(binDir, 'claude'), `#!/usr/bin/env node
 const fs = require('fs');
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 const r = JSON.parse(fs.readFileSync(${JSON.stringify(reply)}, 'utf8'));
+if (r.state) { fs.mkdirSync(r.dir, { recursive: true }); fs.writeFileSync(r.dir + '/state.json', JSON.stringify(r.state)); }
 process.stdout.write((r.out || 'ok') + '\\n');
 if (r.err) process.stderr.write(r.err + '\\n');
 process.exitCode = r.code || 0;
 `);
 fs.chmodSync(path.join(binDir, 'claude'), 0o755);
 Object.assign(process.env, {
-    REPO_PATH: repo, REDMINE_URL: 'http://redmine.test', REDMINE_API_KEY: 'k', SPEC_AUTO_REPAIR: '0', HOME: path.join(tmp, 'home'),
+    REPO_PATH: repo, REDMINE_URL: 'http://redmine.test', REDMINE_API_KEY: 'k'.repeat(200), // mais longo que a mensagem: o filtro do log retém o fim da saída
+    SPEC_AUTO_REPAIR: '0', HOME: path.join(tmp, 'home'),
     PATH: `${binDir}:${process.env.PATH}`, DASHBOARD_PREFS_FILE: prefs,
 });
 fs.mkdirSync(path.join(tmp, 'home'));
@@ -143,6 +150,23 @@ for (const [follow, base] of [[false, 95100], [true, 95200]]) {
         assert.equal(sessions().length, 1);
     });
 
+    test(`${mode}: bateu no limite na sessão que criou a Run: o redespacho sabe do trabalho parcial`, async () => {
+        process.env.WATCHER_LIMIT_WAIT = 'on';
+        const watcher = loadWatcher(follow);
+        const id = base + 7;
+        write(path.join(repo, 'memory/spec', `${id}-spec.md`), DESCRIPTION);
+        const ticket = { ...runAt(base + 8).ticket, id, status: { name: 'Aprovada' } };
+        const dir = path.join(repo, '.claude/worktrees', String(id), 'memory/runs', `${id}-ordenar`);
+        const at = new Date().toISOString();
+        answer({ ...LIMIT, dir, state: { task_id: `${id}-ordenar`, node: 'plan', history: ['fetch_ticket'], status: 'in_progress', started_at: at, updated_at: at,
+            spec_path: `memory/spec/${id}-spec.md`, redmine_ticket: { id, subject: 'Ordenar pedidos', tracker: 'Melhoria', base_branch: 'development' } } });
+        assert.equal((await watcher.dispatchTicket(ticket)).action, 'dispatched');
+        const state = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')); } catch { return {}; } };
+        for (const end = Date.now() + 15000; state().events?.at(-1)?.type !== usageLimit.EVENT && Date.now() < end;) await new Promise(r => setTimeout(r, 50));
+        assert.equal(state().events?.at(-1)?.type, usageLimit.EVENT);
+        assert.match(usageLimit.resumeNote(state()), /trabalho parcial/);
+    });
+
     test(`${mode}: outra conta escolhida no painel não espera`, async () => {
         process.env.WATCHER_LIMIT_WAIT = 'on';
         const watcher = loadWatcher(follow);
@@ -161,9 +185,16 @@ for (const [follow, base] of [[false, 95100], [true, 95200]]) {
         const watcher = loadWatcher(follow);
         const run = runAt(base + 4);
         answer(LIMIT);
+        spawned.length = 0;
         assert.equal((await watcher.dispatchTicket(run.ticket)).action, 'dispatched');
         const s = await run.exited();
         assert.equal(s.events.at(-1).type, 'node_error');
+        if (!follow) {
+            const [, args] = spawned.find(([cmd]) => cmd === '/bin/sh');
+            assert.equal(args[1], 'n=$1; l=$2; a=$3; shift 3; claude "$@"; c=$?; "$n" "$l" release "$a" "$c"; exit $c');
+            assert.ok(!('usageLimitFile' in JSON.parse(args[5])) && !('logPath' in JSON.parse(args[5])));
+            assert.equal(args[6], '-p');
+        }
         assert.deepEqual(holdFiles(), []);
         assert.equal((await watcher.dispatchTicket(run.ticket)).action, 'dispatched', 'redespacha no tick seguinte, como hoje');
         await run.exited();

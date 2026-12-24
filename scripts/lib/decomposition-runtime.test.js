@@ -201,10 +201,30 @@ test('AC-36 (O-02): plan_version vem do mesmo snapshot do release; redecompor de
 
 test('AC-36: watcher fecha Attempt com papel só depois do drained; Attempt sem papel pelo caminho de sempre', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'readmine-watcher.js'), 'utf8');
-    assert.match(src, /const releaseCtx = releaseLease\(lease, code\);\s*drained\.then\(\(\) => \{\s*closeRoleAttempt\(lease, code, releaseCtx, output, stderrBuffer\);/);
+    assert.match(src, /const releaseCtx = releaseLease\(lease, code\);\s*drained\.then\(\(\) => \{\s*const hold = usageLimit\.holdOnExit\([^\n]*\n\s*if \(hold\) [^\n]*\n\s*closeRoleAttempt\(lease, code, releaseCtx, output, stderrBuffer\);/);
     assert.match(src, /if \(lease\.dom06Role\) return \{ claim, planVersion \};/);
-    // Wrapper destacado: offset do log gravado no spawn, só para Attempt com papel.
-    assert.match(src, /if \(lease && lease\.dom06Role\) \{\s*lease\.logPath = logPath;/);
+    // Wrapper destacado: offset do log gravado no spawn, só para Attempt com papel ou com a espera do limite ligada (F1.3).
+    assert.match(src, /if \(lease && \(lease\.dom06Role \|\| lease\.usageLimitFile\)\) \{\s*lease\.logPath = logPath;/);
+});
+
+test('F1.3: subtarefa que bate no limite da conta fica fora do teto; com arquivo já editado, a Run bloqueia como antes', () => {
+    for (const mutated of [false, true]) {
+        const f = fixture();
+        const r = dispatchSub(f);
+        if (mutated) write(f.worktree, 'src/parcial.js', 'x');
+        const logPath = path.join(f.worktree, '..', `limite-${mutated}-${path.basename(f.worktree)}.log`);
+        fs.writeFileSync(logPath, "2026-12-24T17:10:00.000Z [claude] You've hit your weekly limit · resets in 3h\n");
+        const lease = { ...leaseFor(f, r), logPath, logOffset: 0, usageLimitFile: `${logPath}.json` };
+        viaWrapper(lease, 1);
+        const acceptance = dom06.readAttempt(r.admission.attemptFile).acceptance;
+        assert.strictEqual(acceptance.reason, mutated ? 'PARTIAL_MUTATION' : 'OPERATIONAL_FAILURE_EXEMPT');
+        assert.strictEqual(acceptance.block, mutated);
+        assert.ok(fs.existsSync(lease.usageLimitFile), 'a conta espera nos dois casos');
+        const last = JSON.parse(fs.readFileSync(path.join(lease.dir, 'state.json'), 'utf8')).events.at(-1);
+        assert.strictEqual(last.type, 'usage_limit_wait');
+        assert.match(last.detail, /já tinha editado arquivos, a Run para/);
+        fs.rmSync(logPath, { force: true }); fs.rmSync(lease.usageLimitFile, { force: true });
+    }
 });
 
 // ---------------------------------------------------------------- AC-37 (H2)

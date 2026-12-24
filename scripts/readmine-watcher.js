@@ -3599,6 +3599,7 @@ function releaseLease(lease, code) {
             const dir = nodeLease.stampNewTask(lease.runsDir, lease.prefix, lease);
             nodeLease.clearFetchDispatch(lease.gatePath, lease.startedAt);
             if (dir) nodeEvents.recordNodeExit(lease, code, dir);
+            lease.newTaskDir = dir;
         }
         if (lease.dom06Role) return { claim, planVersion };
         // PRI-310 (S5.1): mesma saída única do wrapper destacado (node-lease.js release).
@@ -3711,7 +3712,7 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
                 const releaseCtx = releaseLease(lease, code);
                 drained.then(() => {
                     const hold = usageLimit.holdOnExit(lease?.usageLimitFile, { code, outputs: [stdoutBuffer, stderrBuffer] });
-                    if (hold) { lease.usageLimitHit = true; usageLimit.recordWait(lease.dir, hold); }
+                    if (hold) { lease.usageLimitHit = true; usageLimit.recordWait(lease.dir || lease.newTaskDir, hold, lease.dom06Role); }
                     closeRoleAttempt(lease, code, releaseCtx, output, stderrBuffer);
                     resolve({ code, output, stderr: stderrBuffer });
                 });
@@ -3734,10 +3735,10 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
         try { lease.logOffset = fs.fstatSync(logFd).size; } catch { lease.logOffset = null; }
     }
     // F1.3: o filtro só solta o fim da saída (onde vem o horário do reset) quando o pipe fecha. O wrapper
-    // larga o pipe antes do release, que lê esse fim no log.
+    // larga o pipe antes do release, que lê esse fim no log. Log sem escrita: segue no pipe (exec que falha mata o sh).
     const flushLog = !!lease?.usageLimitFile;
     const [cmd, cmdArgs] = lease
-        ? ['/bin/sh', ['-c', `n=$1; l=$2; a=$3; ${flushLog ? 'g=$4; shift 4' : 'shift 3'}; ${bin} "$@"; c=$?; ${flushLog ? 'exec >>"$g" 2>&1; ' : ''}"$n" "$l" release "$a" "$c"; exit $c`,
+        ? ['/bin/sh', ['-c', `n=$1; l=$2; a=$3; ${flushLog ? 'g=$4; shift 4' : 'shift 3'}; ${bin} "$@"; c=$?; ${flushLog ? '(: >>"$g") 2>/dev/null && exec >>"$g" 2>&1; ' : ''}"$n" "$l" release "$a" "$c"; exit $c`,
             'sh', process.execPath, NODE_LEASE_SCRIPT, JSON.stringify(lease), ...(flushLog ? [logPath] : []), ...args]]
         : [bin, args];
     // O agente sobrevive ao watcher, então a redação de secrets roda num processo

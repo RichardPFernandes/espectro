@@ -405,11 +405,12 @@ if (require.main === module) {
         if (arg.dir) {
             ({ reason: claim, plan_version: planVersion } = releaseNodeWithContext(arg));
             if (code !== undefined) require('./node-events').recordNodeExit(arg, code);
-            limit.recordWait(arg.dir, hold);
+            limit.recordWait(arg.dir, hold, arg.dom06Role);
         } else if (arg.runsDir) {
             const dir = stampNewTask(arg.runsDir, arg.prefix, arg);
             clearFetchDispatch(arg.gatePath, arg.startedAt);
             if (dir && code !== undefined) require('./node-events').recordNodeExit(arg, code, dir);
+            limit.recordWait(dir, hold);
         }
         if (code !== undefined) {
             // PRI-310 (S5.1): saída única do DOM-06. Attempt sem `role` delega ao

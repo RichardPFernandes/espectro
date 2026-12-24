@@ -17,6 +17,7 @@ const MARGIN_MS = 60 * 1000; // a mensagem arredonda o horário para o minuto
 const FALLBACK_MS = 30 * 60 * 1000; // sem horário legível, tenta de novo a cada meia hora
 const JUST_RESET_MS = 60 * 60 * 1000; // "resets 3pm" lido às 15:01 é o reset que acabou de passar, não o de amanhã
 const MAX_WAIT_MS = 8 * 24 * 60 * 60 * 1000; // a maior janela é a semanal; acima disso o horário foi mal lido
+const SESSION_MAX_MS = (5 * 60 + 10) * 60 * 1000; // a janela da sessão tem 5 horas; prazo maior é horário vencido lido como o de amanhã
 const TAIL_LINES = 6;
 
 function limitWaitEnabled(env = process.env) {
@@ -31,19 +32,20 @@ function limitWaitEnabled(env = process.env) {
 // ── Leitura da mensagem ──────────────────────────────────────────────────────────
 
 // A frase tem de abrir a linha: o texto do agente pode citar um limite sem ter batido nele.
-// Limite de gasto mensal (monthly spend limit) fica de fora: não renova sozinho em horas.
+// Ficam de fora o limite de gasto mensal (não renova sozinho em horas) e o de um só modelo (a conta segue
+// livre para os outros modelos, e a espera pararia todos os tickets por dias).
 const LIMIT_RES = [
-    /^You['’]ve hit your (?:(session|weekly|5-hour|usage|opus|sonnet) )?limit\b/i,
-    /^(?:Claude )?(session|weekly|5-hour|opus(?: weekly)?|sonnet(?: weekly)?) limit reached\b/i,
+    /^You['’]ve hit your (?:(session|weekly|5-hour|usage) )?limit\b/i,
+    /^(?:Claude )?(session|weekly|5-hour) limit reached\b/i,
     /^Claude (?:AI )?(usage) limit reached\b/i,
 ];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
+const SESSION = 'sessão de 5 horas';
 function kindOf(word) {
     const w = (word || '').toLowerCase();
-    if (w === 'session' || w === '5-hour') return 'sessão de 5 horas';
+    if (w === 'session' || w === '5-hour') return SESSION;
     if (w === 'weekly') return 'semanal';
-    if (w.startsWith('opus') || w.startsWith('sonnet')) return `do ${w.split(' ')[0]}`;
     return 'de uso';
 }
 
@@ -93,8 +95,8 @@ function parseReset(line, now) {
             const ms = at(0, Number(m[3]) || today.year);
             return !m[3] && ms < now - MAX_WAIT_MS ? at(0, today.year + 1) : ms; // dezembro lendo "Jan 2"
         }
-        const ms = at(0, today.year);
-        return ms > now - JUST_RESET_MS ? ms : at(1, today.year);
+        // O primeiro horário que não ficou para trás. Ontem entra na conta: "resets 11:59pm" lido às 00:01.
+        return [-1, 0, 1].map(day => at(day, today.year)).find(ms => ms > now - JUST_RESET_MS);
     } catch {
         return null; // fuso desconhecido
     }
@@ -124,9 +126,10 @@ function detectLimit({ code, output, now = Date.now() }) {
         const m = LIMIT_RES.map(re => re.exec(line)).find(Boolean);
         if (!m) continue;
         const reset = parseReset(line, now);
-        const usable = reset !== null && reset > now - JUST_RESET_MS && reset <= now + MAX_WAIT_MS;
+        const kind = kindOf(m[1]);
+        const usable = reset !== null && reset > now - JUST_RESET_MS && reset <= now + (kind === SESSION ? SESSION_MAX_MS : MAX_WAIT_MS);
         const until = usable ? Math.max(reset, now) + MARGIN_MS : now + FALLBACK_MS;
-        return { kind: kindOf(m[1]), until: new Date(until).toISOString(), source: usable ? 'mensagem' : 'intervalo' };
+        return { kind, until: new Date(until).toISOString(), source: usable ? 'mensagem' : 'intervalo' };
     }
     return null;
 }
@@ -174,15 +177,19 @@ function holdOnExit(file, { code, outputs }) {
 
 const EVENT = 'usage_limit_wait';
 
-/** Evento na Run, depois do node_error da saída. Task nova sem state.json não tem onde gravar. */
-function recordWait(dir, hold) {
+/**
+ * Evento na Run, depois do node_error da saída. Task nova sem state.json não tem onde gravar.
+ * @param role papel do Attempt na Run decomposta: com arquivo já editado, a regra da PRI-311 bloqueia a Run.
+ */
+function recordWait(dir, hold, role = null) {
     if (!dir || !hold) return;
     let node;
     try { ({ node } = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'))); } catch { return; }
     require('./node-events').appendEvent(dir, {
         type: EVENT, node, agent: 'watcher',
         detail: `A conta do Claude bateu no limite ${hold.kind}. A Run espera até ${hold.until}` +
-            `${hold.source === 'mensagem' ? '' : ' (a mensagem não trouxe horário; é um intervalo fixo)'} e segue sozinha deste nó. Não conta como tentativa.`,
+            `${hold.source === 'mensagem' ? '' : ' (a mensagem não trouxe horário; é um intervalo fixo)'} e segue sozinha deste nó. Não conta como tentativa.` +
+            (role ? ' Se a subtarefa já tinha editado arquivos, a Run para para revisão humana em vez de seguir.' : ''),
     });
 }
 
