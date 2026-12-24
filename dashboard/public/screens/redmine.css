@@ -287,6 +287,11 @@ body[data-view="redmine"] .topbar .search { display: none; }
   .trow { grid-template-columns: 22px 14px 72px minmax(0, 1fr) 132px 28px; }
   .trow .c-alert, .trow .c-est, .trow .c-upd { display: none; }
 }
+/* Com o painel do ticket aberto a lista perde 400 px: fica com as colunas da tela estreita, para o título caber. */
+@media (min-width: 761px) and (max-width: 1800px) {
+  .tk-panes:has(> .tk-side) .trow { grid-template-columns: 22px 14px 72px minmax(0, 1fr) 132px 28px; }
+  .tk-panes:has(> .tk-side) .trow :is(.c-alert, .c-est, .c-upd) { display: none; }
+}
 @media (max-width: 760px) {
   body[data-view="redmine"] .view { overflow: visible; }
   .tk-panes { flex-direction: column; }

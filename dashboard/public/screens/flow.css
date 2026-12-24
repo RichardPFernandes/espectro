@@ -26,6 +26,8 @@ body.flow-on {
 /* Texto violeta sobre fundo violeta: o tom claro, que passa em contraste. */
 body.flow-on :is(.ev-badge.c-node_start, .spec-badge, .seg-ctl button[aria-pressed="true"], .tk-status-signal) { color: var(--fl-vi-text); }
 
+body.flow-on .kgn-sub { color: var(--fl-text2); }
+
 /* Moldura (Sidebar e StatusBar do canvas): preto neutro, 232 px, itens de 32 px. */
 body.flow-on { --rail-width: 232px; }
 /* As outras telas usam as cores da moldura: azul vira o violeta e o cinza fica neutro. O desenho delas não muda.
@@ -81,8 +83,9 @@ body.flow-on .fl-live-run > span { min-width: 0; overflow: hidden; text-overflow
 body.flow-on .nav-foot { padding-top: 10px; border-top: 1px solid var(--fl-line); }
 body.flow-on .wctl-chip { display: none; }
 body.flow-on .cfg-btn { min-height: 32px; padding: 0 8px; border-radius: 6px; }
-/* O estado (erros, avisos) aparece inteiro; quem encurta é o rótulo. */
-body.flow-on .cfg-state { flex: 0 0 auto; max-width: 100px; font-family: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+/* O estado mostra o sinal e a conta; a palavra fica na dica e no leitor de tela. */
+body.flow-on .cfg-state-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.flow-on .cfg-state { position: relative; flex: 0 0 auto; font-family: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 body.flow-on :is(.statusbar, #runsStatus) { gap: 20px; padding: 0 14px; --rail: var(--fl-panel); font-family: var(--sans); font-size: 12px; font-variant-numeric: tabular-nums; }
 /* Um rodapé só: o da lista de runs repetia o estado do watcher. */
 body.flow-on:is([data-view="runs"], [data-view="quadro"], [data-view="tabela"], [data-view="timeline"]) #runsStatus { display: none; }

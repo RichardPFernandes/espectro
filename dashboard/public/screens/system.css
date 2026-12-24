@@ -325,7 +325,8 @@ body.app[data-view="versao"] .view { padding: 0; overflow: hidden; display: flex
 }
 .wctl-hours-progress { display: grid; gap: 8px; }
 .wctl-hours-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
-.wctl-hours-bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
+/* .wctl na frente: o ponto do estado (.wctl[data-tone] i) pintava a barra de vermelho com o watcher parado. */
+.wctl .wctl-hours-bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
 .wctl-hours-msg { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-secondary); overflow-wrap: anywhere; }
 .wctl-hours-msg[data-tone="ok"] { color: var(--state-done-fg); }
 .wctl-hours-msg[data-tone="err"] { color: var(--state-failed-fg); }
