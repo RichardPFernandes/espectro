@@ -287,6 +287,22 @@ body[data-view="redmine"] .topbar .search { display: none; }
   .trow { grid-template-columns: 22px 14px 72px minmax(0, 1fr) 132px 28px; }
   .trow .c-alert, .trow .c-est, .trow .c-upd { display: none; }
 }
+/* Com o painel do ticket aberto a lista perde 400 px: fica com as colunas da tela estreita, para o título caber. */
+@media (min-width: 761px) and (max-width: 1800px) {
+  .tk-panes:has(> .tk-side) .trow { grid-template-columns: 22px 14px 72px minmax(0, 1fr) 132px 28px; }
+  .tk-panes:has(> .tk-side) .trow :is(.c-alert, .c-est, .c-upd) { display: none; }
+}
+/* Com folga, os selos de divergência e de PR continuam na linha. */
+@media (min-width: 1536px) and (max-width: 1800px) {
+  .tk-panes:has(> .tk-side) .trow { grid-template-columns: 22px 14px 72px minmax(0, 1fr) 150px 132px 28px; }
+  .tk-panes:has(> .tk-side) .trow .c-alert { display: flex; }
+}
+/* Lado a lado não cabe: o detalhe vai para baixo da lista, cada um com a sua rolagem. */
+@media (min-width: 761px) and (max-width: 1240px) {
+  .tk-panes:has(> .tk-side) { flex-direction: column; }
+  .tk-panes:has(> .tk-side) > .tk-main { flex: 1 1 40%; min-height: 0; }
+  .tk-panes > .tk-side { flex: 1 1 60%; width: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--border); }
+}
 @media (max-width: 760px) {
   body[data-view="redmine"] .view { overflow: visible; }
   .tk-panes { flex-direction: column; }
