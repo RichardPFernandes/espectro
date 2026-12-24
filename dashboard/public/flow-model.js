@@ -313,7 +313,7 @@
       case 'pre-build-failed': {
         const n = r.preBuild?.errors?.length ?? (s.preBuildErrors || []).length;
         return { ...base, details: ['why'], question: 'O projeto já não compilava antes do agente. O que fazer?',
-          why: `São ${n} erro${n === 1 ? '' : 's'} de compilação que não vieram desta run.`,
+          why: n === 1 ? '1 erro de compilação que não veio desta run.' : `${n} erros de compilação que não vieram desta run.`,
           options: [
             { id: 'retry', title: 'Já corrigi, compilar de novo', text: 'O Espectro compila outra vez a pasta do ticket.', next: 'Se compilar, a run segue sozinha', action: 'prebuild' },
             { id: 'ai', title: 'Pedir para a IA corrigir', text: 'Um agente tenta corrigir só os erros de compilação.', next: 'Ele trabalha agora e o Espectro compila no fim', action: 'aifix' },

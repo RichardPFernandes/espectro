@@ -35,7 +35,9 @@
     const a = st.answered[r.taskId];
     if (!a) return null;
     if (!M.isWaiting(r)) { a.moved = true; return a; }
-    if (!a.moved && a.key === M.stopKey(r)) return a;
+    // Correção por IA cancelada ou com erro não muda a parada, mas a pergunta precisa voltar.
+    const fix = r.preBuild?.aiFix, ended = a.action === 'aifix' && ['cancelled', 'error'].includes(fix?.status) && Date.parse(fix.finishedAt) >= a.at;
+    if (!ended && !a.moved && a.key === M.stopKey(r)) return a;
     delete st.answered[r.taskId];
     return null;
   }
@@ -239,7 +241,7 @@
     const hint = st.error ? '' : d.published === false ? 'O Espectro publica a proposta no ticket no próximo ciclo. Aí você já pode responder.'
       : unread ? 'Abra a spec e leia antes de aprovar.' : opt?.needsNote && !note.trim() ? 'Escreva na nota o que o agente precisa entender.'
         : r.pendingHumanInput && !(r.state?.human_input_interpretations || []).length ? 'Já há uma resposta sua na fila. O Espectro lê no próximo ciclo.'
-          : watcherOff() ? WATCHER_OFF : '';
+          : watcherOff() && d.mode !== 'outside' ? WATCHER_OFF : '';
     const usual = d.gate ? M.yourTime(all()).rows.find(x => x.gate.id === d.gate.id)?.median : null;
     const label = opt?.action === 'copy' ? 'Copiar' : 'Responder';
     let body = '';
@@ -278,7 +280,7 @@
       <div class="fl-grid gates"><section class="fl-card" aria-labelledby="fl-time-h"><h2 id="fl-time-h">Seu tempo por gate<small>últimos 7 dias</small></h2>
           <table class="fl-table"><thead><tr><th scope="col">Gate</th><th scope="col">Paradas</th><th scope="col">Resposta (mediana)</th><th scope="col">Esperou ao todo</th></tr></thead><tbody>${time.rows.map(x => `<tr class="${x.gate.id === g.id ? 'on' : ''}"><th scope="row"><button type="button" class="mono" data-fl="gate" data-gate="${x.gate.id}">${x.gate.code}</button></th>
             <td class="num">${x.stops ?? 'sem medição'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops === 0 ? 'nada' : M.dur(x.total) ?? 'sem medição')}</td></tr>`).join('')}</tbody></table>
-          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado: o Espectro não grava quando ele abre.</p></section>
+          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado, e o G-Sessão guarda só a última interrupção de cada run: o Espectro não grava as outras.</p></section>
         <section class="fl-card" aria-labelledby="fl-last-h"><h2 id="fl-last-h">Últimas paradas<small>${row?.stops ? `${row.stops} em ${g.code}` : ''}</small></h2>
           ${time.recent.length ? `<ul class="fl-stops">${time.recent.slice(0, 10).map(w => `<li><button type="button" data-fl="open" data-id="${esc(w.run.taskId)}">${dia({ state: w.to == null && !w.unknownEnd ? 'stopped' : 'passed' })}<span class="mono">${esc(numOf(w.run))}</span><span>${esc(titleOf(w.run).text)}</span><span class="mono fl-dim">${M.gateById(w.gate).code}</span><b class="num">${esc(w.to == null && !w.unknownEnd ? `há ${M.dur(w.ms)}` : M.dur(w.ms) ?? 'sem medição')}</b></button></li>`).join('')}</ul>` : '<p class="fl-empty">Nenhuma parada nos últimos 7 dias.</p>'}</section></div>`;
   }
@@ -332,6 +334,7 @@
     if (opt.action === 'copy') { copy(opt.copy, 'Copiado.'); return; }
     const key = M.stopKey(r), waited = M.waitingNow(r)?.ms ?? null;
     st.busy = true; st.error = ''; paint();
+    const sentAt = Date.now();
     let sub = 'O Espectro aplica no próximo ciclo.';
     try {
       if (opt.action === 'message') {
@@ -352,7 +355,7 @@
         else if (opt.action === 'aifix') { await post(`${path}/pre-build/ai-fix`, '{}'); sub = 'A IA está corrigindo os erros agora.'; }
         else if (opt.action === 'resume') { await post(`${path}/resume-session`, casBody(id)); sub = 'Um agente novo continua de onde o outro parou.'; }
       }
-      st.answered[id] = { key, title: 'Resposta enviada', sub, waited, gate: d.gate?.id || null };
+      st.answered[id] = { key, title: 'Resposta enviada', sub, waited, gate: d.gate?.id || null, action: opt.action, at: sentAt };
       delete st.notes[id]; delete st.pick[id];
     } catch (e) { st.error = `Não foi enviada: ${e.message}. Sua escolha continua aqui.`; }
     st.busy = false;
@@ -423,7 +426,7 @@
     const r = runs.get(st.taskId), host = $('detail');
     if (!r || !document.body.classList.contains('flow-open')) return;
     const screen = { run: runHtml, decide: decideHtml, gates: gatesHtml }[st.screen](r);
-    const html = `<div class="fl" data-screen="${st.screen}"><div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden><span>${esc(StateVersion.MESSAGE)}</span><button type="button" class="ghost-btn" id="staleReload">Atualizar</button></div>
+    const html = `<div class="fl" data-screen="${st.screen}" data-task="${esc(r.taskId)}"><div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden><span>${esc(StateVersion.MESSAGE)}</span><button type="button" class="ghost-btn" id="staleReload">Atualizar</button></div>
       <div class="fl-main"${st.modal ? ' inert' : ''}>${headHtml(r, st.screen)}${switchHtml(r, st.screen)}${screen}</div>
       <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> gates</span><span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
     if (html === st.html && host.querySelector('.fl')) return;
@@ -432,7 +435,9 @@
     const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, { top: x.scrollTop, end: nearBottom(x) }]));
     const top = host.scrollTop, fresh = !host.querySelector(`.fl[data-screen="${st.screen}"]`);
     // A caixa de SQL tem campos próprios (authorization.js): o que foi digitado não volta ao texto original.
-    const typed = [...host.querySelectorAll('.fl-sql textarea[id]')].filter(x => x.value !== x.defaultValue).map(x => [x.id, x.value]);
+    // Só na mesma run: os ids se repetem, e a nota de um ticket não pode aparecer em outro.
+    const same = host.querySelector('.fl')?.dataset?.task === r.taskId;
+    const typed = (same ? [...host.querySelectorAll('.fl-sql textarea[id]')] : []).filter(x => x.value !== x.defaultValue).map(x => [x.id, x.value]);
     host.innerHTML = html;
     for (const [id, value] of typed) if ($(id)) $(id).value = value;
     host.scrollTop = fresh ? 0 : top;

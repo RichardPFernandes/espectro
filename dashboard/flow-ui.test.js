@@ -13,12 +13,14 @@ const min = m => new Date(Date.now() - m * 60000).toISOString();
 async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on' } = {}) {
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const streams = [], keys = [], calls = [], listeners = {}, classes = new Set();
+    // authNotes: campo da caixa de SQL (authorization.js), com o mesmo id em toda run.
+    const authNotes = { id: 'authNotes', value: '', defaultValue: '' }, fields = [authNotes];
     const detail = {
-        innerHTML: '', scrollTop: 0, contains: () => false, querySelectorAll: () => [],
+        innerHTML: '', scrollTop: 0, contains: () => false, querySelectorAll: sel => (sel.startsWith('.fl-sql') ? fields : []),
         addEventListener: (type, fn) => { listeners[type] = fn; },
-        querySelector: sel => (sel === '[data-fl="answer"]' ? { disabled: / data-fl="answer" disabled>/.test(detail.innerHTML) } : sel.startsWith('.fl') && detail.innerHTML ? {} : null),
+        querySelector: sel => (sel === '[data-fl="answer"]' ? { disabled: / data-fl="answer" disabled>/.test(detail.innerHTML) } : sel.startsWith('.fl') && detail.innerHTML ? { dataset: { task: (/data-task="([^"]*)"/.exec(detail.innerHTML) || [])[1] } } : null),
     };
-    const els = { detail, sbWatcher: { dataset: { tone: watcher } } };
+    const els = { authNotes, detail, sbWatcher: { dataset: { tone: watcher } } };
     const ctx = {
         console, Date, Math, JSON, Map, Set, Promise, encodeURIComponent, setImmediate, queueMicrotask, esc,
         setInterval: () => 0, requestAnimationFrame: () => 0, navigator: {}, location: { origin: '', pathname: '/' },
@@ -46,7 +48,7 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
     await tick();
     const click = data => { const b = { dataset: data }; listeners.click({ target: { closest: () => b } }); };
     const key = (k, over = {}) => { let stopped = false; keys[0]({ key: k, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...over }); return stopped; };
-    return { F: ctx.RunFlow, calls, streams, key, detail, classes, click,
+    return { F: ctx.RunFlow, authNotes, calls, streams, key, detail, classes, click,
         open: (r, tab) => { ctx.RunFlow.enter(tab); return ctx.RunFlow.render(r); },
         note: value => listeners.input({ target: { id: 'fl-note', value } }),
         answer: async () => { click({ fl: 'answer' }); for (let i = 0; i < 6; i++) await tick(); } };
@@ -174,4 +176,31 @@ test('atalhos só agem com a tela aberta: G abre os gates e o detalhe antigo nã
     t.F.render(running);
     assert.match(t.detail.innerHTML, /data-screen="gates"/);
     assert.equal(t.key('k', { ctrlKey: true }), false); // ⌘K continua com a busca
+});
+
+test('caixa de SQL: a nota digitada fica no redesenho da mesma run e não passa para outra', async () => {
+    const sql = id => ({ ...change, taskId: id, state: { status: 'authorization-pending', history: ['fetch_ticket', 'plan'], events: [], pending_authorization: { id: `AUTH-${id}`, summary: 'SQL' } } });
+    const a = sql('4401'), b = sql('4402');
+    const t = await boot({ list: [a, b] });
+    t.open(a, 'chat');
+    const writes = [];
+    Object.defineProperty(t.authNotes, 'value', { get: () => 'nota do 4401', set: v => writes.push(v) });
+    a.title = 'mudou';
+    t.F.render(a);
+    assert.deepEqual(writes, ['nota do 4401']);
+    t.open(b, 'chat');
+    assert.match(t.detail.innerHTML, /data-task="4402"/);
+    assert.deepEqual(writes, ['nota do 4401']); // nada escrito na run 4402
+});
+
+test('correção por IA cancelada devolve a pergunta', async () => {
+    const build = { ...change, taskId: '4301', status: 'failed', preBuild: { status: 'failed', errors: ['x'], at: min(9) }, state: { status: 'pre-build-failed', history: [], events: [] } };
+    const t = await boot({ list: [build] });
+    t.open(build, 'chat');
+    t.click({ fl: 'pick', pick: 'ai' });
+    await t.answer();
+    assert.match(t.detail.innerHTML, /A IA está corrigindo/);
+    build.preBuild.aiFix = { status: 'cancelled', finishedAt: new Date(Date.now() + 1000).toISOString() };
+    t.F.render(build);
+    assert.match(t.detail.innerHTML, /1 erro de compilação que não veio desta run/);
 });
