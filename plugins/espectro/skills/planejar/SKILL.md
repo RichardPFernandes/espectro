@@ -7,37 +7,19 @@ argument-hint: "<desenho.html ou pasta do desenho> [o que a tela precisa resolve
 
 Pedido: $ARGUMENTS
 
-Você escreve o ticket de uma tela. **Não mude código.** Outra sessão implementa e só vê o ticket: o que
-não estiver nele se perde. Trabalhe nesta sessão, sem subagente.
+Escreva um ticket para levar ao código a tela desenhada no `.html` do pedido (a imagem está ao lado, em `.png`). Outra
+sessão vai implementar só com esse ticket. Ele precisa ter critérios de aceite (`- AC-01: …`), a imagem de referência e a
+lista do que o desenho mostra e o projeto ainda não faz ou não grava. Não mude código.
 
-O desenho é a página exportada do canvas (`.html`), com a imagem (`.png`) e o `origem.json` ao lado. Pasta
-com mais de uma tela e pedido que não diz qual: pergunte. Só o link do canvas, sem os arquivos: diga que
-falta exportar e pare. Sem `origem.json`, ou se o script sair com 2, diga o motivo e pare: não crie nem edite
-o desenho.
-
-1. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" desenho <arquivo.html>` e olhe a imagem. Ele dá as
-   partes da tela, os textos e os botões; não leia o `.html` inteiro. Textos e números do desenho são exemplo.
-2. Leia as regras do projeto (`CLAUDE.md`), a tela que existe hoje e de onde ela tira os dados.
-3. Diga qual situação o desenho mostra (que parada, que estado, que ação) e ache a mesma no código. Se há mais
-   de uma parecida, vale a que os textos do desenho nomeiam e que acontece hoje, não uma atrás de flag desligada.
-   Depois, para cada informação e cada botão, ache quem **grava** o dado ou faz a ação. Três respostas: já existe
-   (diga onde); dá para calcular do que é gravado (diga de quê); ninguém grava. Antes de escrever "ninguém grava",
-   abra o esquema do estado e o registro de eventos do projeto e procure por quem escreve, não só por quem lê.
-4. Escreva `TICKET.md` na pasta acima da pasta do desenho, com a forma abaixo. Se já houver um lá, de outro
-   trabalho, não mexa nele: use `TICKET-<tela>.md`.
-   - Todo dado que ninguém grava entra na lista, com o que a tela mostra no lugar. Nunca número inventado,
-     zero ou espaço vazio. Passar a gravar é outro ticket, a não ser que o pedido inclua.
-   - Botão que abre algo que o desenho não mostra: escreva o que abre, se o código já tem, ou deixe fora.
-   - Critério descreve o que a pessoa vê ou o que acontece, e dá para provar com teste. Cubra também: sem
-     dado, dado que falha ao carregar e texto longo. Aparência vai num critério só, medido pelo script de
-     comparação de telas do projeto; se não houver, a pessoa compara com a imagem.
-   - De 5 a 10 critérios. Passou disso, a tela pede dois tickets: diga onde cortar.
-   - Escolha que muda o que a pessoa vai ver é dela, com a sua recomendação, no máximo 3. Escreva os
-     critérios já com a recomendação. Decisão técnica é de quem implementa: não escreva plano de código.
-5. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" conferir <TICKET.md>` e corrija até sair 0.
-6. Termine com até 8 linhas: o caminho do ticket, o que do desenho fica de fora, as decisões com a sua
-   recomendação e, na última, `ESPERANDO APROVAÇÃO`. Se a pessoa pedir ajuste, mude o ticket e volte ao
-   passo 5. A aprovação é dela: rodar `/espectro:entregar <caminho do ticket>`, em sessão limpa.
+- **Antes:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" desenho <arquivo.html>` lista as partes da tela, que o ticket
+  cita uma a uma. Se faltar arquivo do desenho ou o script sair com 2, diga o motivo e pare: não crie nem edite o desenho.
+  Pasta com mais de uma tela e pedido que não diz qual: pergunte.
+- **Onde:** `TICKET.md`, na pasta acima da pasta do desenho, com a forma abaixo. Se já houver um lá, de outro trabalho,
+  não mexa nele: use `TICKET-<tela>.md`.
+- **Depois:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" conferir <TICKET.md>`, e corrija até sair 0.
+- **Fim:** até 8 linhas com o caminho do ticket, o que do desenho fica de fora, as decisões com a sua recomendação e, na
+  última, `ESPERANDO APROVAÇÃO`. Se a pessoa pedir ajuste, mude o ticket e confira de novo. A aprovação é dela: rodar
+  `/espectro:entregar <caminho do ticket>`, em sessão limpa.
 
 ```markdown
 # <o que a pessoa passa a conseguir fazer>
