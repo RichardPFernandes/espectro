@@ -207,7 +207,7 @@
     v = alias(v);
     view = v; prefs.view = v; openNavGroupOf(v); persist();
     // Saiu de Runs com o detalhe aberto: o detalhe fecha (a run continua selecionada).
-    if (v !== 'runs' && typeof runOpen !== 'undefined' && runOpen) { runOpen = false; document.body.classList.remove('run-open'); }
+    if (v !== 'runs' && typeof runOpen !== 'undefined' && runOpen) { runOpen = false; document.body.classList.remove('run-open'); window.RunFlow?.leave(); }
     const want = v === 'runs' ? (selected ? `#run/${encodeURIComponent(selected)}` : '') : `#${v}`;
     if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
     document.body.dataset.view = v;

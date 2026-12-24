@@ -581,6 +581,7 @@
 <link rel="stylesheet" href="screens/compare.css">
 <link rel="stylesheet" href="screens/onboarding.css">
 <link rel="stylesheet" href="screens/runs-main.css">
+<link rel="stylesheet" href="screens/flow.css">
 </head>
 <body class="app">
 <nav class="app-nav" aria-label="Navegação principal">
@@ -1624,6 +1625,7 @@ function backToList() {
 function openRunDetail(tab = 'summary') {
   if (!selected) return;
   runOpen = true; runTab = tab;
+  window.RunFlow?.enter(tab);
   renderDetail();
   if (contextFor === selected) renderContext(false);
   $('detail').querySelector(`[data-rd-tab="${CSS.escape(runTab)}"]`)?.focus();
@@ -1719,6 +1721,7 @@ function explanation(r) {
 
 function renderDetail() {
   document.body.classList.toggle('run-open', !!(runOpen && runs.get(selected)));
+  if (!runOpen || !runs.get(selected)) window.RunFlow?.leave();
   // Artboard Main: sem run aberta a lista ocupa a área toda. A Visão geral (fora do design) só
   // aparece quando pedida (⌘K › Abrir visão geral) e fecha com Esc ou ×.
   const wide = !window.Compare?.active() && !runs.get(selected) && !!window.UX && !UX.overviewOpen();
@@ -1739,6 +1742,8 @@ function renderDetail() {
   document.body.classList.toggle('run-open', runOpen);
   // Painel da run selecionada (artboard Main): o detalhe inteiro só abre com "Abrir run".
   if (!runOpen) { $('detail').innerHTML = RunsMain.summaryHtml(r); return; }
+  // PRISMA_RUN_FLOW: as telas Run, Decisão e Gates entram no lugar do detalhe abaixo (flow.js).
+  if (window.RunFlow?.render(r)) return;
   const t = titleOf(r);
   const s = r.state || {};
   const ex = explanation(r);
@@ -3493,5 +3498,7 @@ document.addEventListener('click', async e => {
 <script src="context-md.js"></script>
 <script src="authorization.js"></script>
 <script src="routing-run.js"></script>
+<script src="flow-model.js"></script>
+<script src="flow.js"></script>
 </body>
 </html>

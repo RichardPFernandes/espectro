@@ -3,8 +3,8 @@ id: dashboard
 tipo: fluxo
 resumo: Painel local do Espectro, com Runs, custo, PRs, tickets, roteamento e pedidos de autorização, mais preview e checkout local.
 situacao: ligada
-spec: sem-spec
-flags: [PRISMA_DASHBOARD_READONLY]
+spec: viva
+flags: [PRISMA_DASHBOARD_READONLY, PRISMA_RUN_FLOW]
 modulos:
   - dashboard/*
   - scripts/preview-manager.js
@@ -15,21 +15,48 @@ modulos:
 # Dashboard
 
 O `dashboard/server.js` é um servidor HTTP local que lê as Runs (`state.json`, custo,
-transcrições) e as expõe em telas de `dashboard/public/`: lista de Runs, grafo, custo, PRs,
-tickets do Redmine, roteamento, saúde do watcher e aprovação humana. As ações de escrita
-passam pelos mesmos escritores das outras capacidades; o painel não tem estado próprio.
-Com `PRISMA_DASHBOARD_READONLY=1`, as escritas são recusadas.
+transcrições) e as mostra nas telas de `dashboard/public/`: Runs, grafo, custo, PRs, tickets do
+Redmine, roteamento, saúde do watcher e aprovação humana. O preview sobe o ambiente de um ticket,
+e o checkout local põe os repositórios principais no commit do worktree da Run; os dois moram em
+`scripts/`, mas só o painel os chama. Este mapa trata o painel como uma capacidade só.
 
-O preview sobe o ambiente de um ticket (um por vez, em porta fixa), e o checkout local põe os
-repositórios principais no commit do worktree da Run. Os dois moram em `scripts/`, mas só o
-painel os chama.
+## Propósito
 
-Este mapa trata o painel como uma capacidade só; dividir por tela é assunto da C2.
+A pessoa precisa ver onde cada Run está e responder quando ela para, sem abrir arquivo nem
+terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
+
+## Requisitos
+
+| ID | Comportamento | Porquê |
+| -- | -- | -- |
+| DASHBOARD-R01 | O servidor escuta só em `127.0.0.1` e recusa com 403 `Host` ou `Origin` que não seja local. | Página de terceiro aberta no navegador não pode ler nem acionar o painel. |
+| DASHBOARD-R02 | Mensagem ao agente entra em `human-input.md`; o watcher lê antes do próximo despacho. A mensagem não muda o status da Run. | Várias mensagens antes do watcher passar não podem se perder. |
+| DASHBOARD-R03 | Aprovar ou recusar pelo painel publica a palavra-chave no ticket e manda a versão do estado que a tela leu. | A decisão vale pelo mesmo caminho de quem responde no ticket. |
+| DASHBOARD-R04 | Com `PRISMA_RUN_FLOW=on`, abrir uma Run mostra as telas Run, Decisão e portões; desligada, ou se a pergunta à API falhar, continua o detalhe de antes. O detalhe antigo segue a um clique. | A tela nova entra sem tirar nada de quem usa a antiga. |
+| DASHBOARD-R05 | A trilha mostra as 7 etapas na ordem do grafo e só diz que um portão passou, está armado ou parou a Run. Não prevê parada. | O Espectro não tem dado para prever; previsão inventada levaria a decisão errada. |
+| DASHBOARD-R06 | A tela Decisão traz uma pergunta, as opções e um botão, sem opção escolhida nem recomendação. O resto abre em janela. | O Espectro não grava recomendação do agente, e a pessoa decide mais rápido com uma pergunta só. |
+| DASHBOARD-R07 | A nota vai para o agente antes da decisão. Se a decisão falha, a escolha fica na tela e o novo envio usa o mesmo `operation_id`, sem repetir a nota. | A Run pode andar logo depois da decisão, e dois envios são uma resposta só. |
+| DASHBOARD-R08 | A spec escrita pelo Espectro só pode ser aprovada na tela Decisão depois de aberta ali. | Aprovar sem ler tira o sentido do portão. |
+| DASHBOARD-R09 | Parada que o painel não consegue responder diz onde responder, e watcher parado gera aviso. | Botão que não faz a Run andar é pior que não ter botão. |
+| DASHBOARD-R10 | O tempo por portão vai da parada à resposta gravada, em tempo corrido, numa janela de 7 dias. Parada sem fim gravado fica fora da soma e da mediana. | É a medida do tempo que as Runs esperam pela pessoa. |
+| DASHBOARD-R11 | A tela de portões só lê: mostra o valor em vigor e a configuração que o muda. | O watcher ainda não lê portão editado no painel. |
+
+## Invariantes
+
+- DASHBOARD-I01: o painel não tem estado próprio da Run; as escritas passam pelos escritores das outras capacidades.
+- DASHBOARD-I02: com `PRISMA_DASHBOARD_READONLY=1`, toda escrita é recusada.
+- DASHBOARD-I03: dado que não foi gravado aparece como "sem medição", nunca como zero.
+- DASHBOARD-I04: segredo nunca sai em resposta, URL ou log; a API passa pela redação.
+
+## Flags
+
+`PRISMA_DASHBOARD_READONLY` (desligada) bloqueia as escritas. `PRISMA_RUN_FLOW` (desligada) liga as
+telas Run, Decisão e portões e a rota dos critérios de aceite. Prazos em [`docs/flags.md`](../flags.md).
 
 ## Por onde começar
 
 1. [`dashboard/server.js`](../../dashboard/server.js): as rotas da API e a regra de somente leitura.
-2. [`dashboard/public/runs-main.js`](../../dashboard/public/runs-main.js): a tela principal de Runs.
-3. [`dashboard/README.md`](../../dashboard/README.md): como subir o painel e o que cada tela faz.
-4. [`scripts/preview-manager.js`](../../scripts/preview-manager.js): o preview de ambiente e seus processos.
-5. [`scripts/local-checkout.js`](../../scripts/local-checkout.js): "usar na minha máquina" e como desfaz.
+2. [`dashboard/public/runs-main.js`](../../dashboard/public/runs-main.js): a lista de Runs e o detalhe antigo.
+3. [`dashboard/public/flow-model.js`](../../dashboard/public/flow-model.js): portões, espera e perguntas das telas novas; o desenho fica em `flow.js`.
+4. [`dashboard/README.md`](../../dashboard/README.md): como subir o painel e o que cada tela faz.
+5. [`scripts/preview-manager.js`](../../scripts/preview-manager.js): o preview de ambiente e seus processos.

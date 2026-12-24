@@ -16,7 +16,7 @@ O teste `scripts/lib/flag-registry.test.js` roda no CI e falha quando:
 - **Padrão:** estado do recurso quando a variável está ausente. `DISABLE_AUTO_CLEANUP` é "ligada" porque, sem a variável, a limpeza roda.
 - **Consumidor:** estado no consumidor corporativo. O `.env` dele não é lido aqui (dado do consumidor não acompanha o código), então vale `não verificado`, que não é "desligada". Só entra valor quando um documento do repo o afirma.
 - **Decidir até:** data (AAAA-MM-DD, em UTC) em que a flag liga de vez, é removida ou é renovada por decisão do Richard. Para flag permanente, é a próxima reconfirmação (seis meses). Passou da data sem decisão, o CI fica vermelho.
-- **Item desligado:** `sim` para o que foi construído e está desligado (métrica "itens construídos e desligados" do [`ACOMPANHAMENTO.md`](../roadmap/ACOMPANHAMENTO.md)). Hoje são 12. O roadmap não lista quais; esta lista foi reconstruída do código e dos documentos do roadmap, e quem discordar corrige a coluna.
+- **Item desligado:** `sim` para o que foi construído e está desligado (métrica "itens construídos e desligados" do [`ACOMPANHAMENTO.md`](../roadmap/ACOMPANHAMENTO.md)). Hoje são 13. O roadmap não lista quais; esta lista foi reconstruída do código e dos documentos do roadmap, e quem discordar corrige a coluna.
 
 ## Limites da detecção
 
@@ -49,6 +49,7 @@ do Acordo; este registro só diz quando a decisão é devida.
 | `WATCHER_LIMIT_WAIT` | env | desligada | PRI-380 | não verificado | as etapas 1 e 2 do Espectro 2 passam e o Richard autoriza no launcher do piloto: `on` faz a Run esperar a renovação quando a conta do Claude bate no limite de uso (F1.3, AC-05) | uma espera segura o despacho com a conta liberada, ou a mensagem da CLI muda e o limite volta a virar rajada | 2027-03-05 | sim |
 | `PRISMA_UI_VERIFY` | env | desligada | PRI-355, PRI-360, PRI-361 | não verificado | PRI-360 e PRI-361 terminam e há dado que justifique (F6.8) | congelada (D5); remover se não houver dado | 2027-01-15 | sim |
 | `PRISMA_UI_VERIFY_TAB` | env | desligada | PRI-355, PRI-361 | não verificado | junto de `PRISMA_UI_VERIFY` | junto de `PRISMA_UI_VERIFY` | 2027-01-15 | não |
+| `PRISMA_RUN_FLOW` | env | desligada | sem issue | não verificado | o Richard liga no launcher do próprio Espectro para usar as telas Run, Decisão e Gates numa Run de verdade; no consumidor, só com AUTORIZO | as telas novas não servirem no uso, ou o detalhe antigo sair (aí a flag some junto) | 2027-03-05 | sim |
 | `PRISMA_UI_CUSTOM_SERVER` | env | desligada | PRI-355 | não verificado | junto de `PRISMA_UI_VERIFY`, só se o app não sobe pelo dashboard | junto de `PRISMA_UI_VERIFY` | 2027-01-15 | não |
 | `PRISMA_OBSIDIAN` | env | desligada | PRI-373 | não verificado | a PRI-373 é mesclada e o uso se confirma (docs/obsidian.md) | a PRI-373 sai na triagem do cycle | 2027-01-15 | sim |
 | `PRISMA_CHECKOUT_GUARD` | env | desligada | PRI-379 | não verificado | AUTORIZO do Richard, depois do ensaio de `back` no consumidor: `1`, `true` ou `sim` faz o dashboard recusar subir e o watcher-manager parar o tick com árvore suja ou fora da `main` (docs/consumer-operations.md, «Ponto de retorno») | o guard recusa subida legítima, ou o consumidor deixa o modo checkout | 2027-01-15 | sim |
