@@ -14,16 +14,19 @@
     clock: 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z', gate: 'M12 3l9 9-9 9-9-9z', link: 'M9 15l6-6M8 9l-2 2a4 4 0 006 6l1-1M16 15l2-2a4 4 0 00-6-6l-1 1', list: 'M4 6h16M4 12h16M4 18h16',
   };
   const icon = (d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[d] || d}"/></svg>`;
-  const LOG_MAX = 400;
+  const T = window.FlowTerm;
+  const LOG_MAX = 2000;
+  const ORDER = M.STATIONS.map(s => s.node);
+  const LABEL = Object.fromEntries(M.STATIONS.map(s => [s.node, s.label]));
   // Com o watcher parado ninguém aplica a resposta: watcher.js já mostra isso no rodapé comum.
   const WATCHER_OFF = 'O watcher está parado neste dashboard. A resposta fica guardada e só vale quando ele voltar.';
   const watcherOff = () => $('sbWatcher')?.dataset?.tone === 'off';
 
   let on = false;
   const st = {
-    taskId: null, screen: 'run', next: null, classic: false, tab: 'term', gate: null, html: '', modal: null,
+    taskId: null, screen: 'run', next: null, classic: false, tab: 'term', step: null, gate: null, shown: null, html: '', modal: null,
     pick: {}, notes: {}, msgs: {}, sent: {}, answered: {}, busy: false, error: '', read: {}, ops: {},
-    log: { taskId: null, lines: [], es: null, live: false, loaded: false, error: '' }, acs: new Map(),
+    log: { taskId: null, lines: [], es: null, live: false, loaded: false, error: '' }, acs: new Map(), docs: new Map(),
   };
 
   const all = () => [...runs.values()].filter(r => !isHidden(r) && !r.archived);
@@ -68,7 +71,7 @@
   }
   const GATE_WORD = { passed: 'passou', armed: 'armado', stopped: 'parou aqui', skipped: 'não roda nesta run' };
   const dia = g => `<span class="fl-dia ${g.state}" aria-hidden="true"></span>`;
-  const gateBtn = g => `<button type="button" class="fl-gate ${g.state}" data-fl="gate" data-gate="${g.id}" aria-pressed="${st.screen === 'gates' && st.gate === g.id}" aria-label="${esc(`${g.code}, ${g.name}: ${GATE_WORD[g.state]}`)}" title="${esc(`${g.name}: ${GATE_WORD[g.state]}`)}">`;
+  const gateBtn = g => `<button type="button" class="fl-gate ${g.state}" data-fl="gate" data-gate="${g.id}" aria-pressed="${st.screen === 'gates' && st.shown === g.id}" aria-label="${esc(`${g.code}, ${g.name}: ${GATE_WORD[g.state]}`)}" title="${esc(`${g.name}: ${GATE_WORD[g.state]}`)}">`;
 
   function stationLine(r, s) {
     if (s.state === 'skipped') return 'fora da Run Leve';
@@ -94,8 +97,16 @@
     };
     const anywhere = t.gates.filter(g => g.after == null && g.during == null && g.state !== 'stopped');
     return `<div class="fl-track-wrap"><ol class="fl-track" aria-label="Etapas da run">${t.stations.map(cell).join('')}</ol></div>
-      <div class="fl-any"><span class="fl-dim">Em qualquer etapa</span>${anywhere.map(g => `${gateBtn(g)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}
-        <ul class="fl-legend" aria-label="Legenda"><li>${dia({ state: 'passed' })}passou</li><li>${dia({ state: 'armed' })}armado</li><li>${dia({ state: 'stopped' })}parou aqui</li><li>${icon('lock', 11)}não desliga</li></ul></div>`;
+      <div class="fl-any"><span class="fl-dim">Em qualquer etapa</span>${anywhere.map(g => `${gateBtn(g)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</div>`;
+  }
+
+  const trailHead = (title, line = '') => `<div class="fl-trail-h"><div><p class="fl-dim">Trilha da run · clique num gate para ver o que ele confere</p><h2 id="fl-say" tabindex="-1">${esc(title)}</h2>${line}</div>
+      <ul class="fl-legend" aria-label="Legenda"><li>${dia({ state: 'passed' })}passou</li><li>${dia({ state: 'armed' })}armado</li><li>${dia({ state: 'stopped' })}parou aqui</li><li>${icon('lock', 11)}não desliga</li></ul></div>`;
+  // O que vem depois, pelo caminho do grafo: a próxima etapa e o portão que pode parar antes dela.
+  function nextHtml(r) {
+    const next = M.nextStation(r), stopped = !!M.trail(r).stopped, gate = stopped ? null : M.nextGate(r);
+    const then = [M.isWaiting(r) ? 'a run segue quando você responder' : '', next ? `${next.label}: ${next.does.charAt(0).toLowerCase()}${next.does.slice(1)}` : '', gate ? `${gate.code} para se ${gate.when.charAt(0).toLowerCase()}${gate.when.slice(1)}` : ''].filter(Boolean);
+    return then.length ? `<p class="fl-next"><span>Depois</span>${esc(then.join(' · '))}</p>` : '';
   }
 
   // ------------------------------------------------------------------ Run
@@ -111,7 +122,7 @@
     return 'Esta run ainda não começou.';
   }
   function kpi(label, value, sub, tone = '', pct = null) {
-    return `<div class="fl-kpi"><span>${esc(label)}</span><b class="num ${value == null ? 'none' : tone}">${esc(value ?? 'sem medição')}</b><small>${esc(sub)}</small>${pct == null ? '' : `<i aria-hidden="true"><u class="${tone}" style="width:${Math.max(0, Math.min(100, Math.round(pct)))}%"></u></i>`}</div>`;
+    return `<div class="fl-kpi"><span>${esc(label)}</span><b class="num ${value == null ? 'none' : tone}">${esc(value ?? 'sem medição')}</b><small>${esc(sub)}</small><i aria-hidden="true">${pct == null ? '' : `<u class="${tone}" style="width:${Math.max(0, Math.min(100, Math.round(pct)))}%"></u>`}</i></div>`;
   }
   function stripHtml(r) {
     const gate = M.nextGate(r), next = M.nextStation(r), c = M.criteria(st.acs.get(r.taskId)?.data);
@@ -138,37 +149,83 @@
       <div><h2 id="fl-need-h"><small>Precisa de você</small>${mine ? '' : `<span class="mono fl-dim">${esc(numOf(top.run))}</span> `}${esc(d.question)}</h2><p>${esc(done ? 'Você já respondeu. O Espectro aplica no próximo ciclo.' : d.why)}</p></div>
       <span class="fl-need-t num"><b>${esc(M.dur(Date.now() - (top.since ?? Date.now())))}</b><small>esperando</small></span>
       <button type="button" class="fl-abtn" data-fl="decide" data-id="${esc(top.run.taskId)}">Decidir agora<kbd>D</kbd></button>
-      ${others ? `<span class="fl-dim">+${others} esperando</span>` : ''}</section>`;
+      ${others ? `<button type="button" class="fl-btn" data-fl="back" title="Ver as outras na lista de runs">+${others} esperando</button>` : ''}</section>`;
   }
+  const EVENT_WORD = { node_start: 'começou', node_end: 'terminou', escalation: 'parou', retry: 'de novo', error: 'erro', other: 'aviso' };
   function eventsHtml(r) {
-    const ev = sortedEvents(r.state).slice(-80);
+    const ev = sortedEvents(r.state).slice(-200);
     if (!ev.length) return '<p class="fl-empty">Nenhum evento gravado ainda.</p>';
     return `<ol class="fl-events mono">${ev.map(e => {
       const cat = evCategory(e.type), at = e.ts || e.at;
-      return `<li class="c-${cat}"><time datetime="${esc(at || '')}" title="${esc(when(at))}">${esc(hhmm(at))}</time><span>${esc(e.node ? NODE_LABEL[e.node] || e.node : '')}</span><span>${esc(e.detail || e.type || '')}</span></li>`;
+      return `<li class="c-${cat}"><time datetime="${esc(at || '')}" title="${esc(when(at))}">${esc(hhmm(at))}</time><b>${EVENT_WORD[cat]}</b><span>${esc(e.node ? LABEL[e.node] || e.node : '')}</span><span>${esc(e.detail && e.detail !== EVENT_WORD[cat] ? e.detail : cat === 'other' ? e.type || '' : '')}</span></li>`;
     }).join('')}</ol>`;
   }
-  const logLine = raw => {
-    const m = /^(\S+)\s+\[(\w+)\]\s+([\s\S]*)$/.exec(raw);
-    return m ? `<span class="${m[2] === 'watcher' ? 'w' : ''}"><time>${esc(hhmm(m[1]) || m[1])}</time>${esc(m[3])}</span>` : `<span>${esc(raw)}</span>`;
-  };
-  function logHtml() {
-    const l = st.log;
-    if (l.error) return `<p class="fl-empty">${esc(l.error)}</p>`;
-    if (!l.lines.length) return `<p class="fl-empty">${l.loaded ? 'O agente ainda não escreveu nada nesta run.' : 'Carregando…'}</p>`;
-    return l.lines.map(logLine).join('');
+
+  // O que o terminal mostra: a saída ao vivo ou os resumos dos agentes (log do ticket), ou uma
+  // etapa que terminou (transcrição, com comandos e testes). Sem escolha: ao vivo com a run andando;
+  // senão, a última etapa gravada.
+  function termPick(r) {
+    const steps = T.steps(r.state, ORDER);
+    const chosen = st.step?.taskId === r.taskId ? st.step : null;
+    if (chosen?.node === 'log') return { steps, node: 'log' };
+    const found = chosen && steps.find(x => x.node === chosen.node);
+    if (found) return { steps, node: found.node, attempt: found.attempts.includes(chosen.attempt) ? chosen.attempt : found.last };
+    const last = r.status === 'running' ? null : [...steps].sort((a, b) => (Date.parse(a.finishedAt) || 0) - (Date.parse(b.finishedAt) || 0)).at(-1);
+    return last ? { steps, node: last.node, attempt: last.last } : { steps, node: 'log' };
+  }
+  const docKey = (r, p) => `${r.taskId}|${p.node}-${p.attempt}`;
+  // Transcrição gravada não muda: uma leitura por etapa e tentativa.
+  function loadDoc(r) {
+    const p = termPick(r);
+    if (p.node === 'log' || st.docs.has(docKey(r, p))) return;
+    const entry = {};
+    st.docs.set(docKey(r, p), entry);
+    if (st.docs.size > 12) st.docs.delete(st.docs.keys().next().value);
+    api(`/api/runs/${encodeURIComponent(r.taskId)}/transcript/${encodeURIComponent(`${p.node}-${p.attempt}`)}`)
+      .then(doc => { entry.lines = T.fromTranscript(doc); entry.meta = doc?.metadata || {}; }, e => { entry.error = e.message; })
+      .then(() => { if (st.taskId === r.taskId) paint(); });
+  }
+  const logLines = () => T.fromLog(st.log.lines, n => LABEL[n] || n);
+  function endLine(node, m) {
+    const ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt), failed = m.status === 'failed';
+    return { k: failed ? 'err' : 'ok', t: `${LABEL[node]} terminou${failed ? ' com falha' : ''}${ms > 0 ? ` em ${M.dur(ms)}` : ''}`, at: m.finishedAt, end: true };
+  }
+  function termHtml(r) {
+    const p = termPick(r), entry = p.node === 'log' ? null : st.docs.get(docKey(r, p)), l = st.log;
+    if (p.node === 'log' ? l.error : entry?.error) return `<p class="fl-empty">${esc(p.node === 'log' ? l.error : `Não deu para ler esta etapa: ${entry.error}`)}</p>`;
+    if (p.node !== 'log') return !entry?.lines ? '<p class="fl-empty">Carregando…</p>' : entry.lines.length ? T.html([...entry.lines, endLine(p.node, entry.meta)], esc, hhmm) : '<p class="fl-empty">A transcrição desta etapa está vazia.</p>';
+    const lines = logLines();
+    if (!lines.length) return `<p class="fl-empty">${l.loaded ? 'O agente ainda não escreveu nada nesta run.' : 'Carregando…'}</p>`;
+    if (!l.live) return T.html(lines, esc, hhmm);
+    // O agente só escreve no log quando a etapa termina: sem isto a tela parece travada.
+    const last = lines.at(-1), quiet = last.k === 'step';
+    return `${T.html(lines.slice(0, -1), esc, hhmm)}<span class="t-hot">${T.html([last], esc, hhmm)}</span>${quiet ? '<span class="t-dim"><i></i><span>A saída desta etapa aparece aqui quando ela terminar.</span></span>' : ''}<span class="t-cur" aria-hidden="true"></span>`;
+  }
+  function termHead(r, p) {
+    if (p.node === 'log') return st.log.live ? 'ao vivo' : 'resumo que cada agente deixou';
+    const m = st.docs.get(docKey(r, p))?.meta || {}, ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt);
+    return [m.model, m.startedAt ? `${hhmm(m.startedAt)} a ${hhmm(m.finishedAt)}` : '', ms > 0 ? M.dur(ms) : '', m.status === 'failed' ? 'terminou com falha' : ''].filter(Boolean).join(' · ');
+  }
+  // Textos prontos para o campo: só pedidos que saem dos critérios sem prova desta run.
+  function hintsOf(r) {
+    const open = (st.acs.get(r.taskId)?.data?.acs || []).filter(a => a.status !== 'PASS').slice(0, 2).map(a => `Escreva um teste para o ${a.id}`);
+    return [...open, 'Resuma o que falta para terminar'];
   }
   function consoleHtml(r) {
-    const can = r.status !== 'committed' && !r.pretask && !r.archived;
-    const tab = (id, label, extra = '') => `<button type="button" role="tab" id="fl-tab-${id}" aria-selected="${st.tab === id}" aria-controls="fl-pane" data-fl="tab" data-tab="${id}">${extra}${label}</button>`;
+    const can = r.status !== 'committed' && !r.pretask && !r.archived, p = termPick(r), cur = p.steps.find(x => x.node === p.node);
+    const tab = (id, label, key, extra = '') => `<button type="button" role="tab" id="fl-tab-${id}" aria-selected="${st.tab === id}" aria-controls="fl-pane" data-fl="tab" data-tab="${id}">${extra}${label}<kbd>${key}</kbd></button>`;
+    const chip = (node, label) => `<button type="button" aria-pressed="${p.node === node}" data-fl="step" data-step="${node}">${esc(label)}</button>`;
+    const chips = st.tab === 'term' && p.steps.length ? `<div class="fl-steps" role="group" aria-label="Etapa mostrada no terminal">${p.steps.map(x => chip(x.node, LABEL[x.node])).join('')}${chip('log', st.log.live ? 'Agora' : 'Resumos')}
+        ${cur?.attempts.length > 1 ? `<label>tentativa <select id="fl-att" data-node="${cur.node}">${cur.attempts.map(n => `<option value="${n}"${n === p.attempt ? ' selected' : ''}>${n}</option>`).join('')}</select> de ${cur.attempts.length}</label>` : ''}</div>` : '';
     return `<section class="fl-console" aria-label="Terminal e log da run"><div class="fl-tabs" role="tablist" aria-label="Operação">
-        ${tab('term', 'Terminal do agente', st.log.live ? '<i class="fl-live" aria-hidden="true"></i>' : '')}${tab('log', 'Log da run')}
-        <span class="mono fl-dim">${st.log.live ? 'ao vivo' : ''}</span></div>
-      <div id="fl-pane" class="fl-pane" role="tabpanel" aria-labelledby="fl-tab-${st.tab}" tabindex="0" data-keep="pane">${st.tab === 'term' ? `<div id="fl-term" class="fl-term mono">${logHtml()}</div>` : eventsHtml(r)}</div>
-      ${can ? `<form class="fl-send" data-fl-form="message"><label class="sr-only" for="fl-msg">Mensagem ao agente</label>
+        ${tab('term', `Terminal${p.node === 'log' ? '' : ` · ${esc(LABEL[p.node])}`}`, 'T', st.log.live ? '<i class="fl-live" aria-hidden="true"></i>' : '')}${tab('log', `Log da run <span class="num fl-dim">${sortedEvents(r.state).length}</span>`, 'L')}
+        <span class="mono fl-dim">${st.tab === 'term' ? esc(termHead(r, p)) : ''}</span></div>${chips}
+      <div id="fl-pane" class="fl-pane" role="tabpanel" aria-labelledby="fl-tab-${st.tab}" tabindex="0" data-keep="pane|${st.tab}|${p.node}|${p.attempt || ''}">${st.tab === 'term' ? `<div id="fl-term" class="fl-term mono">${termHtml(r)}</div>` : eventsHtml(r)}</div>
+      ${can ? `<div class="fl-say-box"><div class="fl-hints"><span class="fl-dim">Sugestões</span>${hintsOf(r).map(h => `<button type="button" data-fl="hint" data-text="${esc(h)}">${esc(h)}</button>`).join('')}</div>
+        <form class="fl-send" data-fl-form="message"><label class="sr-only" for="fl-msg">Mensagem ao agente</label><span class="mono" aria-hidden="true">›</span>
         <input id="fl-msg" type="text" autocomplete="off" placeholder="Escreva ao agente sem parar a run" value="${esc(st.msgs[r.taskId] || '')}">
         <button type="submit" class="fl-pbtn">Enviar<kbd>↵</kbd></button>
-        <small role="status">${esc(st.sent[r.taskId] || (r.pendingHumanInput ? 'Há uma mensagem na fila. O agente lê antes da próxima etapa.' : 'O agente lê antes da próxima etapa.'))}</small></form>` : ''}</section>`;
+        <small role="status">${esc(st.sent[r.taskId] || (r.pendingHumanInput ? 'Há uma mensagem na fila. O agente lê antes da próxima etapa.' : 'O agente lê antes da próxima etapa.'))}</small></form></div>` : ''}</section>`;
   }
   function criteriaHtml(r) {
     const entry = st.acs.get(r.taskId), acs = entry?.data?.acs || [];
@@ -176,15 +233,36 @@
     const body = entry?.error ? `<p class="fl-empty">Não deu para ler os critérios: ${esc(entry.error)}</p>`
       : !entry?.data ? '<p class="fl-empty">Carregando…</p>'
         : !acs.length ? '<p class="fl-empty">A spec desta run não tem critérios numerados.</p>'
-          : acs.map(a => `<div class="fl-ac ${esc((a.status || 'none').toLowerCase())}"><i aria-hidden="true"></i><span class="mono">${esc(a.id)}</span><span>${esc(a.text)}</span><b>${esc(word[a.status] || 'sem prova ainda')}</b>
-            ${a.evidence.length ? `<span class="fl-dots" role="img" aria-label="${a.evidence.length} prova(s), ${a.evidence.filter(e => e.result === 'PASS').length} passaram">${a.evidence.slice(0, 40).map(e => `<i class="${esc(String(e.result || '').toLowerCase())}" title="${esc(e.description)}"></i>`).join('')}</span>` : ''}</div>`).join('');
-    return `<section class="fl-card" aria-labelledby="fl-ac-h"><h2 id="fl-ac-h">Critérios de aceite<small>${acs.some(a => a.evidence.length) ? 'cada ponto é uma prova' : ''}</small></h2>${body}</section>`;
+          : acs.map(a => {
+            const n = a.evidence.length, ok = a.evidence.filter(e => e.result === 'PASS').length, share = a.status === 'PASS' ? 1 : n ? ok / n : 0;
+            const sub = a.justification || (n ? `${ok} de ${n} prova${n === 1 ? '' : 's'} passaram` : a.status ? '' : 'a prova chega depois dos Testes');
+            return `<div class="fl-ac ${esc((a.status || 'none').toLowerCase())}"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle class="ring" cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="${Math.round(share * 100)} 100" transform="rotate(-90 20 20)"/></svg>
+            <div><p><span class="mono">${esc(a.id)}</span><span title="${esc(a.text)}">${esc(a.text)}</span><b>${esc(word[a.status] || 'sem prova')}</b></p>
+            ${n ? `<span class="fl-dots" role="img" aria-label="${n} prova(s), ${ok} passaram">${a.evidence.slice(0, 40).map(e => `<i class="${esc(String(e.result || '').toLowerCase())}" title="${esc(e.description)}"></i>`).join('')}</span>` : ''}</div>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+          }).join('');
+    return `<section class="fl-card" aria-labelledby="fl-ac-h"><h2 id="fl-ac-h">Critérios de aceite<small>${acs.some(a => a.evidence.length) ? 'cada ponto é uma prova' : ''}</small></h2><div class="fl-acs" data-keep="acs">${body}</div></section>`;
+  }
+  // Para onde foi o tempo da run, no lugar do consumo do container, que o Espectro não grava.
+  function timeHtml(r) {
+    const t = M.timeSplit(r);
+    if (!t) return '';
+    const row = (label, ms, tone) => `<div class="fl-meter"><span>${label}</span><i aria-hidden="true"><u class="${tone}" style="width:${ms ? Math.max(1, Math.min(100, (ms / t.total) * 100)) : 0}%"></u></i><span class="num">${ms == null ? 'sem medição' : `<b class="${tone}">${Math.round((ms / t.total) * 100)}%</b> ${esc(M.dur(ms))}`}</span></div>`;
+    return `<section class="fl-card" aria-labelledby="fl-tm-h"><h2 id="fl-tm-h">Para onde foi o tempo<b class="num">${esc(M.dur(t.total))}</b></h2>
+      ${row('Agentes', t.work, 'done')}${row('Você', t.you, 'wait')}${row('Sem registro', t.rest, 'idle')}
+      <p class="fl-dim">${t.open ? 'Do começo da run até agora.' : 'Do começo da run até a última mudança gravada.'} Sem registro é a fila entre etapas e o que o Espectro não mede.</p></section>`;
+  }
+  // Curva só com hora e custo medidos em cada tentativa; sem teto nem previsão, que não existem.
+  function curveHtml(points) {
+    const from = points[0].t, span = points.at(-1).t - from || 1, max = points.at(-1).usd || 1;
+    const xy = points.map(p => [((p.t - from) / span) * 360, 90 - (p.usd / max) * 76]).map(p => p.map(v => v.toFixed(1)).join(','));
+    return `<div class="fl-curve"><svg width="100%" height="96" viewBox="0 0 360 96" preserveAspectRatio="none" role="img" aria-label="${esc(`Custo acumulado, de ${when(new Date(from).toISOString())} até ${when(new Date(points.at(-1).t).toISOString())}`)}"><path class="base" d="M0 90H360"/><polygon points="0,90 ${xy.join(' ')} 360,90"/><polyline points="${xy.join(' ')}"/></svg>
+      <span>${esc(when(new Date(from).toISOString()))}</span><span>${esc(when(new Date(points.at(-1).t).toISOString()))}</span></div>`;
   }
   function costHtml(r) {
-    const rows = RunListModel.attempts(r).filter(x => x.usd != null), total = RunListModel.totalsOf(r).usd;
+    const rows = RunListModel.attempts(r).filter(x => x.usd != null), total = RunListModel.totalsOf(r).usd, points = M.costCurve(r, total);
     const max = Math.max(...rows.map(x => x.usd), 0);
-    return `<section class="fl-card" aria-labelledby="fl-cost-h"><h2 id="fl-cost-h">Custo por etapa${total == null ? '' : `<b class="num">${esc(usd(total))}</b>`}</h2>
-      ${rows.length ? rows.map(x => `<div class="fl-bar"><span>${esc(M.STATIONS.find(s => s.node === x.node).label)}</span><i aria-hidden="true"><u style="width:${max ? Math.max(2, (x.usd / max) * 100) : 0}%"></u></i><span class="num">${esc(usd(x.usd))}</span></div>`).join('') : '<p class="fl-empty">Sem medição ainda. O custo entra quando a primeira etapa termina.</p>'}</section>`;
+    return `<section class="fl-card" aria-labelledby="fl-cost-h"><h2 id="fl-cost-h">Custo da run${total == null ? '' : `<b class="num">${esc(usd(total))}</b>`}</h2>${points ? curveHtml(points) : ''}
+      ${rows.length ? rows.map(x => `<div class="fl-meter"><span>${esc(LABEL[x.node])}</span><i aria-hidden="true"><u class="now" style="width:${max ? Math.max(2, (x.usd / max) * 100) : 0}%"></u></i><span class="num">${esc(usd(x.usd))}</span></div>`).join('') : '<p class="fl-empty">Sem medição ainda. O custo entra quando a primeira etapa termina.</p>'}</section>`;
   }
   function crewHtml(r) {
     const t = M.trail(r), s = r.state || {};
@@ -196,24 +274,28 @@
       const cost = s.cost_tracking?.nodes?.[x.node], models = (cost?.models || []).join(', ');
       const note = [...(s.agent_log || [])].reverse().find(a => a?.note && (a.nodes || []).includes(x.node))?.note;
       const meta = spentOf(r, x.node);
-      return `<article class="${x.state}"><span class="fl-av" aria-hidden="true">${icon(x.node, 16)}</span><h3>${esc(x.label)}</h3><span class="fl-chip ${x.state === 'waiting' ? 'wait' : x.state}"><i aria-hidden="true"></i>${word[x.state]}</span>
-        <p>${esc(x.does)}</p>${note ? `<p class="mono fl-note" title="${esc(note)}">${esc(note)}</p>` : ''}<dl>${models ? `<dt>Modelo</dt><dd>${esc(models)}</dd>` : ''}${meta ? `<dt>Gastou</dt><dd class="num">${esc(meta)}</dd>` : ''}</dl></article>`;
+      return `<article class="${x.state}"><span class="fl-av" aria-hidden="true">${icon(x.node, 16)}</span><div><h3>${esc(x.label)}${models ? `<small>${esc(models)}</small>` : ''}</h3><span class="fl-chip ${x.state === 'waiting' ? 'wait' : x.state}"><i aria-hidden="true"></i>${word[x.state]}</span></div>
+        <p>${esc(x.does)}</p>${note ? `<p class="mono fl-note" title="${esc(note)}">${esc(note)}</p>` : ''}${meta ? `<dl><dt>Gastou</dt><dd class="num">${esc(meta)}</dd></dl>` : ''}</article>`;
     }).join('')}</div></section>`;
   }
+  // Última linha que o agente escreveu nesta etapa, com a run andando.
+  function lastLine() {
+    const l = st.log.live ? logLines().at(-1) : null;
+    return l && l.k !== 'step' ? l.t.replace(/[`*]{1,2}/g, '') : '';
+  }
   function runHtml(r) {
-    const last = st.log.live ? st.log.lines.at(-1) : null;
+    const last = lastLine();
     return `${stripHtml(r)}
-      <section class="fl-trail" aria-labelledby="fl-say"><h2 id="fl-say" tabindex="-1">${esc(sayOf(r))}</h2>
-        <p id="fl-last" class="mono fl-lastline"${last ? '' : ' hidden'}>${last ? logLine(last) : ''}</p>${trailHtml(r)}</section>
+      <section class="fl-trail" aria-labelledby="fl-say">${trailHead(sayOf(r), `<p id="fl-last" class="mono fl-lastline"${last ? '' : ' hidden'}>${esc(last)}</p>`)}${trailHtml(r)}${nextHtml(r)}</section>
       ${needHtml(r)}
-      <div class="fl-grid">${consoleHtml(r)}<div class="fl-side">${criteriaHtml(r)}${costHtml(r)}</div></div>${crewHtml(r)}`;
+      <div class="fl-grid">${consoleHtml(r)}<div class="fl-side">${criteriaHtml(r)}${timeHtml(r)}${costHtml(r)}</div></div>${crewHtml(r)}`;
   }
 
   // ------------------------------------------------------------------ Decisão
   function miniTrailHtml(r, wait) {
     const t = M.trail(r);
     return `<section class="fl-mini" aria-label="Onde a run está"><ol>${t.stations.map(s => `<li class="${s.state}"><span class="fl-circle" aria-hidden="true">${icon(s.state === 'done' ? 'check' : s.state === 'waiting' ? 'pause' : s.node, 11)}</span><span>${esc(s.label)}</span>
-      ${t.stopped && (t.stopped.after === s.index || (t.stopped.after == null && s.state === 'waiting')) ? `<b class="mono">${dia({ state: 'stopped' })}${t.stopped.code}</b>` : ''}</li>`).join('')}</ol>
+      ${t.stopped && (t.stopped.after === s.index || (t.stopped.after == null && s.state === 'waiting')) ? `<b class="mono">${dia({ state: 'stopped' })}${t.stopped.code}</b>` : ''}${s.index < 6 ? `<span class="fl-link-line" aria-hidden="true">${t.gates.filter(g => g.after === s.index && ['passed', 'armed'].includes(g.state)).slice(0, 1).map(dia).join('')}</span>` : ''}</li>`).join('')}</ol>
       ${wait ? `<span class="fl-timer" role="timer" aria-live="off"><i aria-hidden="true"></i>esperando você <b class="num">${esc(M.dur(wait))}</b></span>` : ''}</section>`;
   }
   function optionHtml(o, i, picked) {
@@ -245,7 +327,7 @@
     const usual = d.gate ? M.yourTime(all()).rows.find(x => x.gate.id === d.gate.id)?.median : null;
     const label = opt?.action === 'copy' ? 'Copiar' : 'Responder';
     let body = '';
-    if (d.mode === 'choose') body = `<div class="fl-opts" role="radiogroup" aria-labelledby="fl-q">${d.options.map((o, i) => optionHtml(o, i, o.id === pick)).join('')}</div>`;
+    if (d.mode === 'choose') body = `<p class="fl-pick fl-dim">${d.options.map((o, i) => `<kbd>${i + 1}</kbd>`).join(' ')} escolhe</p><div class="fl-opts" role="radiogroup" aria-labelledby="fl-q">${d.options.map((o, i) => optionHtml(o, i, o.id === pick)).join('')}</div>`;
     if (d.mode === 'write') body = `<div class="fl-write"><label class="sr-only" for="fl-note">Sua resposta ao agente</label><textarea id="fl-note" rows="5" placeholder="Escreva o que o agente deve fazer">${esc(note)}</textarea>
       <div class="fl-quick">${d.quick.map(q => `<button type="button" data-fl="quick" data-text="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`;
     if (d.mode === 'sql') body = `<div class="fl-sql">${window.Authorization ? Authorization.html(r) : ''}</div>`;
@@ -261,25 +343,28 @@
   }
 
   // ------------------------------------------------------------------ Gates
+  const gkpi = (ic, ...args) => kpi(...args).replace('<span>', `<span><em class="${args[3] || ''}" aria-hidden="true">${icon(ic, 14)}</em>`);
+  const low = s => s.charAt(0).toLowerCase() + s.slice(1);
+  const placeOf = g => (g.after != null ? `Entre ${M.STATIONS[g.after].label} e ${M.STATIONS[g.after + 1].label}` : g.during != null ? `Durante a ${M.STATIONS[g.during].label}` : 'Em qualquer etapa');
   function gatesHtml(r) {
     const time = M.yourTime(all()), t = M.trail(r), g = t.gates.find(x => x.id === st.gate) || t.stopped || t.gates.find(x => x.id === M.nextGate(r)?.id) || t.gates[0];
-    st.gate = g.id;
+    st.shown = g.id;
     const v = M.gateValue(g, r), q = M.queue(all())[0], row = time.rows.find(x => x.gate.id === g.id);
     const slow = Math.max(...time.rows.map(x => x.median || 0), 1), tone = m => (m == null ? '' : m > 30 * 60000 ? 'fail' : m > 10 * 60000 ? 'wait' : 'done');
     const col = (n, h, sub, body) => `<div class="fl-rule"><h3><span class="num fl-n">${n}</span>${h}<small>${sub}</small></h3><p>${body}</p></div>`;
     return `<section class="fl-strip four" aria-label="Seu tempo">
-        ${kpi('Runs esperaram você em 7 dias', M.dur(time.total), time.stops ? `${time.stops} parada${time.stops === 1 ? '' : 's'}, tempo corrido` : 'nenhuma parada gravada', time.total ? 'wait' : '')}
-        ${kpi('Gate mais lento', time.slowest ? time.slowest.gate.code : null, time.slowest ? `você leva ${M.dur(time.slowest.median)}` : 'faltam paradas respondidas', tone(time.slowest?.median))}
-        ${kpi('Gate que mais para', time.most ? time.most.gate.code : 'nenhum', time.most ? `${time.most.stops} parada${time.most.stops === 1 ? '' : 's'}` : 'nenhuma parada gravada em 7 dias')}
-        ${kpi('Parada agora', q ? numOf(q.run) : 'nenhuma', q ? `${q.gate?.code || 'parada'} há ${M.dur(Date.now() - (q.since ?? Date.now()))}` : 'nada espera você', q ? 'wait' : 'done')}</section>
-      <section class="fl-trail" aria-labelledby="fl-say"><h2 id="fl-say" tabindex="-1">Onde esta run pode parar e chamar você</h2>${trailHtml(r)}</section>
+        ${gkpi('clock', 'Runs esperaram você em 7 dias', M.dur(time.total), time.stops ? `${time.stops} parada${time.stops === 1 ? '' : 's'}, tempo corrido` : 'nenhuma parada gravada', time.total ? 'wait' : '')}
+        ${gkpi('gate', 'Gate mais lento', time.slowest ? time.slowest.gate.code : null, time.slowest ? `você leva ${M.dur(time.slowest.median)}` : 'faltam paradas respondidas', tone(time.slowest?.median))}
+        ${gkpi('pause', 'Gate que mais para', time.most ? time.most.gate.code : 'nenhum', time.most ? `${time.most.stops} parada${time.most.stops === 1 ? '' : 's'}` : 'nenhuma parada gravada em 7 dias')}
+        ${gkpi('play', 'Parada agora', q ? numOf(q.run) : 'nenhuma', q ? `${q.gate?.code || 'parada'} há ${M.dur(Date.now() - (q.since ?? Date.now()))}` : 'nada espera você', q ? 'wait' : 'done')}</section>
+      <section class="fl-trail" aria-labelledby="fl-say">${trailHead('Onde esta run pode parar e chamar você')}${trailHtml(r)}</section>
       <section class="fl-editor" aria-labelledby="fl-gate-h"><header>${dia(g)}<div><h2 id="fl-gate-h"><span class="mono fl-dim">${g.code}</span> ${esc(g.name)}${g.locked ? `<small>${icon('lock', 11)}não desliga</small>` : ''}</h2>
           <p>${esc(`Nesta run: ${GATE_WORD[g.state]}${v.now ? `. E ${v.now}` : ''}.`)}</p></div>${g.state === 'stopped' && g.id !== 'merge' ? '<button type="button" class="fl-abtn" data-fl="go" data-to="decide">Decidir agora<kbd>D</kbd></button>' : ''}</header>
         <div class="fl-rules">${col(1, 'Quando', 'o que confere', esc(g.when))}${col(2, 'Valor', 'o limite', esc(v.text))}${col(3, 'Então', 'o que acontece', esc(g.then))}${col(4, 'Escopo', 'onde vale', 'Todas as runs deste Espectro')}</div>
-        <p class="fl-now"><b>Para mudar:</b> ${esc(g.change)}. O Espectro ainda não lê gates editados nesta tela, por isso ela só mostra o que vale hoje.</p></section>
+        <div class="fl-now ${g.state}"><p><span>Vale hoje:</span> ${esc(`${placeOf(g)}, quando ${low(g.when)}. ${g.then}.`)}</p><p class="fl-dim"><b>Para mudar:</b> ${esc(g.change)}. O Espectro ainda não lê gates editados nesta tela, por isso ela só mostra o que vale hoje.</p></div></section>
       <div class="fl-grid gates"><section class="fl-card" aria-labelledby="fl-time-h"><h2 id="fl-time-h">Seu tempo por gate<small>últimos 7 dias</small></h2>
           <table class="fl-table"><thead><tr><th scope="col">Gate</th><th scope="col">Paradas</th><th scope="col">Resposta (mediana)</th><th scope="col">Esperou ao todo</th></tr></thead><tbody>${time.rows.map(x => `<tr class="${x.gate.id === g.id ? 'on' : ''}"><th scope="row"><button type="button" class="mono" data-fl="gate" data-gate="${x.gate.id}">${x.gate.code}</button></th>
-            <td class="num">${x.stops ?? 'sem medição'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops === 0 ? 'nada' : M.dur(x.total) ?? 'sem medição')}</td></tr>`).join('')}</tbody></table>
+            <td class="num">${x.stops ? `<span class="fl-pts" aria-hidden="true">${'<i></i>'.repeat(Math.min(x.stops, 9))}</span>` : ''}${x.stops ?? 'sem medição'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops === 0 ? 'nada' : M.dur(x.total) ?? 'sem medição')}</td></tr>`).join('')}</tbody></table>
           <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado, e o G-Sessão guarda só a última interrupção de cada run: o Espectro não grava as outras.</p></section>
         <section class="fl-card" aria-labelledby="fl-last-h"><h2 id="fl-last-h">Últimas paradas<small>${row?.stops ? `${row.stops} em ${g.code}` : ''}</small></h2>
           ${time.recent.length ? `<ul class="fl-stops">${time.recent.slice(0, 10).map(w => `<li><button type="button" data-fl="open" data-id="${esc(w.run.taskId)}">${dia({ state: w.to == null && !w.unknownEnd ? 'stopped' : 'passed' })}<span class="mono">${esc(numOf(w.run))}</span><span>${esc(titleOf(w.run).text)}</span><span class="mono fl-dim">${M.gateById(w.gate).code}</span><b class="num">${esc(w.to == null && !w.unknownEnd ? `há ${M.dur(w.ms)}` : M.dur(w.ms) ?? 'sem medição')}</b></button></li>`).join('')}</ul>` : '<p class="fl-empty">Nenhuma parada nos últimos 7 dias.</p>'}</section></div>`;
@@ -386,8 +471,9 @@
     logFrame = requestAnimationFrame(() => {
       logFrame = 0;
       const el = $('fl-term'), pane = $('fl-pane'), last = $('fl-last');
-      if (el) { const stick = nearBottom(pane); el.innerHTML = logHtml(); if (stick) pane.scrollTop = pane.scrollHeight; }
-      if (last && st.log.live && st.log.lines.length) { last.hidden = false; last.innerHTML = logLine(st.log.lines.at(-1)); }
+      const r = runs.get(st.taskId), line = lastLine();
+      if (el && r && termPick(r).node === 'log') { const stick = nearBottom(pane); el.innerHTML = termHtml(r); if (stick) pane.scrollTop = pane.scrollHeight; }
+      if (last) { last.hidden = !line; last.textContent = line; }
       st.html = '';
     });
   }
@@ -428,10 +514,10 @@
     const screen = { run: runHtml, decide: decideHtml, gates: gatesHtml }[st.screen](r);
     const html = `<div class="fl" data-screen="${st.screen}" data-task="${esc(r.taskId)}"><div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden><span>${esc(StateVersion.MESSAGE)}</span><button type="button" class="ghost-btn" id="staleReload">Atualizar</button></div>
       <div class="fl-main"${st.modal ? ' inert' : ''}>${headHtml(r, st.screen)}${switchHtml(r, st.screen)}${screen}</div>
-      <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> gates</span><span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
+      <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> gates</span>${st.screen === 'run' ? '<span><kbd>T</kbd> <kbd>L</kbd> terminal e log</span>' : ''}<span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
     if (html === st.html && host.querySelector('.fl')) return;
     st.html = html;
-    const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: a.dataset?.pick || a.dataset?.gate || a.dataset?.to || a.dataset?.tab, s: a.selectionStart, e: a.selectionEnd } : null;
+    const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: a.dataset?.pick || a.dataset?.gate || a.dataset?.to || a.dataset?.tab || a.dataset?.step, s: a.selectionStart, e: a.selectionEnd } : null;
     const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, { top: x.scrollTop, end: nearBottom(x) }]));
     const top = host.scrollTop, fresh = !host.querySelector(`.fl[data-screen="${st.screen}"]`);
     // A caixa de SQL tem campos próprios (authorization.js): o que foi digitado não volta ao texto original.
@@ -441,9 +527,9 @@
     host.innerHTML = html;
     for (const [id, value] of typed) if ($(id)) $(id).value = value;
     host.scrollTop = fresh ? 0 : top;
-    host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(x.dataset.keep); if (x.dataset.keep === 'pane' && (!k || k.end)) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
+    host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(x.dataset.keep); if (x.dataset.keep.startsWith('pane') && (!k || k.end)) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
     if (focus) {
-      const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => (x.dataset.pick || x.dataset.gate || x.dataset.to || x.dataset.tab) === focus.val);
+      const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => (x.dataset.pick || x.dataset.gate || x.dataset.to || x.dataset.tab || x.dataset.step) === focus.val);
       el?.focus({ preventScroll: true });
       if (el && typeof focus.s === 'number' && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.setSelectionRange(focus.s, focus.e);
     }
@@ -463,7 +549,7 @@
     st.next = null;
     document.body.classList.add('flow-open');
     if (st.screen === 'run') loadLog(r); else if (st.log.taskId) closeLogStream();
-    if (st.screen === 'run') loadAcs(r);
+    if (st.screen === 'run') { loadAcs(r); loadDoc(r); }
     paint();
     return true;
   }
@@ -494,6 +580,8 @@
     else if (act === 'open') go('run', b.dataset.id);
     else if (act === 'gate') { st.gate = b.dataset.gate; st.screen === 'gates' ? paint() : go('gates'); }
     else if (act === 'tab') { st.tab = b.dataset.tab; paint(); }
+    else if (act === 'step') showStep(b.dataset.step);
+    else if (act === 'hint') { st.msgs[st.taskId] = b.dataset.text; const f = $('fl-msg'); if (f) { f.value = b.dataset.text; f.focus(); } }
     else if (act === 'classic') { st.classic = true; renderDetail(); }
     else if (act === 'modern') { st.classic = false; renderDetail(); }
     else if (act === 'link') copy(`${location.origin}${location.pathname}#run/${encodeURIComponent(st.taskId)}`, 'Link copiado.');
@@ -505,6 +593,11 @@
     else if (act === 'modal') openModal(b.dataset.modal);
     else if (act === 'close') closeModal();
   });
+  function showStep(node, attempt) {
+    st.step = { taskId: st.taskId, node, attempt };
+    loadDoc(runs.get(st.taskId)); paint();
+  }
+  $('detail').addEventListener('change', e => { if (e.target.id === 'fl-att') showStep(e.target.dataset.node, Number(e.target.value)); });
   $('detail').addEventListener('input', e => {
     if (e.target.id === 'fl-msg') st.msgs[st.taskId] = e.target.value;
     if (e.target.id === 'fl-note') { st.notes[st.taskId] = e.target.value; paint(); }
@@ -525,6 +618,7 @@
     if (k === 'a') { stop(); go('run'); }
     else if (k === 'd') { stop(); goDecide(); }
     else if (k === 'g') { stop(); go('gates'); }
+    else if ((k === 't' || k === 'l') && st.screen === 'run') { stop(); st.tab = k === 't' ? 'term' : 'log'; paint(); $(`fl-tab-${st.tab}`)?.focus({ preventScroll: true }); }
     else if (k === 'escape') { stop(); backToList(); }
     else if (/^[1-9]$/.test(k)) { stop(); opts[Number(k) - 1]?.click(); }
     else if (/^arrow/.test(k) && opts.includes(document.activeElement)) {
@@ -544,6 +638,7 @@
       const res = await fetch('/api/run-flow', { cache: 'no-store' });
       on = res.ok && (await res.json()).enabled === true;
     } catch { on = false; }
+    window.FlowShell?.set(on);
     if (on && runOpen && runs.get(selected)) renderDetail();
     return on;
   }

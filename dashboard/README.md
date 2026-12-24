@@ -256,7 +256,9 @@ arquivos soltos (`*.log`, `watcher-state.json`) ficam de fora.
 Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do detalhe:
 
 - **Acompanhar** (`A`): a trilha das 7 etapas com os gates, o que a run faz agora, o terminal
-  ao vivo, os critérios de aceite com as provas e o custo por etapa.
+  (`T`), os eventos (`L`), os critérios de aceite com as provas, para onde foi o tempo e o custo
+  por etapa. O terminal mostra uma etapa por vez, a partir da transcrição: comandos, testes e
+  arquivos. Com a run andando ele abre no log, que só recebe a saída do agente ao fim da etapa.
 - **Decidir** (`D`): uma pergunta, as opções e um botão. `1` a `9` escolhem e ⌘/Ctrl+Enter
   responde. Sem run parada aberta, vai para a que espera há mais tempo. As respostas usam as
   mesmas rotas do detalhe. Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
@@ -266,7 +268,11 @@ Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do deta
 
 **Detalhe completo** abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
 QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem medição". As contas ficam
-em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`.
+em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`; as linhas do
+terminal, em `public/flow-term.js`.
+
+A moldura do dashboard também muda (`public/flow-shell.js`): menu neutro com as runs que rodam ou
+esperam, e rodapé com o estado do watcher. Clique nele para iniciar, parar ou ver o log.
 
 ## Transcrições por nó (post-mortem)
 

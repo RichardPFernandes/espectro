@@ -250,6 +250,25 @@
     return { text: g.value, now: null };
   }
 
+  // Tempo corrido da run: agentes (medido), espera pela pessoa (gravada) e o resto. null sem começo gravado.
+  function timeSplit(r, now = Date.now()) {
+    const from = ms(stateOf(r).started_at), open = !isDone(r), to = open ? now : ms(r.updatedAt);
+    if (from == null || to == null || to <= from) return null;
+    const total = to - from, t = stateOf(r).cost_tracking?.totals?.duration_ms, work = typeof t === 'number' ? Math.min(t, total) : null;
+    const known = waits(r, now).filter(w => w.ms != null);
+    const you = Math.min(total - (work || 0), known.reduce((a, w) => a + w.ms, 0));
+    return { total, work, you, rest: work == null ? null : total - work - you, open };
+  }
+  // Custo acumulado por tentativa. null se faltar hora ou custo em alguma, ou se a soma não bater com o total.
+  function costCurve(r, total) {
+    const list = Array.isArray(stateOf(r).transcripts) ? stateOf(r).transcripts : [];
+    const pts = list.map(t => ({ t: ms(t?.finishedAt), usd: t?.tokenUsage?.cost_usd }));
+    if (pts.length < 3 || !total || pts.some(p => p.t == null || typeof p.usd !== 'number')) return null;
+    let sum = 0;
+    const out = pts.sort((a, b) => a.t - b.t).map(p => ({ t: p.t, usd: (sum += p.usd) }));
+    return Math.abs(sum - total) / total > 0.02 ? null : out;
+  }
+
   // ------------------------------------------------------------------ critérios de aceite
   // data: GET /api/runs/:taskId/acceptance. Sem /test ainda, status null = "sem prova".
   function criteria(data) {
@@ -387,7 +406,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, decision, messageFor, prState, currentIndex, dur };
+  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

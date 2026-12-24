@@ -133,7 +133,8 @@
   // dela (na carga e no setView); depois o grupo atual também pode ser recolhido.
   const navClosed = Object.assign({}, prefs.navClosed || {});
   const NAV_OPEN_BY_DEFAULT = 'Trabalho';
-  const navIsOpen = (group, hasCurrent) => (navClosed[group] !== undefined ? !navClosed[group] : hasCurrent || group === NAV_OPEN_BY_DEFAULT);
+  // Moldura nova (flow-shell.js): sem cabeçalho que recolhe, todo grupo fica aberto.
+  const navIsOpen = (group, hasCurrent) => window.FlowShell?.isOn() || (navClosed[group] !== undefined ? !navClosed[group] : hasCurrent || group === NAV_OPEN_BY_DEFAULT);
   const navGroupId = g => 'nav-' + g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   function openNavGroupOf(v) {
     const g = NAV.find(([, its]) => its.some(([k]) => k === navKeyOf(v)));
@@ -160,16 +161,17 @@
   function renderTabs() {
     const cur = navKeyOf(view);
     // Mesmo total do título da aba (updateTitle): não varia com a busca.
-    const waiting = [...runs.values()].filter(r => !isHidden(r) && needsYou(r)).length;
+    const waiting = window.FlowShell?.isOn() ? window.FlowShell.waiting() : [...runs.values()].filter(r => !isHidden(r) && needsYou(r)).length;
     // Atributos na ordem data-view, aria-selected: version-ui.test.js procura esse par.
     // Cada grupo: botão que recolhe (design AppNav: chevron + rótulo mono) e um tablist próprio.
     // Recolhido, o grupo mostra a soma do que pede você, para a pendência não sumir.
-    paint('tabs', NAV.map(([group, items]) => {
+    paint('tabs', NAV.map(([group, items], i) => {
       const id = navGroupId(group);
       const hasCurrent = items.some(([k]) => k === cur);
       const open = navIsOpen(group, hasCurrent);
       const sum = items.some(([k]) => k === 'runs') ? waiting : 0;
-      return `<div class="nav-group${hasCurrent ? ' has-current' : ''}" role="group" aria-labelledby="${id}-h">
+      // flow-shell.js: "Rodando ou esperando" depois do primeiro grupo; vazio com PRISMA_RUN_FLOW desligada.
+      return `${i === 1 ? window.FlowShell?.navHtml() || '' : ''}<div class="nav-group${hasCurrent ? ' has-current' : ''}" role="group" aria-labelledby="${id}-h">
       <button type="button" class="nav-group-label label" id="${id}-h" data-nav-group="${group}" aria-expanded="${open}" aria-controls="${id}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>${group}</span>${
         !open && sum ? `<span class="nav-count" title="${sum} pedem você">${sum}</span>` : ''}</button>
       <div class="nav-group-items" id="${id}" role="tablist" aria-orientation="vertical" aria-labelledby="${id}-h"${open ? '' : ' hidden'}>
