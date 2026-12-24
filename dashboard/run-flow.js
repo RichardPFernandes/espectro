@@ -10,8 +10,15 @@ const { declaredPaths, declaredAcIds } = require('../scripts/lib/plan-paths');
 const REMOVED = /\((removid|cancelad|descontinuad)[oa]\s+em\b/i;
 
 // Caminho absoluto da máquina não sai na resposta: ficam os dois últimos trechos.
-const ABSOLUTE = /(?<![\w.:/-])(?:\/(?:Users|home|root|private|tmp|var|opt|mnt|srv|Volumes|workspace)\/|[A-Za-z]:[\\/])[^\s`'"()<>,;]*/g;
+const ABSOLUTE = /(?:file:\/\/|(?<![\w./-])\/(?:Users|home|root|private|tmp|var|opt|mnt|srv|usr|etc|data|Volumes|Applications|Library|workspaces?)\/|(?<![\w./-])[A-Za-z]:[\\/])[^\s`'"()<>,;]*/g;
 const noAbs = text => String(text ?? '').replace(ABSOLUTE, p => `…/${p.split(/[\\/]/).filter(Boolean).slice(-2).join('/')}`);
+// Pasta do projeto fora das raízes comuns: sai de todo texto da resposta.
+function noRoot(value, root) {
+    if (typeof value === 'string') return value.split(root).join('…');
+    if (Array.isArray(value)) return value.map(v => noRoot(v, root));
+    return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, noRoot(v, root)])) : value;
+}
+const rootOf = run => path.resolve(run.root.dir, '..', '..');
 const LEVELS = ['unit', 'integration', 'e2e'];
 
 // O que o /verify conferiu por critério, sem o hash da spec.
@@ -33,8 +40,8 @@ function acceptance(taskId, parsed, matrix) {
         stale: matrix?.validity?.status === 'STALE',
         generatedAt: matrix?.generated_at || null,
         verification: verificationOf(matrix?.verification),
-        acs: parsed.acIds.map((id, i) => ({ id, text: parsed.criteria[i] })).filter(a => !REMOVED.test(a.text)).map(a => ({
-            ...a, status: coverage[a.id]?.status || null, justification: coverage[a.id]?.justification || null,
+        acs: parsed.acIds.map((id, i) => ({ id, text: noAbs(parsed.criteria[i]) })).filter(a => !REMOVED.test(a.text)).map(a => ({
+            ...a, status: coverage[a.id]?.status || null, justification: coverage[a.id]?.justification ? noAbs(coverage[a.id].justification) : null,
             evidence: (Array.isArray(coverage[a.id]?.evidence) ? coverage[a.id].evidence : [])
                 .map(e => ({ description: noAbs(e?.description), type: e?.type || null, result: e?.result || null,
                     test: e?.test ? noAbs(e.test) : null, artifact: e?.artifact ? noAbs(e.artifact) : null, level: LEVELS.includes(e?.level) ? e.level : null })),
@@ -56,7 +63,8 @@ function planStep(step) {
     const check = lines.find(l => /^\s*[-*]?\s*verifica[çc][ãa]o\s*:/i.test(l));
     return {
         title: noAbs(lines[0]), text: noAbs(lines.slice(1).filter(l => !META.test(l)).map(l => l.replace(/^\s*[-*]\s+/, '')).join('\n')),
-        files: Array.isArray(paths) ? paths : [], acs: [...declaredAcIds(step)],
+        // declaredPaths tira a barra inicial: sem ela, noAbs não reconhece o caminho da máquina.
+        files: (Array.isArray(paths) ? paths : []).map(p => (step.includes(`/${p}`) ? noAbs(`/${p}`).replace(/^\//, '') : p)), acs: [...declaredAcIds(step)],
         check: check ? noAbs(check.replace(/^[^:]*:\s*/, '')) : null,
     };
 }
@@ -79,10 +87,12 @@ function plan(taskId, state, dir, spec) {
 // Versões da spec, do changelog que mora ao lado dela. O critério muda quando o hash dele muda.
 function specVersions(taskId, state, log) {
     const list = (Array.isArray(log?.versions) ? log.versions : []).filter(v => v && Number.isInteger(v.version)).sort((a, b) => a.version - b.version);
+    const rebased = Array.isArray(log?.rebaselines) ? log.rebaselines : [];
     return {
         taskId, current: Number.isInteger(state?.spec?.version) ? state.spec.version : null,
         versions: list.map((v, i) => {
-            const now = v.fingerprint?.acs, before = list[i - 1]?.fingerprint?.acs;
+            // Correção no texto sem versão nova (rebaseline) conta para a versão que estava valendo.
+            const last = list[i - 1], now = v.fingerprint?.acs, before = (rebased.filter(r => r?.version === last?.version && r.fingerprint?.acs).at(-1) || last)?.fingerprint?.acs;
             const removed = new Set(Array.isArray(v.fingerprint?.removed) ? v.fingerprint.removed : []);
             return {
                 version: v.version, at: v.created_at || null, by: v.created_by || null, approvedBy: v.approved_by || null,
@@ -107,7 +117,7 @@ function register(app, { env, withRun, readSpec, readRunState, readJson, redactD
         const parsed = spec ? acRegistry.extractACs(spec, run.taskId) : { acIds: [], criteria: [] };
         const file = run.pretask ? null : path.join(run.dir, 'acceptance-evidence.json'), matrix = file ? readJson(file) : null;
         // Matriz ilegível não é "sem prova": o modal diz que não deu para ler.
-        res.json(redactDeep({ ...acceptance(run.taskId, parsed, matrix), unreadable: !!file && !matrix && fs.existsSync(file) }));
+        res.json(redactDeep({ ...(run.pretask ? acceptance(run.taskId, parsed, matrix) : noRoot(acceptance(run.taskId, parsed, matrix), rootOf(run))), unreadable: !!file && !matrix && fs.existsSync(file) }));
     });
     // Modal das etapas (public/flow-stage.js): só arquivo da própria run e o changelog da spec dela.
     const stageRoute = (name, build) => app.get(`/api/runs/:taskId/${name}`, (req, res) => {
@@ -117,7 +127,7 @@ function register(app, { env, withRun, readSpec, readRunState, readJson, redactD
         if (run.pretask) return res.status(404).json({ error: 'ticket ainda sem run' });
         let body;
         try { body = build(run, readRunState(run)); } catch (e) { return res.status(500).json({ error: noAbs(e.message) }); }
-        res.json(redactDeep(body));
+        res.json(redactDeep(noRoot(body, rootOf(run))));
     });
     stageRoute('plan', (run, state) => plan(run.taskId, state, run.dir, readSpec(run, state)));
     stageRoute('spec-versions', (run, state) => {

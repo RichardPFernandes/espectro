@@ -13,7 +13,7 @@
   const icon = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[d]}"/></svg>`;
   const WHEN_DONE = 'Aparece quando a etapa terminar.';
   const ui = { taskId: null, node: null, from: null, tab: 'visao', picks: {}, docs: new Map(), data: new Map(), outs: new Map(), more: new Set(), html: {}, hooks: {} };
-  let dialog = null;
+  let dialog = null, pressed = null;
 
   const run = () => runs.get(ui.taskId);
   const n1 = (n, one, many) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
@@ -90,16 +90,19 @@
     if (v.past || v.settled == null) return [];
     const plan = v.node === 'plan' ? ui.data.get(`${ui.taskId}|plan`)?.data : null, s = r.state || {};
     if (plan) return ['', plan.steps.length ? n1(plan.steps.length, 'passo', 'passos') : '', plan.total == null ? '' : `nota ${Math.round(plan.total)}`];
-    if (v.node === 'review') { const x = S.review(s, v.cur); if (x?.detail) return [x.acs.length ? passed(x.acs) : '', passed(x.points), x.at ? `às ${hhmm(x.at)}` : '']; }
+    if (v.node === 'review') { const x = S.review(s, v.cur); if (x?.detail) return [x.acs.length ? passed(x.acs) : '', x.points.length ? passed(x.points) : '', x.at ? `às ${hhmm(x.at)}` : '']; }
     if (v.node === 'test' && acsOf().data) { const c = S.tally(S.tests(acsOf().data)); return ['', '', c.total ? `${c.pass} de ${c.total} passaram` : '']; }
     return [];
+  }
+  // Por que o plano seguiu: só diz que passou na nota com a nota gravada; abaixo dela, só com o seu aceite.
+  function planExit({ state: s }) {
+    if (s?.planAccepted?.signature && s.planAccepted.signature === s.planSignature) return 'accepted';
+    return typeof s?.planScore === 'number' && typeof s.planScoreThreshold === 'number' && s.planScore >= s.planScoreThreshold ? 'passed' : null;
   }
   function figureHtml(r, v) {
     const notes = stepNotes(r, v), state = v.settled === 'ok' || v.settled === 'back' ? 'done' : 'plain', [good, bad] = v.how.exits;
     const step = (text, i) => { const st = v.steps[i]; return `<li class="${st}"><span class="sm-dot">${st === 'done' ? icon('check', 22) : st === 'waiting' ? icon('pause', 20) : `<b class="num">${i + 1}</b>`}</span><span>${text}</span>${notes[i] ? `<small class="num">${esc(notes[i])}</small>` : ''}</li>`; };
-    // Plano abaixo da nota que a pessoa aceitou não "passou na nota".
-    const accepted = v.node === 'plan' && !v.past && v.exit === 0 && ui.data.get(`${ui.taskId}|plan`)?.data?.accepted;
-    const word = accepted ? 'Você aceitou' : v.node === 'plan' && v.exit === 0 ? 'Passou na nota' : good[0];
+    const word = v.node === 'plan' && v.exit === 0 && !v.past ? { accepted: 'Você aceitou', passed: 'Passou na nota' }[planExit(r)] || 'Seguiu' : good[0];
     const exit = (i, name, sub, to) => `<div class="sm-exit ${i ? 'bad' : 'good'}${v.exit === i ? ' on' : v.exit != null ? ' off' : ''}"><p>${`<span aria-hidden="true">${icon(i ? 'back' : 'check', 13)}</span>`}<b>${name}</b>${to ? `<span>→ ${to}</span>` : ''}</p>${sub ? `<small>${sub}</small>` : ''}</div>`;
     const wire = (i, y) => `<g class="${v.exit === i ? (i ? 'bad' : 'good') : 'off'}"><path d="M0 100C40 100 30 ${y} 69 ${y}"/><path class="tip" d="M63 ${y - 5}l6 5-6 5"/></g>`;
     const out = v.exit === 0 ? `, saiu por ${word.toLowerCase()}` : v.exit === 1 ? `, saiu por ${bad[0].toLowerCase()}` : '';
@@ -180,7 +183,7 @@
     const shared = v.covers.length ? note('info', `Inclui ${v.covers.map(x => S.LABEL[x]).join(' e ')}`, 'As duas etapas rodaram na mesma sessão. O custo e o tempo são das duas juntas.') : '';
     return `<div class="sm-half"><section>${head('Eventos', 'O que aconteceu nesta etapa, na ordem.')}${ev.length ? `<ol class="sm-line sm-panel">${few('events', ev, 40, e => { const c = evCategory(e.type), t = e.ts || e.at, d = String(e.detail || ''); return `<li class="${TONE[c]}"><time datetime="${esc(t || '')}" title="${esc(when(t))}">${esc(hhmm(t))}</time><i aria-hidden="true"></i><div><b>${EVENT[c]}</b>${d ? `<small>${esc(d)}</small>` : c === 'other' ? `<small>${esc(e.type || '')}</small>` : ''}</div></li>`; }, ['evento', 'eventos'])}</ol>` : empty('Nenhum evento gravado para esta etapa.')}</section>
       <section>${head('Custo', 'Quanto o modelo leu e escreveu em cada tentativa.')}${v.by ? noSession(v) : `${shared}${cards([card('', 'star', usd(typeof n?.cost_usd === 'number' ? n.cost_usd : null), 'custo da etapa', v.state === 'now' ? 'a sessão de agora entra no fim' : ''), card('', 'clock', dur(typeof n?.duration_ms === 'number' && n.duration_ms > 0 ? n.duration_ms : null), 'tempo do agente'), (n?.models || []).length ? card('text', 'chip', esc(n.models.join(', ')), 'modelo') : ''])}
-        ${v.attempts.length ? `<div class="sm-table" tabindex="0" role="region" aria-label="Custo por tentativa"><table><thead><tr><th>Tentativa</th><th>Entrada</th><th>Saída</th><th>Cache</th><th>Tempo</th><th>Custo</th></tr></thead><tbody>${few('tries', [...v.attempts].reverse(), 12, a => { const at = v.work.findIndex(x => x.n === a.n) + 1; return `<tr><th>${a.empty ? 'Sem trabalho' : `${at}ª`}<small>${a.finishedAt ? esc(when(a.finishedAt)) : ''}</small></th>${cell(tokens(a.usage?.input_tokens))}${cell(tokens(a.usage?.output_tokens))}${cell(tokens(cache(a.usage)))}${cell(dur(a.ms) || '—')}${cell(usd(a.usd) || '—')}</tr>`; }, ['tentativa', 'tentativas']).replace(/<li class="sm-more">([\s\S]*?)<\/li>/, '<tr class="sm-more"><td colspan="6">$1</td></tr>')}</tbody></table></div><small>Cache: o que o modelo releu de mensagens anteriores, cobrado mais barato. Traço quer dizer sem medição.</small>` : empty(v.state === 'now' ? 'Os números de cada tentativa aparecem quando a etapa terminar.' : 'Nenhuma tentativa gravada.')}`}</section></div>`;
+        ${v.attempts.length ? `<div class="sm-table" data-keep="Custo por tentativa" tabindex="0" role="region" aria-label="Custo por tentativa"><table><thead><tr><th>Tentativa</th><th>Entrada</th><th>Saída</th><th>Cache</th><th>Tempo</th><th>Custo</th></tr></thead><tbody>${few('tries', [...v.attempts].reverse(), 12, a => { const at = v.work.findIndex(x => x.n === a.n) + 1; return `<tr><th>${a.empty ? 'Sem trabalho' : `${at}ª`}<small>${a.finishedAt ? esc(when(a.finishedAt)) : ''}</small></th>${cell(tokens(a.usage?.input_tokens))}${cell(tokens(a.usage?.output_tokens))}${cell(tokens(cache(a.usage)))}${cell(dur(a.ms) || '—')}${cell(usd(a.usd) || '—')}</tr>`; }, ['tentativa', 'tentativas']).replace(/<li class="sm-more">([\s\S]*?)<\/li>/, '<tr class="sm-more"><td colspan="6">$1</td></tr>')}</tbody></table></div><small>Cache: o que o modelo releu de mensagens anteriores, cobrado mais barato. Traço quer dizer sem medição.</small>` : empty(v.state === 'now' ? 'Os números de cada tentativa aparecem quando a etapa terminar.' : 'Nenhuma tentativa gravada.')}`}</section></div>`;
   }
 
   // ------------------------------------------------------------------ abas próprias
@@ -193,7 +196,7 @@
       return cols(`${head('As versões da spec', `Toda mudança aprovada nos critérios vira uma versão nova.${d.current ? ` Esta run usa a v${d.current}.` : ''}`)}<ol class="sm-vers">${d.versions.map(v => {
         const chips = Object.entries(v.acs || {}).filter(([, w]) => w && w !== 'igual');
         return `<li class="${v.version === d.current ? 'cur' : ''}"><span class="sm-v num">v${v.version}</span><div><p><b>${v.reason ? esc(v.reason) : 'Primeira versão'}</b><small>${esc(when(v.at))}</small>${v.version === d.current ? chip('now', 'usada nesta run') : ''}</p>${v.summary ? `<p>${esc(v.summary)}</p>` : ''}${v.approvedBy ? `<small>Aprovada por ${esc(who(v))}</small>` : ''}${chips.length ? `<p class="sm-chips">${chips.map(([id, w]) => chip(VERSION_WORD[w][0], `${esc(id)} ${VERSION_WORD[w][1]}`)).join('')}</p>` : ''}</div></li>`;
-      }).join('')}</ol>`, `<aside class="sm-aside" aria-label="Critérios em cada versão"><h4>Critérios em cada versão</h4>${ids.length ? `<div class="sm-table" tabindex="0" role="region" aria-label="Critérios em cada versão"><table><thead><tr><th>Critério</th>${last.map(v => `<th>v${v.version}</th>`).join('')}</tr></thead><tbody>${ids.map(id => `<tr><th><span class="mono">${esc(id)}</span>${text[id] ? `<small>${esc(text[id])}</small>` : ''}</th>${last.map(v => { const w = v.acs?.[id]; return `<td class="${w ? VERSION_WORD[w][0] : ''}">${w || '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p>O histórico não guardou os critérios de cada versão.</p>'}<small>Se a spec mudar no meio da run, o que foi feito contra a versão antiga deixa de valer.</small></aside>`);
+      }).join('')}</ol>`, `<aside class="sm-aside" aria-label="Critérios em cada versão"><h4>Critérios em cada versão</h4>${ids.length ? `<div class="sm-table" data-keep="Critérios em cada versão" tabindex="0" role="region" aria-label="Critérios em cada versão"><table><thead><tr><th>Critério</th>${last.map(v => `<th>v${v.version}</th>`).join('')}</tr></thead><tbody>${ids.map(id => `<tr><th><span class="mono">${esc(id)}</span>${text[id] ? `<small>${esc(text[id])}</small>` : ''}</th>${last.map(v => { const w = v.acs?.[id]; return `<td class="${w ? VERSION_WORD[w][0] : ''}">${w || '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p>O histórico não guardou os critérios de cada versão.</p>'}<small>Se a spec mudar no meio da run, o que foi feito contra a versão antiga deixa de valer.</small></aside>`);
     });
   }
   const SCORE = { steps_count: 'Quantidade de passos', steps_files: 'Passos com arquivo definido', steps_verification: 'Passos com verificação', no_contradiction: 'Respeita as restrições', acs_covered: 'Cobre os critérios' };
@@ -209,14 +212,14 @@
         `<div class="sm-left">${head('O que pesou na nota')}<div class="sm-score">${items}${p.total == null ? '' : `<div class="sm-total"><b>Nota final</b><span>${p.threshold == null ? '' : `mínimo para seguir: ${p.threshold}`}</span><b class="num ${p.threshold != null && p.total < p.threshold ? 'wait' : 'done'}">${Math.round(p.total)}</b></div>`}</div>${feedback(p)}${replans(p) ? `<p class="sm-dim">${replans(p)}</p>` : ''}</div>`, ' plan');
     })}`;
   }
-  const count = (sign, n, exact) => `${exact ? '' : 'ao menos '}${sign}${n.toLocaleString('pt-BR')}`;
+  const count = (sign, n, exact) => !n && !exact ? '' : `${exact ? '' : 'ao menos '}${sign}${n.toLocaleString('pt-BR')}`;
   const NO_COMMAND = 'Mudança feita por comando não aparece aqui.';
   function changesHtml(r, v) {
     return `${again(v)}${session(v, x => {
       const c = x.changes, top = head(v.work.length > 1 ? `O que a ${v.work.findIndex(a => a.n === v.cur.n) + 1}ª tentativa mudou` : 'O que mudou', `${n1(c.files.length, 'arquivo', 'arquivos')}${c.files.length ? ` · <span class="done">${count('+', c.add, c.exact)}</span> <span class="bad">${count('−', c.del, c.exact)}</span>` : ''}. ${NO_COMMAND}`);
       if (!c.files.length) return `${top}${empty('Nenhum arquivo do projeto mudou pela ferramenta de edição nesta tentativa.')}`;
       return `${top}<ul class="sm-diffs">${c.files.map(f => { const id = `${v.node}|diff|${v.cur.n}|${f.file}`, open = ui.more.has(id);
-        return `<li><button type="button" data-sm="more" data-id="${esc(id)}" aria-expanded="${open}"${f.hunks.length ? '' : ' disabled'}><span class="mono">${esc(f.file)}</span><small>${f.wrote ? 'escrito inteiro' : ''}${!f.exact ? `${f.wrote ? ' · ' : ''}${f.hunks.length ? 'troca em várias ocorrências ou trecho cortado' : 'o trecho foi cortado na gravação'}` : ''}</small><b class="num done">${f.hunks.length ? `+${f.add}` : ''}</b><b class="num bad">${f.hunks.length ? `−${f.del}` : ''}</b></button>${open ? `<div class="sm-diff mono" data-keep="${esc(id)}" tabindex="0" role="region" aria-label="Trecho de ${esc(f.file)}">${f.hunks.map(h => h.slice(0, 400).map(l => `<span class="${l.k === '+' ? 'add' : l.k === '-' ? 'del' : ''}"><i>${l.k === '-' ? '−' : l.k}</i><span>${esc(l.t)}</span></span>`).join('') + (h.length > 400 ? `<span><i>…</i><span>mais ${n1(h.length - 400, 'linha', 'linhas')}</span></span>` : '')).join('<hr>')}</div>` : ''}</li>`; }).join('')}</ul>`;
+        return `<li><button type="button" data-sm="more" data-id="${esc(id)}" aria-expanded="${open}"${f.hunks.length ? '' : ' disabled'}><span class="mono">${esc(f.file)}</span><small>${f.wrote ? 'escrito inteiro' : ''}${!f.exact ? `${f.wrote ? ' · ' : ''}${f.over ? 'o que havia antes não é gravado' : f.hunks.length ? 'troca em várias ocorrências ou trecho cortado' : 'o trecho foi cortado na gravação'}` : ''}</small><b class="num done">${f.hunks.length ? `+${f.add}` : ''}</b><b class="num bad">${f.hunks.length && (f.del || !f.over) ? `−${f.del}` : ''}</b></button>${open ? `<div class="sm-diff mono" data-keep="${esc(id)}" tabindex="0" role="region" aria-label="Trecho de ${esc(f.file)}">${f.hunks.map(h => h.slice(0, 400).map(l => `<span class="${l.k === '+' ? 'add' : l.k === '-' ? 'del' : ''}"><i>${l.k === '-' ? '−' : l.k}</i><span>${esc(l.t)}</span></span>`).join('') + (h.length > 400 ? `<span><i>…</i><span>mais ${n1(h.length - 400, 'linha', 'linhas')}</span></span>` : '')).join('<hr>')}</div>` : ''}</li>`; }).join('')}</ul>`;
     })}`;
   }
   function decisionsHtml(r) {
@@ -227,7 +230,7 @@
   }
   const mark = res => `<i class="sm-mk ${res === 'PASS' ? 'done' : res === 'FAIL' ? 'bad' : 'idle'}" role="img" aria-label="${res === 'PASS' ? 'ok' : res === 'FAIL' ? 'falhou' : 'não se aplica'}">${icon(res === 'PASS' ? 'check' : res === 'FAIL' ? 'x' : 'minus', 12)}</i>`;
   // O que não se aplica fica fora da conta: "7 de 8" pareceria uma falha.
-  const passed = list => `${list.filter(x => x.result === 'PASS').length} de ${list.filter(x => x.result !== 'N/A').length}`;
+  const passed = list => (!list.length ? 'sem medição' : `${list.filter(x => x.result === 'PASS').length} de ${list.filter(x => x.result !== 'N/A').length}`);
   function findingsHtml(r, v) {
     const x = S.review(r.state || {}, v.cur), place = v.cur ? v.work.findIndex(a => a.n === v.cur.n) + 1 : 0;
     if (!x) return empty(v.state === 'now' ? WHEN_DONE : 'A Revisão não gravou resultado nesta run.');
@@ -240,7 +243,7 @@
     return `${again(v)}${banner(`${x.findings.length ? n1(x.findings.length, 'achado', 'achados') : 'Nenhum achado'}${x.origin ? ` em ${S.ORIGIN[x.origin] || esc(x.origin)}` : ''}.`)}
       ${x.findings.length ? `${head('O que reprovou')}${x.findings.map(f => `<div class="sm-find">${facts([['Tipo', esc(f.kind)], ['Critério', f.ac && `${esc(f.ac)}${acText[f.ac] ? ` · ${esc(acText[f.ac])}` : ''}`], ['Onde', f.where && `<span class="mono">${esc(f.where)}</span>`], ['Esperado', f.expected && esc(f.expected)], ['Encontrado', f.found && `<span class="bad">${esc(f.found)}</span>`], ['O que pediu', f.action && `<b>${esc(f.action)}</b>`]])}</div>`).join('')}` : ''}
       <div class="sm-half"><section>${head('Critérios da spec', x.acs.length ? `${passed(x.acs)} atendidos` : '')}${x.acs.length ? list(x.acs, i => `<span class="mono">${esc(i.id)}</span> ${esc(acText[i.id] || '')}`) : empty('A spec desta run não tem critérios numerados.')}${x.checks.length ? list(x.checks, i => esc(i.label)) : ''}</section>
-      <section>${head('Pontos técnicos', `${passed(x.points)} ok${x.points.some(p => p.result === 'N/A') ? ' · traço quer dizer que não se aplica' : ''}`)}${list(x.points, i => i.label, ' grid')}</section></div>`;
+      <section>${head('Pontos técnicos', `${passed(x.points)}${x.points.length ? ' ok' : ''}${x.points.some(p => p.result === 'N/A') ? ' · traço quer dizer que não se aplica' : ''}`)}${list(x.points, i => i.label, ' grid')}</section></div>`;
   }
 
   // ------------------------------------------------------------------ testes e provas
@@ -254,7 +257,7 @@
       <div class="sm-bars" aria-hidden="true">${p.levels.map(bar).join('')}</div></div><ul>${p.levels.map(line).join('')}${p.none.total ? `<li class="none"><b>Sem marca</b><b class="num">${p.none.total}</b><span>${n1(p.none.pass, 'passou', 'passaram')}${p.none.fail ? ` · ${n1(p.none.fail, 'falhou', 'falharam')}` : ''}</span></li>` : ''}<li class="why">${why}</li></ul></section>`;
   }
   const noTests = v => (v.state === 'now' ? 'A lista de testes aparece quando a etapa terminar.' : 'Nenhum teste automático foi ligado aos critérios desta run.');
-  const oldMatrix = (v, d) => (v.past ? note('info', 'Resultado da última vez que a etapa rodou', `O Espectro só guarda a lista mais recente${d.generatedAt ? `, de ${esc(when(d.generatedAt))}` : ''}.`) : v.state === 'now' && d.generatedAt ? note('info', 'A etapa está rodando de novo', `Esta lista é de ${esc(when(d.generatedAt))}. A nova aparece quando a etapa terminar.`) : '');
+  const oldMatrix = (v, d) => (v.past ? note('info', 'Resultado da última vez que a etapa rodou', `O Espectro só guarda a lista mais recente${d.generatedAt ? `, de ${esc(when(d.generatedAt))}` : ''}.`) : v.node === 'test' && v.state === 'now' && d.generatedAt ? note('info', 'A etapa está rodando de novo', `Esta lista é de ${esc(when(d.generatedAt))}. A nova aparece quando a etapa terminar.`) : '');
   function testsHtml(r, v) {
     return matrix(d => {
       const list = S.tests(d);
@@ -273,9 +276,9 @@
       const conf = a => { const c = d.verification?.results?.[a.id]; if (!c) return '<td>—</td>'; const [tone, text] = CONFER[c.verdict] || ['idle', 'sem resultado']; return `<td><span class="sm-st ${tone}"><i aria-hidden="true"></i>${text}</span>${c.problems.map(p => `<small>${esc(p)}</small>`).join('')}</td>`; };
       return `${oldMatrix(v, d)}${stale(d)}${head('A prova de cada critério', 'O teste ou a conferência, o relatório que mostra que ele rodou e o resultado.', `<span class="sm-chips">${sum.map(([t, n, one, many]) => chip(t, `<b class="num">${n}</b> ${n === 1 ? one : many}`)).join('')}</span>`)}
         ${ver && !d.verification ? note('info', 'A conferência da Verificação ainda não foi gravada', v.state === 'now' ? WHEN_DONE : 'A tabela mostra só o que a etapa Testes registrou.') : ''}
-        <div class="sm-table ev" tabindex="0" role="region" aria-label="Prova de cada critério"><table><thead><tr><th>Critério</th><th>Prova</th><th>Tipo</th><th>Relatório</th><th>Resultado</th>${ver ? '<th>Verificação</th>' : ''}</tr></thead><tbody>${d.acs.map(a => {
+        <div class="sm-table ev" data-keep="Prova de cada critério" tabindex="0" role="region" aria-label="Prova de cada critério"><table><thead><tr><th>Critério</th><th>Prova</th><th>Tipo</th><th>Relatório</th><th>Resultado</th>${ver ? '<th>Verificação</th>' : ''}</tr></thead><tbody>${d.acs.map(a => {
           const e = a.evidence, uniq = xs => [...new Set(xs.filter(Boolean))];
-          return `<tr><th><span class="mono">${esc(a.id)}</span><b>${esc(a.text)}</b></th><td>${e.length ? `<ul>${few(`e-${a.id}`, e, 6, x => `<li>${esc(x.test || x.description || 'sem descrição')}${x.result && x.result !== 'PASS' ? ` <small>${(RESULT[x.result] || ['', x.result])[1]}</small>` : ''}</li>`, ['prova', 'provas'])}</ul>` : 'Nenhuma ainda'}${a.justification ? `<small>${esc(a.justification)}</small>` : ''}</td><td>${uniq(e.map(x => x.type)).map(t => `<span class="sm-type">${esc(TYPE[t] || t)}</span>`).join('') || '—'}</td><td>${uniq(e.map(x => x.artifact)).slice(0, 4).map(f => `<small class="mono">${esc(f)}</small>`).join('') || '—'}</td><td>${status(a.status)}</td>${ver ? conf(a) : ''}</tr>`;
+          return `<tr><th><span class="mono">${esc(a.id)}</span><b>${esc(a.text)}</b></th><td>${e.length ? `<ul>${few(`e-${a.id}`, e, 6, x => `<li>${esc(x.test || x.description || 'sem descrição')}${x.result && x.result !== 'PASS' ? ` <small>${esc((RESULT[x.result] || ['', x.result])[1])}</small>` : ''}</li>`, ['prova', 'provas'])}</ul>` : 'Nenhuma ainda'}${a.justification ? `<small>${esc(a.justification)}</small>` : ''}</td><td>${uniq(e.map(x => x.type)).map(t => `<span class="sm-type">${esc(TYPE[t] || t)}</span>`).join('') || '—'}</td><td>${uniq(e.map(x => x.artifact)).slice(0, 4).map(f => `<small class="mono">${esc(f)}</small>`).join('') || '—'}</td><td>${status(a.status)}</td>${ver ? conf(a) : ''}</tr>`;
         }).join('')}</tbody></table></div>`;
     });
   }
@@ -286,12 +289,12 @@
   function sumHtml(r, v, top, rows = []) {
     const s = r.state || {}, c = v.cur, node = s.cost_tracking?.nodes?.[v.node], many = v.work.length > 1, live = v.state === 'now' && !v.past ? s.node_started_at : null;
     const start = live || c?.startedAt, own = v.by ? [['Sessão', `a mesma de ${S.LABEL[v.by]}`]] : [['Começou', start ? esc(when(start)) : null], ['Levou', !live && c ? dur(c.ms) : null], [many ? 'Custo desta tentativa' : 'Custo', live && !many && c == null ? 'aparece quando a etapa terminar' : c ? usd(c.usd) || 'sem medição' : null], [many ? `Custo das ${v.work.length} tentativas` : '', many ? usd(typeof node?.cost_usd === 'number' ? node.cost_usd : null) : null]];
-    const word = a => ({ ok: v.node === 'review' ? 'aprovou' : 'terminou', back: v.node === 'review' ? 'reprovou' : 'voltou', crash: 'a sessão caiu', wait: 'parou e chamou você' }[a.outcome] || 'terminou');
+    const word = a => ({ ok: v.node === 'review' ? 'aprovou' : 'terminou', back: v.node === 'review' ? 'reprovou' : 'voltou', crash: 'a sessão caiu', wait: 'parou e chamou você', again: 'terminou, e a etapa rodou de novo' }[a.outcome] || 'terminou');
     const line = many ? `<h4>Tentativas</h4><ol class="sm-line">${few('line', v.work, 8, (a) => `<li class="${TRY[a.outcome] || 'idle'}"><time>${esc(hhmm(a.finishedAt))}</time><i aria-hidden="true"></i><div><b>${v.work.findIndex(x => x.n === a.n) + 1}ª tentativa ${word(a)}</b><small>${[dur(a.ms), usd(a.usd)].filter(Boolean).join(' · ')}</small></div></li>`, ['tentativa', 'tentativas'])}</ol>` : '';
     const after = v.past ? '' : v.state === 'waiting' ? 'a run segue quando você responder, na tela Decidir.' : v.exit === 0 && v.next ? `${v.next.label}${v.next.state === 'done' ? ', que já terminou.' : v.next.state === 'now' ? ', que está rodando agora.' : '.'}` : v.state === 'now' && v.next ? `se der certo, ${v.next.label}.` : '';
     return aside(`${top}${facts([...rows, ...own])}${line}${after && v.node !== 'commit' ? `<p class="sm-after"><b>Depois:</b> ${after}</p>` : ''}`);
   }
-  const result = (v, good, bad) => (v.exit === 0 ? note('good', 'Resultado', good) : v.exit === 1 ? note('bad', 'Resultado', bad) : v.state === 'waiting' ? note('wait', 'Parou aqui', 'A run espera a sua resposta.') : v.state === 'now' ? note('info', 'Agora', 'O agente está trabalhando. O resultado aparece quando a etapa terminar.') : '');
+  const result = (v, good, bad) => (v.past && v.exit == null ? { wait: note('wait', 'Parou nesta tentativa', 'O agente parou e chamou você. A etapa rodou de novo depois.'), crash: note('bad', 'A sessão caiu', 'Esta tentativa não chegou ao fim.'), again: note('info', 'Rodou de novo', 'A mesma etapa rodou outra vez depois desta. O motivo não é gravado.') }[v.cur.outcome] || '' : v.exit === 0 ? note('good', 'Resultado', good) : v.exit === 1 ? note('bad', 'Resultado', bad) : v.state === 'waiting' ? note('wait', 'Parou aqui', 'A run espera a sua resposta.') : v.state === 'now' ? note('info', 'Agora', 'O agente está trabalhando. O resultado aparece quando a etapa terminar.') : '');
   const OVERVIEW = {
     fetch_ticket(r, v) {
       const s = r.state || {}, d = acsOf().data;
@@ -306,14 +309,14 @@
         const ring = p.total == null ? '' : `<div class="sm-ring ${tone}"><svg width="104" height="104" viewBox="0 0 104 104" role="img" aria-label="Nota ${Math.round(p.total)} de 100"><circle cx="52" cy="52" r="44"/><circle class="v" cx="52" cy="52" r="44" pathLength="100" stroke-dasharray="${Math.max(0, Math.min(100, p.total))} 100" transform="rotate(-90 52 52)"/></svg><p><b class="num">${Math.round(p.total)}</b><small>de 100</small></p><div><b>${planWord(p) ? `${planWord(p).charAt(0).toUpperCase()}${planWord(p).slice(1)}` : 'Nota do plano'}</b>${p.threshold == null ? '' : `<small>mínimo ${p.threshold}</small>`}</div></div>`;
         return cols(`${head('O plano em resumo', 'O passo a passo completo está na aba O plano.')}${oldPlan(p)}${cards([card('now', 'plan', p.steps.length || null, 'passos'), card('', 'file', p.steps.length ? files.size : null, 'arquivos'), card(tone === 'done' ? 'done' : 'wait', 'star', p.total == null ? null : Math.round(p.total), 'nota do plano', p.threshold == null ? '' : `mínimo ${p.threshold}`), total?.length ? card(hit === total.length ? 'done' : 'wait', 'check', `${hit} de ${total.length}`, 'critérios cobertos') : ''])}
           ${p.steps.length ? `<h4 class="sm-sub">Os passos</h4><ul class="sm-list">${few('steps', p.steps, 10, x => `<li><span class="sm-n num">${p.steps.indexOf(x) + 1}</span><div><b>${esc(x.title)}</b>${x.files.length ? `<small class="mono">${esc(x.files.slice(0, 3).join(' · '))}${x.files.length > 3 ? ` e mais ${x.files.length - 3}` : ''}</small>` : ''}</div><small>${esc(x.acs.join(' · '))}</small></li>`, ['passo', 'passos'])}</ul>` : empty('Não achei os passos do plano na pasta da run.')}${feedback(p)}${actions(go('plano', 'Ver o plano completo'))}`,
-        sumHtml(r, v, `${ring}${v.exit === 0 ? note('good', 'Resultado', p.accepted ? 'O plano ficou abaixo da nota e você aceitou seguir com ele.' : 'O plano passou na nota e a run seguiu sozinha.') : result(v, '', 'O plano ficou abaixo da nota.')}`, [['Refeito', p.replans == null ? null : p.replans ? n1(p.replans, 'vez', 'vezes') : 'não']]));
+        sumHtml(r, v, `${ring}${v.exit === 0 ? note('good', 'Resultado', { accepted: 'O plano ficou abaixo da nota e você aceitou seguir com ele.', passed: 'O plano passou na nota e a run seguiu sozinha.' }[planExit(r)] || 'A run seguiu com este plano. Não há nota gravada que diga por quê.') : result(v, '', 'O plano ficou abaixo da nota.')}`, [['Refeito', p.replans == null ? null : p.replans ? n1(p.replans, 'vez', 'vezes') : 'não']]));
       });
     },
     implement(r, v) {
       const s = r.state || {}, dec = S.decisions(s), rules = dec.filter(d => d.type === 'SPEC_CHANGE');
       const body = session(v, x => { const c = x.changes;
         return `${cards([card('now', 'file', c.files.length, c.files.length === 1 ? 'arquivo' : 'arquivos', 'pela ferramenta de edição'), card('done', 'plus', `${count('+', c.add, c.exact)}`, 'linhas novas'), card('bad', 'minus', `${count('−', c.del, c.exact)}`, 'linhas removidas'), card('', 'fork', dec.length, dec.length === 1 ? 'decisão' : 'decisões', 'em toda a run')])}
-          ${c.files.length ? `<h4 class="sm-sub">O que mudou</h4><ul class="sm-list two">${few('changed', c.files, 10, f => `<li><div><b class="mono">${esc(f.file)}</b></div><span class="num">${f.hunks.length ? `<span class="done">+${f.add}</span> <span class="bad">−${f.del}</span>` : 'trecho cortado'}</span></li>`, ['arquivo', 'arquivos'])}</ul>` : ''}<p class="sm-dim">${NO_COMMAND}</p>`; });
+          ${c.files.length ? `<h4 class="sm-sub">O que mudou</h4><ul class="sm-list two">${few('changed', c.files, 10, f => `<li><div><b class="mono">${esc(f.file)}</b></div><span class="num">${f.hunks.length ? `<span class="done">+${f.add}</span> ${f.del || !f.over ? `<span class="bad">−${f.del}</span>` : ''}` : 'trecho cortado'}</span></li>`, ['arquivo', 'arquivos'])}</ul>` : ''}<p class="sm-dim">${NO_COMMAND}</p>`; });
       const place = v.cur ? v.work.findIndex(a => a.n === v.cur.n) + 1 : 0;
       return cols(`${head(v.work.length > 1 && place ? `${place}ª tentativa` : 'O código em resumo', 'O que o agente mudou nesta tentativa.')}${again(v)}${body}
         ${note(rules.length ? 'wait' : v.state === 'now' ? 'info' : 'good', 'Regras da spec', rules.length ? `${n1(rules.length, 'pedido de mudança registrado', 'pedidos de mudança registrados')}.` : 'Nenhuma mudança de regra registrada.', 'Para mudar uma regra, a run para e pergunta a você.')}${actions(v.cur ? go('mudancas', 'Ver as mudanças') : '', go('decisoes', 'Ver as decisões'))}`,
@@ -322,7 +325,7 @@
     review(r, v) {
       const x = S.review(r.state || {}, v.cur);
       const left = !x ? empty(v.state === 'now' ? WHEN_DONE : 'A Revisão não gravou resultado nesta run.') : !x.detail ? findingsHtml(r, v)
-        : `${head(x.verdict === 'FAIL' ? 'Reprovou o código' : 'Aprovou o código', x.origin ? `O problema estava em: ${S.ORIGIN[x.origin] || esc(x.origin)}.` : 'O código faz o que a spec pede.')}${again(v)}${cards([x.acs.length ? card(x.acs.some(a => a.result === 'FAIL') ? 'bad' : 'done', 'check', passed(x.acs), 'critérios da spec') : '', card(x.points.some(a => a.result === 'FAIL') ? 'bad' : 'done', 'verify', passed(x.points), 'pontos técnicos', x.points.some(p => p.result === 'N/A') ? n1(x.points.filter(p => p.result === 'N/A').length, 'não se aplica', 'não se aplicam') : ''), card(x.findings.length ? 'bad' : 'done', 'review', x.findings.length, x.findings.length === 1 ? 'achado' : 'achados'), v.cur?.ms == null ? '' : card('', 'clock', dur(v.cur.ms), 'levou', usd(v.cur.usd) || '')])}
+        : `${head(x.verdict === 'FAIL' ? 'Reprovou o código' : 'Aprovou o código', x.origin ? `O problema estava em: ${S.ORIGIN[x.origin] || esc(x.origin)}.` : 'O código faz o que a spec pede.')}${again(v)}${cards([x.acs.length ? card(x.acs.some(a => a.result === 'FAIL') ? 'bad' : 'done', 'check', passed(x.acs), 'critérios da spec') : '', card(!x.points.length ? '' : x.points.some(a => a.result === 'FAIL') ? 'bad' : 'done', 'verify', passed(x.points), 'pontos técnicos', x.points.some(p => p.result === 'N/A') ? n1(x.points.filter(p => p.result === 'N/A').length, 'não se aplica', 'não se aplicam') : ''), card(x.findings.length ? 'bad' : 'done', 'review', x.findings.length, x.findings.length === 1 ? 'achado' : 'achados'), v.cur?.ms == null ? '' : card('', 'clock', dur(v.cur.ms), 'levou', usd(v.cur.usd) || '')])}
           ${x.findings.length ? `<h4 class="sm-sub">O que reprovou</h4><ul class="sm-list two">${few('found', x.findings, 6, f => `<li><div><b>${esc(f.found || f.kind)}</b><small class="mono">${esc(f.where || '')}</small></div>${f.ac ? ac(f.ac) : ''}</li>`, ['achado', 'achados'])}</ul>` : ''}${actions(go('achados', 'Ver os achados'))}`;
       const verdict = x?.verdict ? big([[x.verdict === 'FAIL' ? 'Reprovado' : 'Aprovado', x.at ? `às ${hhmm(x.at)}` : '', x.verdict === 'FAIL' ? 'bad' : 'done']]) : '';
       return cols(left, sumHtml(r, v, `${verdict}${result(v, 'O código faz o que os critérios pedem.', 'O código voltou para a Implementação.')}`));
@@ -345,12 +348,16 @@
       const link = p => { const name = `${p.repo ? `${esc(p.repo)} · ` : ''}PR${p.id ? ` #${esc(p.id)}` : ''}`; return /^https?:\/\//.test(p.url || '') ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<b>${name}</b>`; };
       return cols(`${head('O pull request', 'O agente abre o PR e nunca faz o merge.')}${prs.length ? `<ul class="sm-list two">${prs.map(p => { const [tone, text] = word[p.status] || ['idle', 'situação não gravada']; return `<li><div>${link(p)}${p.url ? `<small class="mono">${esc(p.url)}</small>` : ''}</div><span class="sm-st ${tone}"><i aria-hidden="true"></i>${text}</span></li>`; }).join('')}</ul>` : empty(M.prState(r) === 'handed_back' ? 'O ticket voltou para o QA sem mudança de código: não há PR.' : v.state === 'now' ? 'O link aparece quando o PR abrir.' : 'Nenhum PR gravado nesta run.')}
         ${matrix(x => (x.acs.length ? proof(x) : ''))}${actions(go('evidencias', 'Ver as provas'))}`,
-      sumHtml(r, v, v.past ? '' : v.exit === 0 ? note('good', 'Resultado', 'O PR foi mesclado: o código entrou.') : M.prState(r) === 'open' ? note('wait', 'Esperando você', 'O PR está aberto. O merge é seu.') : v.state === 'now' ? result(v) : '', [['Critérios provados', d?.acs.length ? `${d.acs.filter(a => a.status === 'PASS').length} de ${d.acs.length}` : null], ['Risco', { high: 'alto: abriu como rascunho', low: 'baixo' }[s.risk_level]]]));
+      sumHtml(r, v, v.past ? '' : v.exit === 0 ? note('good', 'Resultado', 'O PR foi mesclado: o código entrou.') : M.prState(r) === 'open' ? (prs.length && prs.every(p => ['DECLINED', 'SUPERSEDED'].includes(p.status)) ? note('bad', 'PR recusado', 'O PR foi fechado sem merge. A run fica parada aqui.') : note('wait', 'Esperando você', 'O PR está aberto. O merge é seu.')) : v.state === 'now' ? result(v) : '', [['Critérios provados', d?.acs.length ? `${d.acs.filter(a => a.status === 'PASS').length} de ${d.acs.length}` : null], ['Risco', { high: 'alto: abriu como rascunho', low: 'baixo' }[s.risk_level]]]));
     },
   };
   const beforeHtml = v => `${head('Como esta etapa funciona', v.state === 'skipped' ? 'A Run Leve pula esta etapa: ela vale para mudança pequena.' : 'Ela ainda não começou. Quando rodar, o que ela recebeu, fez e provou aparece aqui.')}<ol class="sm-steps">${v.how.steps.map((t, i) => `<li><span class="sm-n num">${i + 1}</span><div><b>${t}</b></div></li>`).join('')}</ol>`;
   const TABS = { contexto: contextHtml, conversa: talkHtml, registros: recordsHtml, versoes: versionsHtml, plano: planHtml, mudancas: changesHtml, decisoes: decisionsHtml, achados: findingsHtml, testes: testsHtml, evidencias: evidenceHtml };
-  const bodyHtml = (r, v) => (!v.ran ? beforeHtml(v) : (TABS[ui.tab] || OVERVIEW[v.node])(r, v));
+  // Dado malformado estraga só a aba dele, não o modal nem a tela de trás.
+  function bodyHtml(r, v) {
+    if (!v.ran) return beforeHtml(v);
+    try { return (TABS[ui.tab] || OVERVIEW[v.node])(r, v); } catch (e) { console.error(e); return note('bad', 'Não deu para mostrar esta aba', esc(e.message)); }
+  }
 
   function footHtml(r, v) {
     const s = r.state || {}, order = S.ORDER, near = (i, dir) => { const n = order[i]; return n ? `<button type="button" class="sm-btn" data-sm="go" data-node="${n}">${dir < 0 ? icon('prev', 14) : ''}${S.LABEL[n]}${dir > 0 ? icon('next', 14) : ''}<kbd>${dir < 0 ? '←' : '→'}</kbd></button>` : ''; };
@@ -371,7 +378,8 @@
     if (!tabs.some(t => t[0] === ui.tab)) ui.tab = 'visao';
     return { head: headHtml(r, v), fig: figureHtml(r, v), tabs: tabsHtml(tabs), body: bodyHtml(r, v), foot: footHtml(r, v) };
   }
-  const focusKey = el => ['sm', 'fl', 'node', 'tab', 'n', 'id', 'kind', 'keep'].map(k => el.dataset?.[k] || '').join('|');
+  const FOCUSABLE = 'a, button, select, [tabindex]';
+  const focusKey = el => [...['sm', 'fl', 'node', 'tab', 'n', 'id', 'kind', 'keep'].map(k => el.dataset?.[k] || ''), el.getAttribute?.('href') || '', el.getAttribute?.('aria-label') || ''].join('|');
   function paint() {
     const r = run();
     if (!dialog?.open || !r) return;
@@ -383,7 +391,7 @@
       el.innerHTML = ui.html[part] = html[part];
       for (const [k, top, left] of keep) { const x = [...el.querySelectorAll('[data-keep]')].find(y => y.dataset.keep === k); if (x) { x.scrollTop = top; x.scrollLeft = left; } }
       $('sm-scroll').scrollTop = scroll;
-      if (inside) (id && $(id) ? $(id) : [...el.querySelectorAll('button, [data-keep]')].find(x => focusKey(x) === key) || $('sm-h'))?.focus({ preventScroll: true });
+      if (inside) (id && $(id) ? $(id) : [...el.querySelectorAll(FOCUSABLE)].find(x => focusKey(x) === key) || $('sm-h'))?.focus({ preventScroll: true });
     }
     $('sm-body').setAttribute('aria-labelledby', `sm-tab-${ui.tab}`);
   }
@@ -396,6 +404,7 @@
     dialog.setAttribute('aria-labelledby', 'sm-h'); dialog.setAttribute('aria-describedby', 'sm-d');
     dialog.innerHTML = '<div class="fl sm"><div id="sm-scroll"><header data-part="head" data-parte="modal-cabecalho"></header><div data-part="fig" data-parte="modal-desenho"></div><div role="tablist" aria-label="Partes da etapa" data-part="tabs" data-parte="modal-abas"></div><div role="tabpanel" id="sm-body" tabindex="-1" data-part="body" data-parte="modal-painel"></div></div><footer data-part="foot" data-parte="modal-rodape"></footer></div>';
     document.body.append(dialog);
+    dialog.addEventListener('pointerdown', e => { pressed = e.target; });
     dialog.addEventListener('click', onClick);
     dialog.addEventListener('change', e => { if (e.target.id === 'sm-try') pickTry(Number(e.target.value)); });
     // Na janela e antes de todos: a busca (⌘K) e os atalhos ouvem o documento.
@@ -429,7 +438,8 @@
   function pickTry(n) { ui.picks[ui.node] = n; paint(); }
 
   function onClick(e) {
-    if (e.target === dialog) { close(); return; } // clique fora: o fundo é o próprio dialog
+    // Clique fora: o fundo é o próprio dialog. Selecionar texto e soltar o mouse fora não fecha.
+    if (e.target === dialog) { if (pressed === dialog) close(); return; }
     const b = e.target.closest('[data-sm], [data-fl="out"]');
     if (!b) return;
     const d = b.dataset;

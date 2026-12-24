@@ -105,3 +105,31 @@ test('modal: arquivo ilegível vira motivo na tela, não "sem dado"', async t =>
     assert.match((await res.json()).error, /ilegível/);
     assert.equal((await (await get('acceptance')).json()).unreadable, true);
 });
+
+test('modal: caminho da máquina não sai por nenhuma das formas em que o agente escreve', async t => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-stage-abs-'));
+    const { runs } = writeRuns(repo), dir = path.join(runs, '4300-filtro');
+    fs.writeFileSync(path.join(dir, 'plan.md'), '# Plano\n\n1. Criar o filtro\n   Arquivo: /home/dev/segredo/src/filter.ts\n   Critério: AC-01\n   Verificação: log:/home/dev/segredo/out.txt\n');
+    const file = path.join(dir, 'acceptance-evidence.json'), matrix = JSON.parse(fs.readFileSync(file, 'utf8')), one = Object.values(matrix.coverage)[0];
+    one.justification = `ver ${repo}/x.txt`; one.evidence[0].description = 'file:///home/dev/segredo/a.log e /data/dev/segredo/b.log';
+    one.evidence[0].test = 'GET /orders/data devolve https://x.dev/home/a';
+    fs.writeFileSync(file, JSON.stringify(matrix));
+    const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: 'on' } });
+    await new Promise(r => dash.server.listen(0, '127.0.0.1', r)); await dash.ready;
+    t.after(() => { dash.close(); fs.rmSync(repo, { recursive: true, force: true }); });
+    const read = async tail => (await fetch(`http://localhost:${dash.server.address().port}/api/runs/4300-filtro/${tail}`)).text();
+    for (const tail of ['plan', 'acceptance']) { const text = await read(tail); assert.ok(!text.includes('dev/segredo'), text.match(/.{60}dev\/segredo.{20}/)?.[0]); assert.ok(!text.includes(repo), tail); }
+    assert.match(await read('acceptance'), /GET \/orders\/data devolve https:\/\/x\.dev\/home\/a/); // rota e endereço não são caminho da máquina
+});
+
+test('modal: correção no texto sem versão nova não vira mudança da versão seguinte', async t => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-stage-rebase-'));
+    const { runs } = writeRuns(repo), file = path.join(repo, 'memory', 'spec', '4300-spec-changelog.json'), log = JSON.parse(fs.readFileSync(file, 'utf8'));
+    log.rebaselines = [{ version: 1, hash: 'x', fingerprint: { acs: { ...log.versions[0].fingerprint.acs, 'AC-02': log.versions[1].fingerprint.acs['AC-02'] } } }];
+    fs.writeFileSync(file, JSON.stringify(log));
+    const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: 'on' } });
+    await new Promise(r => dash.server.listen(0, '127.0.0.1', r)); await dash.ready;
+    t.after(() => { dash.close(); fs.rmSync(repo, { recursive: true, force: true }); });
+    const spec = await (await fetch(`http://localhost:${dash.server.address().port}/api/runs/4300-filtro/spec-versions`)).json();
+    assert.deepEqual(spec.versions[1].acs, { 'AC-01': 'igual', 'AC-02': 'igual', 'AC-03': 'entrou' });
+});

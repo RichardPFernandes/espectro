@@ -71,7 +71,9 @@ test('AC-01: abre, troca de etapa e de aba pelo teclado, e fecha devolvendo o fo
     assert.equal(t.dialog.open, false);
     assert.deepEqual(t.focused, ['[data-fl="stage"][data-stage="test"]']);
     await t.open(MAIN, 'plan');
-    t.on.click({ target: t.dialog }); // o fundo é o próprio dialog
+    t.on.pointerdown({ target: t.parts.body }); t.on.click({ target: t.dialog }); // selecionou texto e soltou fora
+    assert.equal(t.dialog.open, true);
+    t.on.pointerdown({ target: t.dialog }); t.on.click({ target: t.dialog }); // o fundo é o próprio dialog
     assert.equal(t.dialog.open, false);
 });
 
@@ -187,12 +189,21 @@ test('AC-05: textos corrigidos', async () => {
     assert.match(texts, /QA recusou","você manda corrigir/);
     assert.match(texts, /Esclarecimento da spec: segue, e a Revisão confere/);
     assert.match((await t.open(MAIN, 'plan')).fig, /Passou na nota/);
-    const plan = { taskId: MAIN, file: 'plan.md', steps: [], total: 40, samePlan: true, threshold: 60, items: null, feedback: [], replans: 1, accepted: true };
-    const t2 = boot(), real = t2.ctx.api;
-    t2.ctx.api = url => (url.endsWith('/plan') ? Promise.resolve(plan) : real(url));
-    await t2.open(MAIN, 'plan');
-    assert.match(t2.parts.fig.innerHTML, /Você aceitou/);
-    assert.doesNotMatch(t2.parts.fig.innerHTML, /Passou na nota/);
+    // Abaixo da nota com o seu aceite; sem nota gravada, só diz que seguiu.
+    const plan = async over => { const t2 = boot(); Object.assign(t2.ctx.runs.get(MAIN).state, over); const h = await t2.open(MAIN, 'plan'); return h.fig + h.body; };
+    const accepted = await plan({ planScore: 40, planScoreThreshold: 60, planSignature: 'x', planAccepted: { signature: 'x' } });
+    assert.match(accepted, /Você aceitou/);
+    assert.doesNotMatch(accepted, /saiu por passou na nota|O plano passou na nota/);
+    const unscored = await plan({ planScore: null });
+    assert.match(unscored, /Não há nota gravada/);
+    assert.doesNotMatch(unscored, /saiu por passou na nota|O plano passou na nota/);
+    // PR recusado não está aberto, e a primeira Verificação não "roda de novo".
+    const t3 = boot(), r3 = t3.ctx.runs.get('4302-leve');
+    r3.state.pull_request = { app: { url: 'https://x/pull/7', status: 'DECLINED' } };
+    const pr = (await t3.open('4302-leve', 'commit')).body;
+    assert.match(pr, /PR recusado/);
+    assert.doesNotMatch(pr, /O PR está aberto/);
+    assert.doesNotMatch((await t3.open(MAIN, 'verify', 'evidencias')).body, /rodando de novo/);
 });
 
 // ---------------------------------------------------------------- AC-06
@@ -273,4 +284,40 @@ test('PR: aceita os formatos que o servidor aceita', () => {
     assert.deepEqual(pr({ id: 5, links: { html: { href: 'https://x/pull-requests/5' } }, state: 'MERGED' }), [['', 5, 'MERGED']]);
     assert.deepEqual(pr({ number: 9, url: 'https://x/pull/9' }), [['', 9, null]]);
     assert.deepEqual(pr(null), []);
+});
+
+test('AC-02: tentativa que parou ou foi repetida não aparece como sucesso', async () => {
+    const r = runOf(MAIN), all = r.state.transcripts || r.transcripts;
+    const own = Object.values(all).flat().filter(x => x.nodeId === 'test').at(-1);
+    assert.ok(own, 'a run de exemplo tem transcrição de Testes');
+    const t = boot(), s = t.ctx.runs.get(MAIN).state, mine = s.transcripts.filter(x => x.nodeId === 'test'), one = mine.at(-1);
+    const later = structuredClone(one), end = Date.parse(one.finishedAt);
+    Object.assign(later, { attempt: one.attempt + 1, finishedAt: new Date(end + 60e3).toISOString() });
+    s.transcripts.splice(s.transcripts.indexOf(one) + 1, 0, later);
+    const outcome = () => S.attempts(t.ctx.runs.get(MAIN), 'test').find(a => a.n === one.attempt).outcome;
+    assert.equal(outcome(), 'again');
+    const h = await t.open(MAIN, 'test', null, one.attempt);
+    assert.match(h.head, /Rodou de novo depois/);
+    assert.match(h.body, /O motivo não é gravado/);
+    assert.doesNotMatch(h.body, /Os testes passaram/);
+    // Com a parada gravada nos eventos, a sessão sai como falha, mas o agente não caiu.
+    one.status = 'failed';
+    s.events.push({ type: 'escalation', node: 'test', ts: one.finishedAt });
+    assert.equal(outcome(), 'wait');
+});
+
+test('conteúdo gravado fora do formato não quebra o modal nem vira nota', async () => {
+    const t = boot(), s = t.ctx.runs.get(MAIN).state;
+    s.review_results.findings = [null]; s.review_results.engineering = null;
+    const h = await t.open(MAIN, 'review');
+    assert.doesNotMatch(h.fig + h.body, /0 de 8|Não deu para mostrar/);
+    const real = t.ctx.api;
+    t.ctx.api = async url => { const d = await real(url); if (url.endsWith('/acceptance')) d.acs[0].evidence[0].result = '<img src=x onerror=alert(1)>'; return d; };
+    assert.doesNotMatch((await t.open(MAIN, 'verify', 'evidencias')).body, /<img/);
+});
+
+test('arquivo escrito por cima não diz quanto foi apagado', () => {
+    const doc = said => ({ conversation: [{ role: 'assistant', content: `[tool_use Write] ${JSON.stringify({ file_path: '/w/a.ts', content: 'x' })}` }, { role: 'tool', content: `[tool_result] ${said}` }] });
+    assert.deepEqual(S.changes(doc('File created successfully at: /w/a.ts')).files.map(f => [f.exact, f.over]), [[true, false]]);
+    assert.deepEqual(S.changes(doc('The file /w/created.ts has been updated')).files.map(f => [f.exact, f.over]), [[false, true]]);
 });

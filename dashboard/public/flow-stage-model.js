@@ -44,7 +44,8 @@
   }
   const coversOf = (s, node) => arr(s.cost_tracking?.nodes?.[node]?.also_covers).filter(n => ORDER.includes(n));
 
-  // Tentativas da etapa. outcome: ok | back (voltou) | crash (a sessão caiu) | wait | null (não dá para saber).
+  // Tentativas da etapa. outcome: ok | back (voltou) | crash (a sessão caiu) | wait (parou e chamou você) |
+  // again (a mesma etapa rodou de novo; o motivo não é gravado) | null (não dá para saber).
   function attempts(r, node) {
     const s = r.state || {}, all = allTranscripts(s), mine = all.filter(t => t.nodeId === node), step = T.steps(s, ORDER).find(x => x.node === node);
     const tr = M.trail(r), station = tr.stations[ORDER.indexOf(node)], covers = new Set([node, ...coversOf(s, node)]);
@@ -56,8 +57,11 @@
       const round = node === 'review' ? arr(s.review_results?.history).filter(h => { const x = at(h?.reviewed_at); return x != null && t.end != null && x <= t.end && (prev == null || x > prev); }).at(-1) || null : null;
       const crashed = t.status === 'failed' && !(last && (r.nodes?.[node] === 'done' || station.state === 'done'));
       const went = next && (ORDER.indexOf(next.nodeId) < ORDER.indexOf(node) || (node === 'plan' && next.nodeId === 'plan'));
-      const outcome = round ? (round.verdict === 'FAIL' ? 'back' : 'ok') : crashed ? 'crash' : went ? 'back'
-        : !last ? 'ok' : station.state === 'waiting' ? 'wait' : station.state === 'done' ? 'ok' : tr.at < station.index ? 'back' : null;
+      // Parada gravada nos eventos entre esta sessão e a seguinte: a transcrição sai como falha, mas o agente não caiu.
+      const until = next ? starts.find(x => x > t.end) ?? next.end : Infinity;
+      const asked = arr(s.events).some(e => { const x = at(e?.ts || e?.at); return e?.type === 'escalation' && covers.has(e.node) && x != null && x >= (start ?? prev ?? t.end) && x <= until; });
+      const outcome = round ? (round.verdict === 'FAIL' ? 'back' : 'ok') : asked && !(last && station.state === 'done') ? 'wait' : crashed ? 'crash' : went ? 'back'
+        : next?.nodeId === node ? 'again' : !last ? 'ok' : station.state === 'waiting' ? 'wait' : station.state === 'done' ? 'ok' : tr.at < station.index ? 'back' : null;
       return { n: t.attempt, outcome, round, empty: !!step?.empty.includes(t.attempt), finishedAt: t.finishedAt || null, startedAt: start == null ? null : new Date(start).toISOString(),
         ms: start == null || t.end == null ? null : t.end - start, messages: num(t.messages), usage: t.tokenUsage || null, usd: num(t.tokenUsage?.cost_usd) };
     });
@@ -87,7 +91,7 @@
   const ordinal = n => `${n}ª`;
   function statusOf(r, { node, state, cur, past, work, settled }) {
     const place = cur ? work.findIndex(a => a.n === cur.n) + 1 : 0;
-    if (past) return cur.empty ? { tone: 'idle', text: 'Parou sem trabalhar' } : cur.outcome === 'back' ? { tone: 'bad', text: `Voltou na ${ordinal(place)} tentativa` } : cur.outcome === 'crash' ? { tone: 'bad', text: `Caiu na ${ordinal(place)} tentativa` } : { tone: 'done', text: `Terminou a ${ordinal(place)} tentativa` };
+    if (past) return cur.empty ? { tone: 'idle', text: 'Parou sem trabalhar' } : cur.outcome === 'back' ? { tone: 'bad', text: `Voltou na ${ordinal(place)} tentativa` } : cur.outcome === 'crash' ? { tone: 'bad', text: `Caiu na ${ordinal(place)} tentativa` } : cur.outcome === 'wait' ? { tone: 'wait', text: `Parou na ${ordinal(place)} tentativa` } : cur.outcome === 'again' ? { tone: 'idle', text: 'Rodou de novo depois' } : { tone: 'done', text: `Terminou a ${ordinal(place)} tentativa` };
     if (state === 'skipped') return { tone: 'idle', text: 'Fora da Run Leve' };
     if (state === 'waiting') return { tone: 'wait', text: 'Esperando você' };
     if (state === 'now') { const live = r.state?.status === 'running' ? at(r.state.node_started_at) : null; return { tone: 'now', text: live == null ? 'Começa no próximo ciclo' : `Rodando há ${M.dur(Math.max(0, Date.now() - live))}` }; }
@@ -103,8 +107,8 @@
     const out = [], pending = new Map();
     for (const m of arr(doc?.conversation)) {
       const text = String(m?.content ?? ''), src = m?.source || 'main';
-      const use = m?.role === 'assistant' ? /^\[tool_use ([^\]]+)\] ([\s\S]*)$/.exec(text) : null, result = m?.role === 'tool' ? /^\[tool_result( ERRO)?\]/.exec(text) : null;
-      if (use) { const { input, whole } = T.inputOf(use[2]), t = { name: use[1], input: input || {}, whole, ok: null, at: m.timestamp || null }; out.push(t); if (!pending.has(src)) pending.set(src, []); pending.get(src).push(t); } else if (result) { const t = (pending.get(src) || []).shift(); if (t) t.ok = !result[1]; }
+      const use = m?.role === 'assistant' ? /^\[tool_use ([^\]]+)\] ([\s\S]*)$/.exec(text) : null, result = m?.role === 'tool' ? /^\[tool_result( ERRO)?\] ?/.exec(text) : null;
+      if (use) { const { input, whole } = T.inputOf(use[2]), t = { name: use[1], input: input || {}, whole, ok: null, said: '', at: m.timestamp || null }; out.push(t); if (!pending.has(src)) pending.set(src, []); pending.get(src).push(t); } else if (result) { const t = (pending.get(src) || []).shift(); if (t) { t.ok = !result[1]; t.said = text.slice(result[0].length, result[0].length + 200); } }
     }
     return out;
   }
@@ -144,11 +148,13 @@
       const file = relPath(t.input.file_path || t.input.notebook_path);
       // Nota e plano da própria run não são código.
       if (/(?:^|\/)memory\/runs\//.test(file)) { own++; continue; }
-      if (!by.has(file)) by.set(file, { file, add: 0, del: 0, exact: true, wrote: false, hunks: [] });
+      if (!by.has(file)) by.set(file, { file, add: 0, del: 0, exact: true, wrote: false, over: false, hunks: [] });
       const f = by.get(file);
       if (!t.whole || t.name === 'NotebookEdit') { f.exact = false; continue; }
       const parts = t.name === 'Write' ? [{ old_string: '', new_string: t.input.content }] : t.name === 'MultiEdit' ? arr(t.input.edits) : [t.input];
       if (t.name === 'Write') f.wrote = true;
+      // Escrito por cima: o que havia antes não fica na transcrição.
+      if (t.name === 'Write' && !/\bfile created\b/i.test(t.said)) { f.exact = false; f.over = true; }
       for (const p of parts) {
         const lines = diffLines(String(p?.old_string ?? ''), String(p?.new_string ?? ''));
         f.add += lines.filter(l => l.k === '+').length; f.del += lines.filter(l => l.k === '-').length;
@@ -199,9 +205,9 @@
     if (!isLast) return { detail: false, verdict: round?.verdict || null, origin: round?.failure_origin || null, at: round?.reviewed_at || null };
     const items = rr.engineering?.items || {}, acs = rr.spec_compliance?.acs || {}, checks = rr.spec_compliance?.checks || {};
     return { detail: true, verdict: rr.verdict || null, origin: rr.failure_origin || null, at: rr.reviewed_at || null,
-      findings: arr(rr.findings).map(f => ({ kind: f.category === 'ENGINEERING' ? `Ponto técnico${POINTS[f.item - 1] ? `: ${POINTS[f.item - 1]}` : ''}` : CATEGORY[f.category] || String(f.category || 'Achado'), ac: f.ac || null, where: f.file ? `${f.file}${f.line ? `, linha ${f.line}` : ''}` : null, expected: f.expected || null, found: f.found || null, action: f.action || null })),
+      findings: arr(rr.findings).filter(f => f && typeof f === 'object').map(f => ({ kind: f.category === 'ENGINEERING' ? `Ponto técnico${POINTS[f.item - 1] ? `: ${POINTS[f.item - 1]}` : ''}` : CATEGORY[f.category] || String(f.category || 'Achado'), ac: f.ac || null, where: f.file ? `${f.file}${f.line ? `, linha ${f.line}` : ''}` : null, expected: f.expected || null, found: f.found || null, action: f.action || null })),
       acs: Object.entries(acs).map(([id, a]) => ({ id, result: a?.result || null, note: a?.evidence || a?.reason || '' })),
-      points: POINTS.map((label, i) => ({ label, result: items[i + 1]?.result || null, note: items[i + 1]?.note || '' })),
+      points: !Object.keys(items).length ? [] : POINTS.map((label, i) => ({ label, result: items[i + 1]?.result || null, note: items[i + 1]?.note || '' })),
       checks: Object.entries(checks).map(([k, c]) => ({ label: CHECKS[k] || k, result: c?.result || null, note: c?.note || '' })) };
   }
   const ORIGIN = { spec_compliance: 'critérios da spec', engineering: 'pontos técnicos', both: 'critérios da spec e pontos técnicos' };
