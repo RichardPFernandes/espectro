@@ -1,10 +1,10 @@
 // Runs de exemplo do modal das etapas, gravadas em disco no formato real: as transcrições passam pelo
 // mesmo conversor e gravador do watcher (scripts/lib/transcript-writer.js). Usado por flow-stage.test.js e
-// run-flow-api.test.js. Para abrir no navegador: node dashboard/flow-stage.fixture.js <pasta vazia>
+// run-flow-api.test.js. Para abrir no navegador: node scripts/lib/flow-stage-fixture.js <pasta vazia>
 const fs = require('node:fs');
 const path = require('node:path');
-const { conversationFromClaudeJsonl, writeTranscriptSync } = require('../scripts/lib/transcript-writer');
-const planScorer = require('../scripts/lib/plan-scorer');
+const { conversationFromClaudeJsonl, writeTranscriptSync } = require('./transcript-writer');
+const planScorer = require('./plan-scorer');
 
 const SPEC = `# Filtro de pedidos por status
 
@@ -141,6 +141,6 @@ function writeRuns(repo, base = Date.now() - 95 * 60000) {
 
 module.exports = { writeRuns, SPEC, PLAN };
 if (require.main === module) {
-  if (!process.argv[2]) { console.error('uso: node dashboard/flow-stage.fixture.js <pasta vazia>'); process.exit(2); }
+  if (!process.argv[2]) { console.error('uso: node scripts/lib/flow-stage-fixture.js <pasta vazia>'); process.exit(2); }
   console.log(`MEMORY_DIR=${writeRuns(path.resolve(process.argv[2])).runs}`);
 }

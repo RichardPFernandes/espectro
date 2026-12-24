@@ -64,7 +64,7 @@ test('sem a matriz do /test, status null: a tela diz "sem prova ainda"', async (
 });
 
 // ---------------------------------------------------------------- modal das etapas
-const { writeRuns } = require('./flow-stage.fixture');
+const { writeRuns } = require('../scripts/lib/flow-stage-fixture');
 test('modal: plano, versões e provas respondem só com a flag, sem caminho da máquina e sem gravar nada', async t => {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-stage-'));
     const { runs } = writeRuns(repo);

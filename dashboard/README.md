@@ -270,7 +270,7 @@ Clicar numa etapa da trilha abre a janela dela: como funciona, o que recebeu, o 
 em abas, com a escolha da tentativa. `←` e `→` trocam de etapa, `1` a `9` trocam de aba e `Esc` fecha.
 Só lê: transcrição, `state.json`, provas do `/test`, plano e versões da spec. Com a etapa rodando, a
 conversa e o custo aparecem quando ela terminar. Runs de exemplo para abrir no navegador:
-`node dashboard/flow-stage.fixture.js <pasta vazia>`.
+`node scripts/lib/flow-stage-fixture.js <pasta vazia>`.
 
 **Detalhe completo** abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
 QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem medição". As contas ficam

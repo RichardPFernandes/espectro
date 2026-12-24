@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const S = require('./public/flow-stage-model.js');
-const { writeRuns } = require('./flow-stage.fixture');
+const { writeRuns } = require('../scripts/lib/flow-stage-fixture');
 const { createDashboard } = require('./server');
 
 const repo = fs.mkdtempSync(path.join(process.env.CLAUDE_JOB_DIR ? path.join(process.env.CLAUDE_JOB_DIR, 'tmp') : os.tmpdir(), 'flow-stage-'));

@@ -3,8 +3,7 @@
 // (padrão desligada). O server.js injeta os leitores dele e o ac-registry.
 const path = require('path');
 const fs = require('fs');
-const planScorer = require('../scripts/lib/plan-scorer');
-const { declaredPaths, declaredAcIds } = require('../scripts/lib/plan-paths');
+const { readPlan, planSteps, planSignature, scorePlan } = require('../scripts/plan-reader');
 
 // AC retirado por SPEC_CHANGE fica na spec com a marca "(removido em …)" (REMOVED_MARK, scripts/lib/spec-authority.js).
 const REMOVED = /\((removid|cancelad|descontinuad)[oa]\s+em\b/i;
@@ -60,31 +59,23 @@ function acceptance(taskId, parsed, matrix) {
     };
 }
 
-// O plano que o portão avaliou: plan.md; em run antiga, handoff.md ou context.md. Mesma escolha de
-// readPlanArtifacts (scripts/readmine-watcher.js), para a assinatura bater.
-function readPlan(dir) {
-    // Só arquivo ausente vira vazio: erro de leitura chega à tela como erro.
-    const read = f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw e; } };
-    const files = ['plan.md', 'handoff.md', 'context.md'].map(file => ({ file, text: read(file) }));
-    return files.find(f => planScorer.extractSteps(f.text).steps.length) || files[1];
-}
 const META = /^\s*[-*]?\s*(?:arquivos?|crit[ée]rios?|acs?|verifica[çc][ãa]o|valida[çc][ãa]o)\s*:/i;
-function planStep(step) {
-    const lines = step.split('\n'), { paths } = declaredPaths(step);
+function planStep({ step, paths, acs }) {
+    const lines = step.split('\n');
     const check = lines.find(l => /^\s*[-*]?\s*verifica[çc][ãa]o\s*:/i.test(l));
     return {
         title: noAbs(lines[0]), text: noAbs(lines.slice(1).filter(l => !META.test(l)).map(l => l.replace(/^\s*[-*]\s+/, '')).join('\n')),
         // declaredPaths tira a barra inicial: sem ela, noAbs não reconhece o caminho da máquina.
-        files: (Array.isArray(paths) ? paths : []).map(p => (new RegExp(`(?<![\\w.~-])/+${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(step) ? short(p) : noAbs(p))), acs: [...declaredAcIds(step)],
+        files: paths.map(p => (new RegExp(`(?<![\\w.~-])/+${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(step) ? short(p) : noAbs(p))), acs,
         check: check ? noAbs(check.replace(/^[^:]*:\s*/, '')) : null,
     };
 }
 // A nota por item não é gravada: só aparece quando a conta refeita é do mesmo plano e dá o mesmo total.
 function plan(taskId, state, dir, spec) {
-    const { file, text } = readPlan(dir), { steps } = planScorer.extractSteps(text);
+    const { file, text } = readPlan(dir), steps = planSteps(text);
     const total = typeof state?.planScore === 'number' ? state.planScore : null;
-    const samePlan = !!state?.planSignature && planScorer.planSignature(text) === state.planSignature;
-    const again = total != null && samePlan && spec ? planScorer.scorePlan(text, spec, { threshold: state.planScoreThreshold }) : null;
+    const samePlan = !!state?.planSignature && planSignature(text) === state.planSignature;
+    const again = total != null && samePlan && spec ? scorePlan(text, spec, { threshold: state.planScoreThreshold }) : null;
     return {
         taskId, file: steps.length ? file : null, steps: steps.map(planStep), total, samePlan,
         threshold: typeof state?.planScoreThreshold === 'number' ? state.planScoreThreshold : null,
