@@ -50,6 +50,13 @@ test('termo sensível só no ticket, ou só no arquivo, não muda o nível', () 
     assert.deepStrictEqual(level({ diff: { changedFiles: ['src/authors.js'] } }), { level: 'leve', reasons: [] });
 });
 
+test('com termo no ticket, nome de arquivo sensível em inglês ou português é risco', () => {
+    const reasons = f => level({ diff: { changedFiles: [f], citesTerm: true } }).reasons;
+    for (const f of ['src/user/PasswordService.js', 'src/passwd.js', 'src/SecretStore.js', 'src/user/CryptoUtil.js', 'src/CredentialStore.js',
+        'src/credenciais.js', 'src/RoleGuard.js', 'src/userRoles.js', 'src/user_role.js', 'src/ROLE_MAP.js', 'src/trocaSenha.js']) assert.deepStrictEqual(reasons(f), [R.TERMO], f);
+    for (const f of ['src/controle.js', 'src/OrderController.js', 'src/scroller.js', 'src/lista.js']) assert.deepStrictEqual(reasons(f), [], f);
+});
+
 test('sem entrada nenhuma: completo', () => {
     assert.strictEqual(L.decideRunLevel().level, 'completo');
     assert.deepStrictEqual(L.ticketReasons(), [R.SEM_TICKET]);

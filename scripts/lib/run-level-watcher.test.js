@@ -86,6 +86,16 @@ test('observe: ticket sem descrição, Run com recusa de QA e git ilegível dão
     assert.deepStrictEqual(levelOf(c.dir), ['completo', ['DIFF_NAO_LIDO']]);
 });
 
+test('observe: termo sensível no ticket só sobe o nível com arquivo de nome sensível no diff', () => {
+    const description = 'Só o gerente pode autorizar o pedido.';
+    const a = setup(92020);
+    implement(92020, { ...a.ticket, description }, ['src/a.js']);
+    assert.deepStrictEqual(levelOf(a.dir), ['leve', []]);
+    const b = setup(92021);
+    implement(92021, { ...b.ticket, description }, ['src/RoleGuard.js']);
+    assert.deepStrictEqual(levelOf(b.dir), ['completo', ['TERMO_SENSIVEL']]);
+});
+
 test('observe: arquivo citado em regra inviolável do consumidor dá completo', () => {
     const yaml = path.join(repo, 'memory', 'project.yaml');
     write(yaml, 'regras_invioláveis:\n  - "Nunca mudar frete.js sem aprovação"\n');

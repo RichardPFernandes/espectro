@@ -35,6 +35,9 @@ const RISK_KINDS = Object.freeze({
 
 // A lista dos sinais não casa "autenticação" nem "autorização"; mudá-la mexeria na PRI-222.
 const LEVEL_TERMS = ['autentic', 'autoriza'];
+// Só no caminho do arquivo: código costuma ter nome em inglês. `role` pede fronteira, senão casa "controle" e "controller".
+const PATH_TERMS = ['password', 'passwd', 'secret', 'crypt', 'credential', 'credencia'];
+const ROLE_IN_PATH = /(?:^|[^A-Za-z])(?:[Rr]ole|ROLE)[sS]?(?![a-z])|[a-z0-9]Roles?(?![a-z])/;
 
 // WATCHER_RUN_LEVEL: off (padrão), observe (classifica e grava sem mudar o caminho) ou on
 // (a Run Leve segue o caminho leve).
@@ -57,6 +60,8 @@ const levelTerms = policy => [...policy.sensitive_terms, ...LEVEL_TERMS];
 function citesSensitiveTerm(ticketText, policy = DEFAULT_POLICY) {
     return mentionsSensitiveTerm(ticketText, levelTerms(policy));
 }
+
+const pathHasSensitiveTerm = (file, policy) => mentionsSensitiveTerm(file, [...levelTerms(policy), ...PATH_TERMS]) || ROLE_IN_PATH.test(file);
 
 /** Motivos que saem do ticket, antes de qualquer código. @param input {requested?, isRecusaQA, ticketText} */
 function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}) {
@@ -88,7 +93,7 @@ function diffReasons({ changedFiles, regras, citesTerm = false, isPlainJava = ()
     };
     const kinds = new Set(files.map(kindOf));
     for (const [kind, reason] of Object.entries(RISK_KINDS)) if (kinds.has(kind)) out.push(reason);
-    if (citesTerm && files.some(f => mentionsSensitiveTerm(f, levelTerms(policy)))) out.push(REASONS.TERMO);
+    if (citesTerm && files.some(f => pathHasSensitiveTerm(f, policy))) out.push(REASONS.TERMO);
     if (!Array.isArray(regras)) out.push(REASONS.SEM_REGRAS);
     else if (files.some(f => findRegraFor(f, regras))) out.push(REASONS.REGRA);
     return out;

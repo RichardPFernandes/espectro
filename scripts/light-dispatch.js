@@ -44,7 +44,7 @@ function conferenceNote({ specPath, delivery, sensitiveTerm = false }) {
         `(${delivery.files.length} arquivo(s): ${delivery.files.join(', ')}). ` +
         `Testes no diff: ${tests.length ? tests.join(', ') : 'nenhum'}. ` +
         (delivery.ignored ? `Ficam fora do commit, pelo .gitignore: ${delivery.ignored.join(', ')}. Se a entrega ou um teste depende de um deles, reprove com --fail. ` : '') +
-        (sensitiveTerm ? 'O ticket cita termo sensível (acesso, senha, token e afins). Se o diff muda quem pode fazer o quê, ou como segredo e dado pessoal são tratados, reprove com --fail e diga onde. ' : '');
+        (sensitiveTerm ? 'O ticket cita termo sensível (permissão, senha, token e afins). Confira com cuidado extra o que o diff muda em permissão, segredo e dado pessoal: o que o ticket pediu não reprova por isso; o que passa do pedido ou está errado, sim, com --fail. ' : '');
 }
 
 /**

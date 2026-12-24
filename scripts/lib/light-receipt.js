@@ -53,7 +53,7 @@ function buildReceipt({ state, matrix }) {
         '## Recibo da Run',
         '',
         '- Nível: Leve. Motivo: o diff não toca área de risco conhecida (regra sem IA, pelo caminho dos arquivos).',
-        ...(state.light?.sensitive_term ? ['- **Atenção:** o ticket cita termo sensível (acesso, senha, token e afins). Confira no diff se ele muda permissão ou trata dado sensível.'] : []),
+        ...(state.light?.sensitive_term ? ['- **Atenção:** o ticket cita termo sensível (permissão, senha, token e afins). Confira no diff se ele muda permissão ou trata dado sensível.'] : []),
         `- Conferência: outra sessão, sem ver o relato da entrega${rework ? `; reprovou ${rework} vez antes de passar` : '; passou na primeira'}.`,
         `- Custo das sessões: ${costText(state.cost_tracking)}.`,
         ...(q ? [`- Pergunta feita à pessoa: ${cell(mask(q.text))}`] : []),
