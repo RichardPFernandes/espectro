@@ -11,21 +11,42 @@ body.flow-open #detail { display: block; padding: 0; overflow: auto; background:
 body.flow-on {
   --fl-lens-1: #B4A9FF; --fl-lens-2: #7C6AF5; --fl-lens-3: #4B3DB0; --fl-term: #070708; --fl-card: #0F0F11;
   --fl-bg: #0A0A0B; --fl-panel: #0D0D0F; --fl-raise: #111113; --fl-hover: #161618; --fl-line: #1C1C1F; --fl-edge: #26262A; --fl-edge2: #3A3A40;
-  --fl-text: #EDEDEF; --fl-text2: #A1A1AA; --fl-text3: #8A8A93;
+  --fl-ctl: #6B6B75; --fl-text: #EDEDEF; --fl-text2: #A1A1AA; --fl-text3: #8A8A93;
   --fl-vi: #7C6AF5; --fl-vi-btn: #6A57E8; --fl-vi-bg: #1B1833; --fl-vi-text: #B4A9FF;
   --fl-ok: #4CB782; --fl-ok-bg: #12261C; --fl-am: #E5A13A; --fl-am-text: #F0C27A; --fl-am-bg: #1E170C; --fl-am-edge: #5A4218; --fl-am-ink: #1A1205; --fl-red: #E5484D; --fl-red-text: #FF8A8E;
 }
 :root[data-theme="light"] body.flow-on {
   --fl-lens-1: #A79BFF; --fl-term: #FFFFFF; --fl-card: #FFFFFF;
   --fl-bg: #FFFFFF; --fl-panel: #FAFAFB; --fl-raise: #F4F4F6; --fl-hover: #EDEDF1; --fl-line: #E8E8EC; --fl-edge: #D9D9DF; --fl-edge2: #B9B9C2;
-  --fl-text: #18181B; --fl-text2: #4B4B55; --fl-text3: #63636E;
+  --fl-ctl: #7C7C87; --fl-text: #18181B; --fl-text2: #4B4B55; --fl-text3: #63636E;
   --fl-vi: #6A57E8; --fl-vi-btn: #5B47DB; --fl-vi-bg: #EFECFF; --fl-vi-text: #4B38C4;
   --fl-ok: #1F7A4D; --fl-ok-bg: #E4F5EC; --fl-am: #B86E00; --fl-am-text: #8A5200; --fl-am-bg: #FFF6E5; --fl-am-edge: #E9C98C; --fl-am-ink: #FFFFFF; --fl-red: #C62A2F; --fl-red-text: #B4232A;
 }
 
+/* Texto violeta sobre fundo violeta: o tom claro, que passa em contraste. */
+body.flow-on :is(.ev-badge.c-node_start, .spec-badge, .seg-ctl button[aria-pressed="true"], .tk-status-signal) { color: var(--fl-vi-text); }
+
 /* Moldura (Sidebar e StatusBar do canvas): preto neutro, 232 px, itens de 32 px. */
 body.flow-on { --rail-width: 232px; }
-/* O fundo das outras telas acompanha a moldura; o desenho delas não muda. */
+/* As outras telas usam as cores da moldura: azul vira o violeta e o cinza fica neutro. O desenho delas não muda.
+   --signal, --bar, --idle e --ph* são apelidos resolvidos no :root (theme.css): por isso entram de novo aqui. */
+body.flow-on {
+  --text: var(--fl-text); --text-secondary: var(--fl-text2); --muted: var(--fl-text3); --ink: var(--fl-text); --ink-2: var(--fl-text2); --faint: var(--fl-text3);
+  --accent: var(--fl-vi); --on-accent: var(--fl-bg); --signal: var(--fl-vi); --signal-soft: var(--fl-vi-bg); --bar: var(--fl-vi);
+  --link: var(--fl-vi-text); --link-hover: var(--fl-text); --raised: var(--fl-vi-bg); --surface-hover: var(--fl-hover); --sunken: var(--fl-term);
+  --border-control: var(--fl-ctl); --border-control-active: var(--fl-vi-text); --edge: var(--fl-ctl); --c-252a3d: var(--fl-edge);
+  --state-running: var(--fl-vi); --state-running-fg: var(--fl-vi-text); --state-running-bg: var(--fl-vi-bg);
+  --state-queued: var(--fl-edge2); --idle: var(--fl-edge2); --state-queued-fg: var(--fl-text2); --state-queued-bg: var(--fl-line);
+  --heat-1: var(--fl-line); --heat-2: #241F47; --heat-3: #3B3282; --heat-4: #6A57E8; --heat-5: #B4A9FF; --ph0: #241F47; --ph1: #3B3282; --ph2: #6A57E8; --ph3: #B4A9FF;
+  /* Azuis e cinzas azulados do desenho antigo (prisma-theme.css, --c-*): fundos, bordas e texto sobre o botão. */
+  --c-0c1020: var(--fl-bg); --c-0b1020: var(--fl-bg);
+  --c-0f1219: var(--fl-card); --c-0e1118: var(--fl-card); --c-0b0d13: var(--fl-term); --c-1d2232: var(--fl-line); --c-1c2130: var(--fl-line); --c-1f2433: var(--fl-line);
+  --c-2e3448: var(--fl-edge); --c-3a4870: var(--fl-edge2); --c-4a5170: var(--fl-edge2);
+}
+:root[data-theme="light"] body.flow-on { --heat-2: #E0DBFB; --heat-3: #BDB3F5; --heat-4: #6A57E8; --heat-5: #3E2EA6; --ph0: #E0DBFB; --ph1: #BDB3F5; --ph2: #6A57E8; --ph3: #3E2EA6; }
+/* Fases da linha do tempo. Só aqui: no grafo e nos avatares esses azuis separam categorias. */
+body.flow-on :is(.rv-timeline, .ph0, .ph1, .ph2, .ph3) { --c-2b3f70: #3B3282; --c-4467b8: #6A57E8; --c-7da4ff: #9A8CFA; --c-c4d6ff: #D8D2FF; }
+:root[data-theme="light"] body.flow-on :is(.rv-timeline, .ph0, .ph1, .ph2, .ph3) { --c-2b3f70: #BDB3F5; --c-4467b8: #4B38C4; --c-7da4ff: #7C6AF5; --c-c4d6ff: #4B4B55; }
 body.flow-on { --rail: var(--fl-bg); --ground: var(--fl-bg); --bg: var(--fl-bg); --surface: var(--fl-raise); --border: var(--fl-edge); --divider: var(--fl-line); --line: var(--fl-edge); --line-soft: var(--fl-line); }
 body.flow-on :is(.app-nav, .topbar, .statusbar, #runsStatus) {
   --rail: var(--fl-bg); --border: var(--fl-line); --text: var(--fl-text); --text-secondary: var(--fl-text2); --muted: var(--fl-text3);
@@ -46,7 +67,9 @@ body.flow-on .nav-item svg { width: 16px; height: 16px; stroke-width: 1.75; }
 body.flow-on .nav-item[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--fl-vi); font-weight: 400; }
 body.flow-on .nav-item[aria-selected="true"] svg { stroke: currentColor; }
 body.flow-on .nav-item .nav-count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--fl-am); color: var(--fl-am-ink); font-family: inherit; text-align: center; font-variant-numeric: tabular-nums; }
+:root[data-theme="light"] body.flow-on .nav-item .nav-count { background: var(--fl-am-text); }
 body.flow-on .fl-nav-h { margin: 16px 8px 4px; font-size: 12px; line-height: 20px; color: var(--fl-text3); }
+@media (max-width: 820px) { body.flow-on .fl-nav-h, body.flow-on .fl-live-runs { flex: 0 0 100%; min-width: 0; box-sizing: border-box; } body.flow-on .fl-live-runs > .fl-nav-h { flex: none; } }
 body.flow-on .fl-nav-more { margin: 2px 8px; font-size: 12px; color: var(--fl-text3); }
 body.flow-on .fl-live-runs { display: flex; flex-direction: column; }
 body.flow-on .fl-live-run { min-height: 30px; }
@@ -56,9 +79,10 @@ body.flow-on .fl-live-run > span { min-width: 0; overflow: hidden; text-overflow
 .fl-live-run i.wait { background: var(--fl-am); }
 /* Pé do menu: o watcher foi para o rodapé (o painel dele continua o mesmo). */
 body.flow-on .nav-foot { padding-top: 10px; border-top: 1px solid var(--fl-line); }
-body.flow-on :is(.wctl-chip, .whb) { display: none; }
+body.flow-on .wctl-chip { display: none; }
 body.flow-on .cfg-btn { min-height: 32px; padding: 0 8px; border-radius: 6px; }
-body.flow-on .cfg-state { min-width: 0; font-family: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+/* O estado (erros, avisos) aparece inteiro; quem encurta é o rótulo. */
+body.flow-on .cfg-state { flex: 0 0 auto; max-width: 100px; font-family: inherit; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 body.flow-on :is(.statusbar, #runsStatus) { gap: 20px; padding: 0 14px; --rail: var(--fl-panel); font-family: var(--sans); font-size: 12px; font-variant-numeric: tabular-nums; }
 /* Um rodapé só: o da lista de runs repetia o estado do watcher. */
 body.flow-on:is([data-view="runs"], [data-view="quadro"], [data-view="tabela"], [data-view="timeline"]) #runsStatus { display: none; }
@@ -69,6 +93,13 @@ body.flow-on .sb-watcher:not([hidden]) { display: inline-block; cursor: pointer;
 body.flow-on .sb-watcher:hover { color: var(--fl-text); }
 body.flow-on .sb-watcher::first-letter { text-transform: uppercase; }
 body.flow-on .sb-watcher i { display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px; }
+/* Rodapé próprio da tela (atalhos e contagem): mesma letra do comum, que fica logo abaixo. */
+body.flow-on :is([class*="-statusbar"], footer.tk-status, .wr-status, .pat-status, .rd-status) { gap: 20px; padding: 0 14px; background: var(--fl-bg); font-family: var(--sans); font-size: 12px; font-weight: 400; border-radius: 0; font-variant-numeric: tabular-nums; }
+/* Os botões do topo ficam à direita quando quebram de linha (visões de Runs) e onde a tela não tem busca. */
+body.flow-on:is([data-view="comparar"], [data-view="roteamento"], .onboarding) .topbar > .topbar-right.topbar-right { margin-left: auto; }
+@media (max-width: 1820px) { body.flow-on:is([data-view="runs"], [data-view="quadro"], [data-view="tabela"], [data-view="timeline"]):not(.run-open) .topbar > .topbar-right.topbar-right { margin-left: auto; } }
+/* Saúde do watcher dentro do painel que o rodapé abre. */
+body.flow-on .wctl-panel > .whb { padding: 12px 20px; }
 #flStatus { display: contents; }
 .statusbar .fl-sb-issue { flex: none; color: var(--fl-red-text); }
 .fl-sb-issue summary { cursor: pointer; }
@@ -76,6 +107,10 @@ body.flow-on .sb-watcher i { display: inline-block; width: 6px; height: 6px; mar
 .fl-sb-cost { margin-left: auto; flex: none; }
 body.flow-on .fl-sb-cost ~ .sb-keys, body.flow-on #flStatus ~ .sb-keys { margin-left: 0; font-family: inherit; }
 @media (max-width: 1100px) { body.flow-on #helpBtn { display: none; } }
+/* Tela estreita: o rodapé quebra de linha, para o aviso do watcher não sair da tela. */
+@media (max-width: 820px) { body.flow-on #appStatus { height: auto; min-height: 28px; flex-wrap: wrap; gap: 4px 16px; padding: 6px 14px; } }
+/* O detalhe da run tem os atalhos dele. */
+body.flow-on .app-main:has(.rd-status) > #appStatus #helpBtn { display: none; }
 
 .fl { min-height: 100%; display: flex; flex-direction: column; color: var(--fl-text); font-size: 13px; line-height: 20px; font-feature-settings: normal; }
 .fl *, .fl *::before { box-sizing: border-box; }

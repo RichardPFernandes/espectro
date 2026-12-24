@@ -187,6 +187,7 @@
     $('crumbView').textContent = (items.find(([k]) => k === cur) || [, 'Runs'])[1];
     renderRunViews();
     renderStatusKeys();
+    window.FlowShell?.paintStatus();
   }
   // Atalhos à direita do rodapé de status (#helpBtn abre a ajuda completa). Só atalhos que existem
   // (ux.js, refresh.js, index.html); telas com rodapé próprio escondem o rodapé comum.

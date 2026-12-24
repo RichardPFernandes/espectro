@@ -56,6 +56,7 @@
   async function load() {
     try { h = await api('/api/watcher/health'); err = null; } catch (e) { err = e.message; }
     paint();
+    window.FlowShell?.paintStatus(); // o aviso do rodapé não espera a próxima volta
   }
 
   setInterval(() => {

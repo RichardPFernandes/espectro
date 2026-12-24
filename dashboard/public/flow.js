@@ -666,11 +666,14 @@
 
   // Flag desligada, erro HTTP ou sem rede: o detalhe de sempre continua.
   async function probe() {
+    let shell = true; // a moldura nova é a padrão; só o servidor a desliga
     try {
       const res = await fetch('/api/run-flow', { cache: 'no-store' });
-      on = res.ok && (await res.json()).enabled === true;
+      const flags = res.ok ? await res.json() : {};
+      on = flags.enabled === true; shell = flags.shell !== false;
     } catch { on = false; }
-    window.FlowShell?.set(on);
+    window.FlowShell?.set(on || shell); // as telas novas usam as cores da moldura
+    if (on) window.Views?.refresh(); // o menu passa a contar pelas telas novas
     if (on && runOpen && runs.get(selected)) renderDetail();
     return on;
   }

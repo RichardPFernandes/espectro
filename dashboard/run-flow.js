@@ -25,7 +25,7 @@ function acceptance(taskId, parsed, matrix) {
 function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry }) {
     const on = () => env.PRISMA_RUN_FLOW === 'on';
     // A página pergunta a cada carga: desligada, responde 200 `{enabled:false}` (um 4xx reprovaria o /verify-ui).
-    app.get('/api/run-flow', (req, res) => res.json({ enabled: on() }));
+    app.get('/api/run-flow', (req, res) => res.json({ enabled: on(), shell: env.PRISMA_NEW_SHELL !== 'off' }));
     app.get('/api/runs/:taskId/acceptance', (req, res) => {
         if (!on()) return res.status(404).json({ error: 'not found' });
         const run = withRun(req, res);

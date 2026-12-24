@@ -271,8 +271,11 @@ QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem mediç�
 em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`; as linhas do
 terminal, em `public/flow-term.js`.
 
-A moldura do dashboard também muda (`public/flow-shell.js`): menu neutro com as runs que rodam ou
-esperam, e rodapé com o estado do watcher. Clique nele para iniciar, parar ou ver o log.
+### Menu e rodapé
+
+O menu e o rodapé (`public/flow-shell.js`) valem em todas as telas, sem ligar nada: o menu mostra as
+runs que rodam ou esperam você, e o rodapé, o estado do watcher. Clique no estado para iniciar, parar,
+ver a saúde ou o log. `PRISMA_NEW_SHELL=off` volta ao menu e às cores antigas.
 
 ## Transcrições por nó (post-mortem)
 
@@ -636,7 +639,7 @@ Por baixo, é `scripts/watcher-manager.js`:
 | GET  | `/api/runs` | Lista resumida (status, nó, grafo, `state` redigido). |
 | GET  | `/api/runs/:taskId` | Resumo + `state` + `context` (context.md completo). |
 | GET  | `/api/runs/:taskId/transcript/:nodeId` | Transcrição do nó (aba **Transcrições**): `:nodeId` = `verify` (última tentativa, ou `?attempt=N`) ou `verify-2`. `{ taskId, nodeId, attempt, attempts[], path, sizeBytes, metadata, conversation: [{ role, content, timestamp }] }`, lê `.json` ou `.json.gz`, redigido. Lista de `state.transcripts[]` (fallback `transcripts/index.json`). 404 sem transcrição/run, 400 `nodeId` ou `path` inválido. |
-| GET  | `/api/run-flow` | `{ enabled }`: se `PRISMA_RUN_FLOW=on`. Sempre 200. |
+| GET  | `/api/run-flow` | `{ enabled, shell }`: se `PRISMA_RUN_FLOW=on` e se a moldura nova vale (`PRISMA_NEW_SHELL` diferente de `off`). Sempre 200. |
 | GET  | `/api/runs/:taskId/acceptance` | Critérios ativos da spec com o resultado do `/test`: `{ taskId, stale, generatedAt, acs: [{ id, text, status, justification, evidence: [{ description, type, result }] }] }`, redigido. `status: null` = sem prova ainda. 404 com `PRISMA_RUN_FLOW` desligada. |
 | GET  | `/api/runs/:taskId/log?lines=N` | Últimas N linhas do context.md (padrão 100, máx 5000). |
 | POST | `/api/runs/:taskId/message` | `{ "message": "..." }`, appenda em human-input.md. |
