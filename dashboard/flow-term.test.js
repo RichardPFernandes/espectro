@@ -87,10 +87,17 @@ test('âmbar para comando bloqueado ou sem arquivo; vermelho só para teste e bu
     assert.equal(look('ls', '')[1], 'sem saída');
 });
 
+test('karma: o nome do teste que falhou aparece, não o progresso repetido', () => {
+    const progress = Array.from({ length: 9 }, (_, i) => `Chrome (Linux): Executed ${i + 1} of 9 (1 FAILED)`).join('\r');
+    assert.deepEqual(run('npx ng test', `Chrome (Linux) Carrinho soma FAILED\n${progress}`), ['bad', '1 de 9 falhou', ['Chrome (Linux) Carrinho soma FAILED']]);
+    assert.ok(run('npx ng test', progress)[2].length, 'só o progresso: ele ainda explica a falha');
+});
+
 test('falha lida de um log aparece, sem fingir que é a conta do comando', () => {
     assert.deepEqual(run("grep -nE 'ERROR|FAIL' target/build.log | head -20", '140:[ERROR]   PedidoTest.soma:45 expected 2\n141:[ERROR]   PedidoTest.x:50 expected 3\n150:[ERROR] Re-run Maven using -X'),
         ['bad', 'log com 2 linhas de erro', ['PedidoTest.soma:45 expected 2', 'PedidoTest.x:50 expected 3']]);
     assert.deepEqual(look('tail -2 karma.log', 'Chrome (Linux) Carrinho soma FAILED\nChrome (Linux): Executed 9 of 9 (2 FAILED)'), ['bad', 'log com teste que falhou']);
+    assert.deepEqual(look('tail -1 build.log', '[INFO] BUILD FAILURE'), ['bad', 'log com build que falhou']);
     assert.deepEqual(look('grep "Tests run" x.log', 'Tests run: 3, Failures: 0, Errors: 0'), ['', '1 linha']);
 });
 

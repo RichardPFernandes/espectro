@@ -154,10 +154,10 @@
     let keys = [];
     if (tests?.failed || build || logged) {
       line.tone = 'bad';
-      line.sum = line.reads ? (logged && !tests?.failed ? `log com ${plural(logged, 'linha', 'linhas')} de erro` : 'log com teste que falhou')
+      line.sum = line.reads ? (logged && !tests?.failed ? `log com ${plural(logged, 'linha', 'linhas')} de erro` : tests?.failed ? 'log com teste que falhou' : 'log com build que falhou')
         : tests?.failed ? (tests.fail != null ? `${tests.fail} de ${tests.pass + tests.fail} ${tests.fail === 1 ? 'falhou' : 'falharam'}` : 'há teste que falhou') : 'build falhou';
       // O que o resumo da linha já diz não se repete, a não ser que seja só isso.
-      const told = errs.filter(l => !/BUILD FAILURE|Tests run:|Failed to execute goal|^(?:# |ℹ )?fail \d|There are test failures|^\[ERROR\]\s+(?:Failures|Errors):\s*$/.test(l.t.trim().replace(GREP, '')));
+      const told = errs.filter(l => !/BUILD FAILURE|Tests run:|Executed \d+ of \d+|Failed to execute goal|^(?:# |ℹ )?fail \d|There are test failures|^\[ERROR\]\s+(?:Failures|Errors):\s*$/.test(l.t.trim().replace(GREP, '')));
       keys = told.length ? told : errs;
     } else if (error) {
       const head = real.slice(0, 5), blocked = head.find(l => BLOCKED.test(l.t)), missing = real.find(l => MISSING.test(l.t));
