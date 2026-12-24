@@ -11,11 +11,12 @@ Escreva um ticket para levar ao código a tela desenhada no `.html` do pedido (a
 sessão vai implementar só com esse ticket. Ele precisa ter critérios de aceite (`- AC-01: …`), a imagem de referência e a
 lista do que o desenho mostra e o projeto ainda não faz ou não grava. Não mude código.
 
-- **Antes:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" desenho <arquivo.html>` lista as partes da tela, que o ticket
-  cita uma a uma. Se faltar arquivo do desenho ou o script sair com 2, diga o motivo e pare: não crie nem edite o desenho.
+- **Antes:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" desenho <arquivo.html>` lista as partes, os textos e os botões da
+  tela; não precisa ler o `.html` inteiro. O ticket cita cada parte. Se faltar o `.html`, o `.png` ou o `origem.json`
+  (o script avisa `sem origem.json` e sai com 0), ou se ele sair com 2, diga o motivo e pare: não crie nem edite o desenho.
   Pasta com mais de uma tela e pedido que não diz qual: pergunte.
-- **Onde:** `TICKET.md`, na pasta acima da pasta do desenho, com a forma abaixo. Se já houver um lá, de outro trabalho,
-  não mexa nele: use `TICKET-<tela>.md`.
+- **Onde:** `TICKET.md`, na pasta acima da pasta do desenho, com a forma abaixo e os critérios já escritos com a sua recomendação.
+  Se já houver um lá, de outro trabalho, não mexa nele: use `TICKET-<tela>.md`.
 - **Depois:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" conferir <TICKET.md>`, e corrija até sair 0.
 - **Fim:** até 8 linhas com o caminho do ticket, o que do desenho fica de fora, as decisões com a sua recomendação e, na
   última, `ESPERANDO APROVAÇÃO`. Se a pessoa pedir ajuste, mude o ticket e confira de novo. A aprovação é dela: rodar

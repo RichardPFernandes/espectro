@@ -38,9 +38,9 @@ A conferência grava em `.espectro/`, que o git ignora. Nenhuma das skills faz c
 - A `conferir` empatou com a revisão comum em 24/12/2026: 21 e 22 de 24 defeitos plantados. Em mudança de risco, rode
   também uma revisão.
 - `planejar`: a versão de seis passos foi medida duas vezes em 24/12/2026, em três telas, contra um pedido simples de um
-  parágrafo, e não compensou. Nas duas avisou 13 de 14 faltas, como o pedido simples. Custou USD 1,16 e, corrigida,
-  USD 1,41 por ticket, contra 1,31. Nas duas errou em duas telas, inclusive dando por não gravado um dado que é gravado.
-  Por isso a skill virou o pedido simples, com o modelo do ticket e o `ticket.js`. **Essa mistura não foi medida.** Ao
-  aprovar um ticket, desconfie de cada "não é gravado".
+  parágrafo, que rodou uma vez: 13 de 14 faltas avisadas, por USD 1,31 por ticket. A skill avisou 13 nas duas. Na
+  primeira custou USD 1,16 e compensou por pouco; corrigida, custou USD 1,41 e não compensou. Nas duas errou em duas
+  telas, inclusive dando por não gravado um dado que é gravado. Por isso virou o pedido simples, com o modelo do ticket
+  e o `ticket.js`. **Essa mistura não foi medida.** Ao aprovar um ticket, desconfie de cada "não é gravado".
 - Arquivo que o `.gitignore` esconde não aparece na conferência.
 - Mudou o texto de uma skill? A medida deixa de valer para ela.
