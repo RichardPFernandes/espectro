@@ -253,6 +253,11 @@ test('tempo e custo: só com medição; a curva some quando a soma não bate com
     assert.equal(t.work + t.you + t.rest, t.total);
     assert.equal(M.timeSplit({ ...run, state: { ...run.state, started_at: null } }), null);
     assert.equal(M.timeSplit({ ...run, state: { ...run.state, cost_tracking: null } }).work, null);
+    assert.equal(M.timeSplit({ ...run, state: { ...run.state, cost_tracking: { totals: { duration_ms: 0 } } } }).work, null);
+    // Parada sem fim gravado: a espera não vira 0%.
+    const lost = M.timeSplit({ ...run, state: { ...run.state, events: [{ ts: min(50), type: 'churn_escalation' }] } });
+    assert.equal(lost.you, null);
+    assert.equal(lost.work + lost.rest, lost.total);
     assert.deepEqual(M.costCurve(run, 6).map(p => p.usd), [2, 5, 6]);
     assert.equal(M.costCurve(run, 9), null);
 });

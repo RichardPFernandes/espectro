@@ -30,15 +30,20 @@
   function statusHtml() {
     const list = visible();
     const now = list.filter(r => r.status === 'running').length, wait = waiting();
-    const cost = RunListModel.kpis(list).cost7, issue = document.querySelector('#whb .whb-issues');
-    return `<span>${now} rodando · ${wait} esperando você</span>${issue ? `<button type="button" class="fl-sb-issue" data-fl-sb="watcher" title="${esc(issue.title)}">${esc(issue.textContent.trim())}</button>` : ''}
+    const cost = RunListModel.kpis(list).cost7, bad = window.WatcherHealth?.problems() || [];
+    return `<span>${now} rodando · ${wait} esperando você</span>${bad.length ? `<details class="fl-sb-issue"><summary>${bad.length === 1 ? '1 problema' : `${bad.length} problemas`} no watcher</summary><ul>${bad.map(b => `<li>${esc(b)}</li>`).join('')}</ul></details>` : ''}
       <span class="fl-sb-cost">${cost == null ? 'Custo em 7 dias sem medição' : `Custo em 7 dias ${esc(fmtUsd(cost))}`}</span>`;
   }
   function paintStatus() {
     const el = $('flStatus');
     if (!on || !el) return;
     const html = statusHtml();
-    if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+    if (el.dataset.html === html) return;
+    const old = el.querySelector?.('details'), open = old?.open, focused = !!old?.contains(document.activeElement);
+    el.dataset.html = html; el.innerHTML = html;
+    const now = el.querySelector?.('details');
+    if (now && open) now.open = true;
+    if (now && focused) now.querySelector('summary').focus();
   }
 
   function set(value) {
@@ -48,8 +53,8 @@
     const mark = document.querySelector('.app-brand svg');
     if (mark) { if (on) oldMark = mark.outerHTML; mark.outerHTML = on ? LENTE : oldMark; }
     const sb = $('sbWatcher');
-    if (on) { sb?.setAttribute('role', 'button'); sb?.setAttribute('tabindex', '0'); sb?.setAttribute('aria-label', 'Abrir o controle do watcher'); }
-    else for (const a of ['role', 'tabindex', 'aria-label']) sb?.removeAttribute(a);
+    if (on) { sb?.setAttribute('role', 'button'); sb?.setAttribute('tabindex', '0'); sb?.setAttribute('title', 'Abrir o controle do watcher'); }
+    else for (const a of ['role', 'tabindex', 'title']) sb?.removeAttribute(a);
     if (on && !$('flStatus')) {
       $('sbWatcher')?.insertAdjacentHTML('afterend', '<span id="flStatus"></span>');
       setInterval(() => { if (!document.hidden) paintStatus(); }, 5000);
@@ -60,7 +65,7 @@
 
   // O cartão do watcher sai do menu: o rodapé abre o mesmo painel (iniciar, parar, log).
   const openWatcher = e => { e.stopPropagation(); $('wctlChip')?.click(); };
-  $('appStatus')?.addEventListener('click', e => { if (on && e.target.closest('#sbWatcher, [data-fl-sb="watcher"]')) openWatcher(e); });
+  $('appStatus')?.addEventListener('click', e => { if (on && e.target.closest('#sbWatcher')) openWatcher(e); });
   $('sbWatcher')?.addEventListener('keydown', e => { if (on && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openWatcher(e); } });
   $('tabs')?.addEventListener('click', e => { const b = e.target.closest('[data-fl-run]'); if (b) { window.Views.openRun(b.dataset.flRun); openRunDetail(); } });
 

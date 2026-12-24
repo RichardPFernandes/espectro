@@ -254,10 +254,13 @@
   function timeSplit(r, now = Date.now()) {
     const from = ms(stateOf(r).started_at), open = !isDone(r), to = open ? now : ms(r.updatedAt);
     if (from == null || to == null || to <= from) return null;
-    const total = to - from, t = stateOf(r).cost_tracking?.totals?.duration_ms, work = typeof t === 'number' ? Math.min(t, total) : null;
-    const known = waits(r, now).filter(w => w.ms != null);
-    const you = Math.min(total - (work || 0), known.reduce((a, w) => a + w.ms, 0));
-    return { total, work, you, rest: work == null ? null : total - work - you, open };
+    const total = to - from, t = stateOf(r).cost_tracking?.totals?.duration_ms;
+    // O acumulador nasce em 0: zero aqui é duração que ninguém mediu.
+    const work = typeof t === 'number' && t > 0 ? Math.min(t, total) : null;
+    const list = waits(r, now), known = Math.min(total - (work || 0), list.reduce((a, w) => a + (w.ms || 0), 0));
+    // Uma parada sem fim gravado deixa a sua parte sem medição: o que se sabe dela fica no resto.
+    const you = list.some(w => w.ms == null) ? null : known;
+    return { total, work, you, rest: work == null ? null : total - work - (you || 0), open };
   }
   // Custo acumulado por tentativa. null se faltar hora ou custo em alguma, ou se a soma não bater com o total.
   function costCurve(r, total) {

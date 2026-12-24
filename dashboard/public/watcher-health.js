@@ -65,5 +65,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   load();
 
-  window.WatcherHealth = { load };
+  // Rodapé da moldura nova (flow-shell.js): os problemas, um por item.
+  window.WatcherHealth = { load, problems: () => (err ? [`Health-check indisponível: ${err}`] : h?.issues || []) };
 })();

@@ -57,3 +57,20 @@ test('html: escapa o texto da run antes de dar negrito e código', () => {
     assert.doesNotMatch(html, /<img|<x>|<y>|<code><b>/);
     assert.match(html, /<b>&#60;img onerror=x&#62;<\/b> <code>&#60;b&#62;<\/code>/);
 });
+
+test('saída com linhas repetidas: a conta do que ficou escondido soma as repetições', () => {
+    const out = [...Array.from({ length: 6 }, (_, i) => `a${i}`), ...Array(50).fill('igual'), ...Array.from({ length: 12 }, (_, i) => `b${i}`)];
+    const lines = T.fromTranscript({ conversation: [null, use('Bash', { command: 'x' }), result(out.join('\n'))] }).filter(l => l.out);
+    assert.equal(lines.reduce((a, l) => a + (l.n || l.times || 1), 0), out.length);
+});
+
+test('linha gigante não trava a tela', () => {
+    const big = 200000, start = Date.now();
+    for (const text of [`a${' '.repeat(big)}b`, `${'-'.repeat(big)}x`, `${' '.repeat(big)}x`, `| ${'- '.repeat(big / 2)}x`]) {
+        const lines = T.fromLog([`2026-01-02T10:00:00Z [claude] ${text}`]);
+        assert.ok(lines.every(l => l.t.length <= 2100));
+        T.fromTranscript({ conversation: [use('Bash', { command: 'x' }), result(text)] });
+        T.html(lines, String);
+    }
+    assert.ok(Date.now() - start < 1500, `${Date.now() - start} ms`);
+});

@@ -4,11 +4,13 @@
 // Script clássico (window.FlowTerm) e módulo CommonJS (flow-term.test.js).
 (root => {
   'use strict';
-  const OUT_MAX = 14, OUT_HEAD = 5, LINE_MAX = 400, LINES_MAX = 600;
+  const OUT_MAX = 14, OUT_HEAD = 5, LINE_MAX = 400, LINES_MAX = 600, RAW_MAX = 2000;
   // eslint-disable-next-line no-control-regex
   const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
   const cut = (s, n = LINE_MAX) => (s.length > n ? `${s.slice(0, n)}…` : s);
-  const clean = s => String(s ?? '').replace(ANSI, '').replace(/\r/g, '').replace(/\s+$/, '');
+  const clean = s => String(s ?? '').replace(ANSI, '').replace(/\r/g, '').trimEnd();
+  // Linha gigante (log sem limite) é cortada antes de qualquer regex.
+  const splitLines = s => clean(s).split('\n').map(l => cut(l, RAW_MAX).trimEnd());
 
   // Saída de comando: npm, node --test, vitest, jest, maven, compilador.
   function kindOf(text) {
@@ -27,13 +29,12 @@
   function proseLines(text, at) {
     const out = [];
     let fence = false;
-    for (const raw of clean(text).split('\n')) {
-      const line = clean(raw);
+    for (const line of splitLines(text)) {
       if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
       if (fence) { out.push({ k: kindOf(line) === 'blank' ? 'blank' : 'code', t: line, at }); continue; }
       if (!line.trim()) { out.push({ k: 'blank', t: '', at }); continue; }
       const head = /^\s*#{1,6}\s+(.*)$/.exec(line), item = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
-      if (/^\s*\|?\s*:?-{2,}[-|: ]*$/.test(line)) continue;
+      if (/^[\s|:-]+$/.test(line) && line.includes('--')) continue;
       if (head) out.push({ k: 'head', t: head[1], at });
       else if (item) out.push({ k: 'item', t: item[2], at, in: Math.min(3, item[1].length >> 1) });
       else if (/^\s*\|.*\|\s*$/.test(line)) out.push({ k: 'item', t: line.trim().slice(1, -1).split('|').map(c => c.trim()).filter(Boolean).join(' · '), at });
@@ -47,6 +48,8 @@
     const parts = String(p || '').split('/').filter(Boolean);
     return parts.length > 4 ? `…/${parts.slice(-4).join('/')}` : String(p || '');
   }
+  // Linhas de verdade por trás de uma linha da tela: resumo (n) e repetição (times) contam todas.
+  const realCount = lines => lines.reduce((a, l) => a + (l.n || l.times || 1), 0);
   const lineCount = s => (s ? String(s).replace(/\n$/, '').split('\n').length : 0);
   // O JSON da ferramenta é cortado em 20 mil caracteres: sem parse, pega só o campo pedido.
   function inputOf(json) {
@@ -73,12 +76,12 @@
   }
   // Saída longa: começo e fim, com a conta do meio. Linha de falha do meio não some.
   function outputLines(text, failed, at) {
-    const all = clean(text).split('\n').map(clean).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), at, out: true }));
+    const all = splitLines(text).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), at, out: true }));
     if (failed && !all.some(l => l.k === 'err') && all.length) all[0].k = 'err';
     const lines = fold(all);
     if (lines.length <= OUT_MAX) return lines;
     const tail = OUT_MAX - OUT_HEAD, mid = lines.slice(OUT_HEAD, -tail), errs = mid.filter(l => l.k === 'err').slice(0, 6);
-    const hidden = mid.filter(l => !errs.includes(l)).reduce((a, l) => a + (l.n || 1), 0);
+    const hidden = realCount(mid.filter(l => !errs.includes(l)));
     return [...lines.slice(0, OUT_HEAD), ...errs, { k: 'more', t: `mais ${hidden} linhas`, n: hidden, at, out: true }, ...lines.slice(-tail)];
   }
 
@@ -100,13 +103,18 @@
     }
     return out;
   }
-  const limit = lines => (lines.length > LINES_MAX ? [{ k: 'more', t: `${lines.length - LINES_MAX} linhas antes destas`, n: lines.length - LINES_MAX }, ...lines.slice(-LINES_MAX)] : lines);
+  function limit(lines) {
+    if (lines.length <= LINES_MAX) return lines;
+    const n = realCount(lines.slice(0, -LINES_MAX).filter(l => l.k !== 'blank'));
+    return [{ k: 'more', t: `${n} linhas antes destas`, n }, ...lines.slice(-LINES_MAX)];
+  }
 
   // Transcrição de uma etapa. O pedido inicial (user) e o raciocínio ficam em "Detalhe completo".
   function fromTranscript(doc) {
     const out = [], pending = new Map();
     for (const m of Array.isArray(doc?.conversation) ? doc.conversation : []) {
-      const text = String(m?.content ?? ''), at = m?.timestamp || null, src = m?.source || 'main';
+      if (!m) continue;
+      const text = String(m.content ?? ''), at = m.timestamp || null, src = m.source || 'main';
       if (m.apiError) { out.push(...clean(text).split('\n').filter(Boolean).map(t => ({ k: 'err', t: cut(t), at }))); continue; }
       const use = /^\[tool_use ([^\]]+)\] ([\s\S]*)$/.exec(text), result = /^\[tool_result( ERRO)?\] ?([\s\S]*)$/.exec(text);
       if (m.role === 'assistant' && use) {
@@ -130,7 +138,9 @@
     const out = [];
     let text = [], at = null;
     const flush = () => { if (text.length) out.push(...proseLines(text.join('\n'), at)); text = []; };
-    for (const line of raw) {
+    for (const full of raw) {
+      // O JSON da etapa vem inteiro numa linha: só ele escapa do corte, e o texto dele é cortado depois.
+      const line = full.includes('] {"type":"result"') ? full : cut(full, RAW_MAX);
       const m = LOG.exec(line);
       if (!m) { text.push(line); continue; }
       if (m[2] !== 'watcher') {

@@ -152,15 +152,17 @@
     // Item ou cabeçalho de grupo (data-nav-group) com foco: devolve o foco ao mesmo depois de repintar.
     const act = document.activeElement;
     const focused = act?.closest?.(`#${id} [data-view]`)?.dataset.view;
+    const focusedRun = act?.closest?.(`#${id} [data-fl-run]`)?.dataset.flRun;
     const focusedGroup = act?.closest?.(`#${id} [data-nav-group]`)?.dataset.navGroup;
     $(id).innerHTML = html;
     if (focused) $(id).querySelector(`[data-view="${focused}"]`)?.focus();
+    else if (focusedRun) $(id).querySelector(`[data-fl-run="${CSS.escape(focusedRun)}"]`)?.focus();
     else if (focusedGroup) $(id).querySelector(`[data-nav-group="${focusedGroup}"]`)?.focus();
   }
 
   function renderTabs() {
     const cur = navKeyOf(view);
-    // Mesmo total do título da aba (updateTitle): não varia com a busca.
+    // Mesmo total do título da aba (updateTitle): não varia com a busca. Na moldura nova, o do "Decidir".
     const waiting = window.FlowShell?.isOn() ? window.FlowShell.waiting() : [...runs.values()].filter(r => !isHidden(r) && needsYou(r)).length;
     // Atributos na ordem data-view, aria-selected: version-ui.test.js procura esse par.
     // Cada grupo: botão que recolhe (design AppNav: chevron + rótulo mono) e um tablist próprio.

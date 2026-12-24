@@ -26,7 +26,7 @@ body.flow-on {
 /* Moldura (Sidebar e StatusBar do canvas): preto neutro, 232 px, itens de 32 px. */
 body.flow-on { --rail-width: 232px; }
 /* O fundo das outras telas acompanha a moldura; o desenho delas não muda. */
-body.flow-on { --ground: var(--fl-bg); --bg: var(--fl-bg); --surface: var(--fl-raise); --border: var(--fl-edge); --divider: var(--fl-line); --line: var(--fl-edge); --line-soft: var(--fl-line); }
+body.flow-on { --rail: var(--fl-bg); --ground: var(--fl-bg); --bg: var(--fl-bg); --surface: var(--fl-raise); --border: var(--fl-edge); --divider: var(--fl-line); --line: var(--fl-edge); --line-soft: var(--fl-line); }
 body.flow-on :is(.app-nav, .topbar, .statusbar, #runsStatus) {
   --rail: var(--fl-bg); --border: var(--fl-line); --text: var(--fl-text); --text-secondary: var(--fl-text2); --muted: var(--fl-text3);
   --surface-hover: var(--fl-raise); --raised: var(--fl-vi-bg); --link: var(--fl-vi-text); font-feature-settings: normal;
@@ -62,13 +62,17 @@ body.flow-on .cfg-state { min-width: 0; font-family: inherit; font-size: 12px; o
 body.flow-on :is(.statusbar, #runsStatus) { gap: 20px; padding: 0 14px; --rail: var(--fl-panel); font-family: var(--sans); font-size: 12px; font-variant-numeric: tabular-nums; }
 /* Um rodapé só: o da lista de runs repetia o estado do watcher. */
 body.flow-on:is([data-view="runs"], [data-view="quadro"], [data-view="tabela"], [data-view="timeline"]) #runsStatus { display: none; }
-body.flow-on:is([data-view="runs"], [data-view="quadro"], [data-view="tabela"], [data-view="timeline"]):not(.run-open) #appStatus { display: flex; }
+/* O controle e os problemas do watcher só moram aqui: aparece em toda tela e largura, mesmo onde o painel esconde o rodapé comum. */
+body.flow-on .app-main > #appStatus { display: flex !important; }
+body.flow-on:not([data-view="runs"]) .app-main:has(> .view :is([class*="statusbar"], footer[class*="-status"])) > #appStatus #helpBtn { display: none; }
 body.flow-on .sb-watcher:not([hidden]) { display: inline-block; cursor: pointer; flex: none; }
 body.flow-on .sb-watcher:hover { color: var(--fl-text); }
 body.flow-on .sb-watcher::first-letter { text-transform: uppercase; }
 body.flow-on .sb-watcher i { display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px; }
 #flStatus { display: contents; }
-.fl-sb-issue { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--fl-red-text); overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.statusbar .fl-sb-issue { flex: none; color: var(--fl-red-text); }
+.fl-sb-issue summary { cursor: pointer; }
+.fl-sb-issue ul { position: fixed; bottom: 36px; z-index: 40; max-width: min(560px, calc(100vw - 32px)); margin: 0; padding: 12px 14px 12px 28px; border: 1px solid var(--fl-edge2); border-radius: 8px; background: var(--fl-raise); color: var(--fl-text); white-space: normal; overflow-wrap: anywhere; line-height: 18px; }
 .fl-sb-cost { margin-left: auto; flex: none; }
 body.flow-on .fl-sb-cost ~ .sb-keys, body.flow-on #flStatus ~ .sb-keys { margin-left: 0; font-family: inherit; }
 @media (max-width: 1100px) { body.flow-on #helpBtn { display: none; } }

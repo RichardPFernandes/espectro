@@ -182,10 +182,23 @@
     st.docs.set(docKey(r, p), entry);
     if (st.docs.size > 12) st.docs.delete(st.docs.keys().next().value);
     api(`/api/runs/${encodeURIComponent(r.taskId)}/transcript/${encodeURIComponent(`${p.node}-${p.attempt}`)}`)
-      .then(doc => { entry.lines = T.fromTranscript(doc); entry.meta = doc?.metadata || {}; }, e => { entry.error = e.message; })
+      .then(doc => { entry.lines = T.fromTranscript(doc); entry.meta = doc?.metadata || {}; })
+      // Erro não fica guardado: escolher a etapa de novo tenta outra vez.
+      .catch(e => { entry.error = e.message; })
       .then(() => { if (st.taskId === r.taskId) paint(); });
   }
-  const logLines = () => T.fromLog(st.log.lines, n => LABEL[n] || n);
+  // Uma leitura por mudança do log: a tela pede as linhas várias vezes no mesmo quadro.
+  function logLines() {
+    const l = st.log;
+    if (l.parsedRev !== l.rev) { l.parsed = T.fromLog(l.lines, n => LABEL[n] || n); l.parsedRev = l.rev; }
+    return l.parsed;
+  }
+  const hours = new Map();
+  function hourOf(at) {
+    const key = String(at || '').slice(0, 16);
+    if (!hours.has(key)) { if (hours.size > 500) hours.clear(); hours.set(key, hhmm(at)); }
+    return hours.get(key);
+  }
   function endLine(node, m) {
     const ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt), failed = m.status === 'failed';
     return { k: failed ? 'err' : 'ok', t: `${LABEL[node]} terminou${failed ? ' com falha' : ''}${ms > 0 ? ` em ${M.dur(ms)}` : ''}`, at: m.finishedAt, end: true };
@@ -193,13 +206,13 @@
   function termHtml(r) {
     const p = termPick(r), entry = p.node === 'log' ? null : st.docs.get(docKey(r, p)), l = st.log;
     if (p.node === 'log' ? l.error : entry?.error) return `<p class="fl-empty">${esc(p.node === 'log' ? l.error : `Não deu para ler esta etapa: ${entry.error}`)}</p>`;
-    if (p.node !== 'log') return !entry?.lines ? '<p class="fl-empty">Carregando…</p>' : entry.lines.length ? T.html([...entry.lines, endLine(p.node, entry.meta)], esc, hhmm) : '<p class="fl-empty">A transcrição desta etapa está vazia.</p>';
+    if (p.node !== 'log') return !entry?.lines ? '<p class="fl-empty">Carregando…</p>' : entry.lines.length ? T.html([...entry.lines, endLine(p.node, entry.meta)], esc, hourOf) : '<p class="fl-empty">A transcrição desta etapa está vazia.</p>';
     const lines = logLines();
     if (!lines.length) return `<p class="fl-empty">${l.loaded ? 'O agente ainda não escreveu nada nesta run.' : 'Carregando…'}</p>`;
-    if (!l.live) return T.html(lines, esc, hhmm);
+    if (!l.live) return T.html(lines, esc, hourOf);
     // O agente só escreve no log quando a etapa termina: sem isto a tela parece travada.
     const last = lines.at(-1), quiet = last.k === 'step';
-    return `${T.html(lines.slice(0, -1), esc, hhmm)}<span class="t-hot">${T.html([last], esc, hhmm)}</span>${quiet ? '<span class="t-dim"><i></i><span>A saída desta etapa aparece aqui quando ela terminar.</span></span>' : ''}<span class="t-cur" aria-hidden="true"></span>`;
+    return `${T.html(lines.slice(0, -1), esc, hourOf)}<span class="t-hot">${T.html([last], esc, hourOf)}</span>${quiet ? '<span class="t-dim"><i></i><span>A saída desta etapa aparece aqui quando ela terminar.</span></span>' : ''}<span class="t-cur" aria-hidden="true"></span>`;
   }
   function termHead(r, p) {
     if (p.node === 'log') return st.log.live ? 'ao vivo' : 'resumo que cada agente deixou';
@@ -249,7 +262,7 @@
     const row = (label, ms, tone) => `<div class="fl-meter"><span>${label}</span><i aria-hidden="true"><u class="${tone}" style="width:${ms ? Math.max(1, Math.min(100, (ms / t.total) * 100)) : 0}%"></u></i><span class="num">${ms == null ? 'sem medição' : `<b class="${tone}">${Math.round((ms / t.total) * 100)}%</b> ${esc(M.dur(ms))}`}</span></div>`;
     return `<section class="fl-card" aria-labelledby="fl-tm-h"><h2 id="fl-tm-h">Para onde foi o tempo<b class="num">${esc(M.dur(t.total))}</b></h2>
       ${row('Agentes', t.work, 'done')}${row('Você', t.you, 'wait')}${row('Sem registro', t.rest, 'idle')}
-      <p class="fl-dim">${t.open ? 'Do começo da run até agora.' : 'Do começo da run até a última mudança gravada.'} Sem registro é a fila entre etapas e o que o Espectro não mede.</p></section>`;
+      <p class="fl-dim">${t.open ? 'Do começo da run até agora.' : 'Do começo da run até a última mudança gravada.'} Sem registro é a fila entre etapas e a espera que o Espectro não grava, como a da spec.</p></section>`;
   }
   // Curva só com hora e custo medidos em cada tentativa; sem teto nem previsão, que não existem.
   function curveHtml(points) {
@@ -463,7 +476,7 @@
   }
 
   // ------------------------------------------------------------------ dados
-  function closeLogStream() { st.log.es?.close(); st.log = { taskId: null, lines: [], es: null, live: false, loaded: false, error: '' }; }
+  function closeLogStream() { st.log.es?.close(); st.log = { taskId: null, rev: 0, parsedRev: -1, parsed: [], lines: [], es: null, live: false, loaded: false, error: '' }; }
   // O log muda muitas vezes por segundo: atualiza só o terminal, no máximo uma vez por quadro.
   let logFrame = 0;
   function paintLog() {
@@ -487,13 +500,13 @@
     if (live) {
       const es = log.es = new EventSource(`${url}/stream`);
       // A reconexão manda o arquivo inteiro de novo: recomeça a lista.
-      es.addEventListener('hello', () => { log.lines = []; log.loaded = true; log.error = ''; paintLog(); });
-      es.addEventListener('log', e => { log.lines.push(JSON.parse(e.data)); if (log.lines.length > LOG_MAX) log.lines.splice(0, log.lines.length - LOG_MAX); paintLog(); });
+      es.addEventListener('hello', () => { log.lines = []; log.rev++; log.loaded = true; log.error = ''; paintLog(); });
+      es.addEventListener('log', e => { log.lines.push(JSON.parse(e.data)); log.rev++; if (log.lines.length > LOG_MAX) log.lines.splice(0, log.lines.length - LOG_MAX); paintLog(); });
       es.onerror = () => { if (!log.lines.length) { log.error = 'Sem conexão com o terminal ao vivo.'; paintLog(); } };
       return;
     }
     fetch(url).then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.text(); })
-      .then(text => { log.lines = text.split('\n').filter(Boolean).slice(-LOG_MAX); log.loaded = true; }, e => { log.error = `Não deu para ler o log: ${e.message}`; })
+      .then(text => { log.lines = text.split('\n').filter(Boolean).slice(-LOG_MAX); log.rev++; log.loaded = true; }, e => { log.error = `Não deu para ler o log: ${e.message}`; })
       .then(() => { if (st.log === log) paintLog(); });
   }
   function loadAcs(r) {
@@ -508,6 +521,7 @@
   // ------------------------------------------------------------------ pintura
   // renderDetail() roda a cada mudança de qualquer run: só reescreve se o HTML mudou e devolve
   // foco, cursor e rolagem a quem estava digitando ou lendo.
+  const focusKey = el => ['pick', 'gate', 'to', 'id', 'tab', 'step', 'text'].map(k => el.dataset?.[k] || '').join('|');
   function paint() {
     const r = runs.get(st.taskId), host = $('detail');
     if (!r || !document.body.classList.contains('flow-open')) return;
@@ -517,7 +531,7 @@
       <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> gates</span>${st.screen === 'run' ? '<span><kbd>T</kbd> <kbd>L</kbd> terminal e log</span>' : ''}<span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
     if (html === st.html && host.querySelector('.fl')) return;
     st.html = html;
-    const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: a.dataset?.pick || a.dataset?.gate || a.dataset?.to || a.dataset?.tab || a.dataset?.step, s: a.selectionStart, e: a.selectionEnd } : null;
+    const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: focusKey(a), s: a.selectionStart, e: a.selectionEnd } : null;
     const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, { top: x.scrollTop, end: nearBottom(x) }]));
     const top = host.scrollTop, fresh = !host.querySelector(`.fl[data-screen="${st.screen}"]`);
     // A caixa de SQL tem campos próprios (authorization.js): o que foi digitado não volta ao texto original.
@@ -529,7 +543,7 @@
     host.scrollTop = fresh ? 0 : top;
     host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(x.dataset.keep); if (x.dataset.keep.startsWith('pane') && (!k || k.end)) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
     if (focus) {
-      const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => (x.dataset.pick || x.dataset.gate || x.dataset.to || x.dataset.tab || x.dataset.step) === focus.val);
+      const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => focusKey(x) === focus.val);
       el?.focus({ preventScroll: true });
       if (el && typeof focus.s === 'number' && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.setSelectionRange(focus.s, focus.e);
     }
@@ -595,6 +609,7 @@
   });
   function showStep(node, attempt) {
     st.step = { taskId: st.taskId, node, attempt };
+    for (const [k, v] of st.docs) if (v.error) st.docs.delete(k);
     loadDoc(runs.get(st.taskId)); paint();
   }
   $('detail').addEventListener('change', e => { if (e.target.id === 'fl-att') showStep(e.target.dataset.node, Number(e.target.value)); });
@@ -608,6 +623,8 @@
     if (!document.body.classList.contains('flow-open') || document.body.dataset.view !== 'runs' || e.defaultPrevented) return;
     if (document.querySelector('.log-drawer.open, .overlay:not([hidden])')) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    // Painel do watcher aberto por cima: as letras não agem na tela de trás e Esc fecha só o painel.
+    if (document.querySelector('.wctl-panel:not([hidden])')) { if (e.key === 'Escape') { stop(); $('wctlChip').click(); $('sbWatcher').focus(); } return; }
     if (st.modal) { if (e.key === 'Escape') { stop(); closeModal(); } return; }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && st.screen === 'decide') { stop(); answer(); return; }
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
