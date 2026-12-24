@@ -1,6 +1,5 @@
 'use strict';
-// Como o plugin lê os critérios de uma spec ou ticket. Um lugar só: o que a `planejar` aprova é o que a
-// `conferir` vai aceitar.
+// Como a `conferir` lê os critérios de uma spec ou ticket.
 const semComentario = texto => texto.replace(/<!--[\s\S]*?-->/g, '');
 const criterios = texto => [...new Set([...semComentario(texto).matchAll(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?[*_`]*(AC-\d+)[*_`]*\s*[:—–-]/gm)].map(m => m[1]))];
 /** Critério citado que não está escrito como critério: sumiria calado da conferência. */
