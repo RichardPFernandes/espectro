@@ -648,6 +648,7 @@
 <script src="state-version.js"></script>
 <script src="cost-attempts.js"></script>
 <script src="run-subtasks.js"></script>
+<script src="run-events.js"></script>
 <script>
 const NODES = [
   ['fetch_ticket', 'Ticket'], ['plan', 'Plano'], ['implement', 'Implementação'], ['review', 'Revisão'],
@@ -3160,19 +3161,6 @@ const EV_CATS = [
   ['node_start', 'node_start'], ['node_end', 'node_end'], ['retry', 'retry'],
   ['error', 'error'], ['escalation', 'escalation'], ['other', 'outros'],
 ];
-function evCategory(type) {
-  const t = String(type || '');
-  if (t === 'node_start' || t === 'node_end') return t;
-  if (/escalat/.test(t)) return 'escalation';
-  if (/retry|replan|replay/.test(t)) return 'retry';
-  if (/error|fail|corrupt|interrupt/.test(t)) return 'error';
-  return 'other';
-}
-function sortedEvents(s) {
-  const list = Array.isArray(s?.events) ? s.events.filter(e => e && typeof e === 'object') : [];
-  return list.map((e, i) => ({ e, i, t: Date.parse(e.ts || e.at) || 0 }))
-    .sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.e);
-}
 function evFilter() { return new Set(Array.isArray(prefs.evFilter) ? prefs.evFilter : []); }
 function eventsTimelineHtml(s) {
   const events = sortedEvents(s);

@@ -16,7 +16,7 @@ modulos:
 
 O `dashboard/server.js` é um servidor HTTP local que lê as Runs (`state.json`, custo,
 transcrições) e as mostra nas telas de `dashboard/public/`: Runs, grafo, custo, PRs, tickets do
-Redmine, roteamento, saúde do watcher e aprovação humana. O preview sobe o ambiente de um ticket,
+Redmine, roteamento, saúde do watcher e aprovação humana. O preview sobe o ambiente de um ticket por vez, em porta fixa,
 e o checkout local põe os repositórios principais no commit do worktree da Run; os dois moram em
 `scripts/`, mas só o painel os chama. Este mapa trata o painel como uma capacidade só.
 
@@ -29,16 +29,16 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 
 | ID | Comportamento | Porquê |
 | -- | -- | -- |
-| DASHBOARD-R01 | O servidor escuta só em `127.0.0.1` e recusa com 403 `Host` ou `Origin` que não seja local. | Página de terceiro aberta no navegador não pode ler nem acionar o painel. |
+| DASHBOARD-R01 | O servidor escuta em `127.0.0.1` (padrão; `HOST` muda) e recusa com 403 `Host` ou `Origin` que não seja local. | Página de terceiro aberta no navegador não pode ler nem acionar o painel. |
 | DASHBOARD-R02 | Mensagem ao agente entra em `human-input.md`; o watcher lê antes do próximo despacho. A mensagem não muda o status da Run. | Várias mensagens antes do watcher passar não podem se perder. |
 | DASHBOARD-R03 | Aprovar ou recusar pelo painel publica a palavra-chave no ticket e manda a versão do estado que a tela leu. | A decisão vale pelo mesmo caminho de quem responde no ticket. |
 | DASHBOARD-R04 | Com `PRISMA_RUN_FLOW=on`, abrir uma Run mostra as telas Run, Decisão e portões; desligada, ou se a pergunta à API falhar, continua o detalhe de antes. O detalhe antigo segue a um clique. | A tela nova entra sem tirar nada de quem usa a antiga. |
 | DASHBOARD-R05 | A trilha mostra as 7 etapas na ordem do grafo e só diz que um portão passou, está armado ou parou a Run. Não prevê parada. | O Espectro não tem dado para prever; previsão inventada levaria a decisão errada. |
 | DASHBOARD-R06 | A tela Decisão traz uma pergunta, as opções e um botão, sem opção escolhida nem recomendação. O resto abre em janela. | O Espectro não grava recomendação do agente, e a pessoa decide mais rápido com uma pergunta só. |
-| DASHBOARD-R07 | A nota vai para o agente antes da decisão. Se a decisão falha, a escolha fica na tela e o novo envio usa o mesmo `operation_id`, sem repetir a nota. | A Run pode andar logo depois da decisão, e dois envios são uma resposta só. |
+| DASHBOARD-R07 | A nota vai para o agente antes da decisão. Se a decisão falha, a escolha fica na tela e o novo envio usa o mesmo `operation_id`, sem repetir a nota (enquanto a página não recarrega). | A Run pode andar logo depois da decisão, e dois envios são uma resposta só. |
 | DASHBOARD-R08 | A spec escrita pelo Espectro só pode ser aprovada na tela Decisão depois de aberta ali. | Aprovar sem ler tira o sentido do portão. |
 | DASHBOARD-R09 | Parada que o painel não consegue responder diz onde responder, e watcher parado gera aviso. | Botão que não faz a Run andar é pior que não ter botão. |
-| DASHBOARD-R10 | O tempo por portão vai da parada à resposta gravada, em tempo corrido, numa janela de 7 dias. Parada sem fim gravado fica fora da soma e da mediana. | É a medida do tempo que as Runs esperam pela pessoa. |
+| DASHBOARD-R10 | O tempo por portão vai da parada à resposta gravada, em tempo corrido, numa janela de 7 dias. Parada sem fim gravado fica fora da soma e da mediana, e portão que não grava a abertura (spec) aparece como "sem medição". | É a medida do tempo que as Runs esperam pela pessoa. |
 | DASHBOARD-R11 | A tela de portões só lê: mostra o valor em vigor e a configuração que o muda. | O watcher ainda não lê portão editado no painel. |
 
 ## Invariantes
@@ -46,7 +46,7 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 - DASHBOARD-I01: o painel não tem estado próprio da Run; as escritas passam pelos escritores das outras capacidades.
 - DASHBOARD-I02: com `PRISMA_DASHBOARD_READONLY=1`, toda escrita é recusada.
 - DASHBOARD-I03: dado que não foi gravado aparece como "sem medição", nunca como zero.
-- DASHBOARD-I04: segredo nunca sai em resposta, URL ou log; a API passa pela redação.
+- DASHBOARD-I04: segredo nunca sai em resposta, URL ou log; a API passa pela redação. Exceção: o SQL do pedido de autorização sai inteiro, porque quem aprova precisa ler o que vai rodar.
 
 ## Flags
 

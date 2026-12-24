@@ -21,7 +21,8 @@
   // Portões que o watcher já tem hoje. `after`: fica entre esta estação e a próxima; `during`:
   // dentro da estação; nenhum dos dois: pode parar em qualquer etapa.
   const GATES = [
-    { id: 'spec', code: 'G-Spec', name: 'Spec completa', after: 0, statuses: ['spec-invalid', 'spec-draft', 'spec-pending-approval'],
+    // unlogged: o watcher não grava evento quando este portão para; depois da resposta não há medida.
+    { id: 'spec', code: 'G-Spec', name: 'Spec completa', after: 0, unlogged: true, statuses: ['spec-invalid', 'spec-draft', 'spec-pending-approval'],
       when: 'A spec não tem problema, solução ou critérios de aceite', value: 'Seções obrigatórias da spec',
       then: 'A run para antes do plano. O Espectro sugere o que falta e você aprova', change: 'SPEC_DRAFT_AUTOGEN e SPEC_AUTO_REPAIR no .env' },
     { id: 'plan', code: 'G-Plano', name: 'Nota mínima do plano', after: 1, statuses: ['plan-escalation'],
@@ -45,6 +46,9 @@
     { id: 'agent', code: 'G-Pergunta', name: 'O agente precisa de você', statuses: ['blocked', 'escalated', 'needs_human_review'],
       when: 'O agente trava, esgota as tentativas ou tem uma pergunta', value: 'Tentativas de cada etapa',
       then: 'A run para e espera a sua resposta', change: 'max_retries em .graph/graph.yaml' },
+    { id: 'session', code: 'G-Sessão', name: 'Sessão interrompida', locked: true, statuses: ['session_limit', 'interrupted', 'state_corrupted'],
+      when: 'A conversa do agente enche, o Espectro é desligado no meio ou o arquivo da run fica inválido', value: 'Qualquer interrupção',
+      then: 'A run para e espera você retomar', change: 'Regra fixa do Espectro: não desliga' },
     { id: 'merge', code: 'G-Merge', name: 'Merge do PR', after: 5, locked: true, statuses: [],
       when: 'O PR está aberto', value: 'Sempre', then: 'O PR espera você: o agente nunca faz merge', change: 'Regra fixa do Espectro: não desliga' },
   ];
@@ -54,18 +58,23 @@
   const ms = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t : null; };
   const stateOf = r => r?.state || {};
   const lightOf = r => { const l = stateOf(r).light; return !!l && !l.ended_at; };
-  const isDone = r => r.status === 'committed' || r.kind === 'completed' || r.kind === 'has_pr';
-  const isWaiting = r => !isDone(r) && ['needs_human_review', 'failed', 'awaiting_approval'].includes(r.status);
+  // O status gravado vem antes do kind: run com PR que parou de novo (session_limit) espera você, e
+  // state_corrupted chega como "pending" no resumo.
+  const isDone = r => !gateOfStatus(stateOf(r).status) && (r.status === 'committed' || r.kind === 'completed' || r.kind === 'has_pr');
+  const isWaiting = r => !!gateOfStatus(stateOf(r).status) || (!isDone(r) && ['needs_human_review', 'failed', 'awaiting_approval'].includes(r.status));
 
   // ------------------------------------------------------------------ espera por você
   const OPENERS = { spec_change_proposed: 'spec-change', plan_escalation: 'plan', churn_escalation: 'churn', pre_build_failed: 'build',
     authorization_requested: 'sql', spec_drift: 'drift', escalation: 'agent' };
   const CLOSERS = new Set(['node_start', 'spec_change_approved', 'spec_change_rejected', 'churn_accepted', 'authorization_approved',
-    'authorization_manual', 'authorization_rejected', 'spec_drift_resolved', 'spec_drift_replan', 'resolved']);
+    'authorization_manual', 'authorization_rejected', 'spec_change_accepted', 'spec_drift_resolved', 'spec_drift_replan', 'resolved']);
   // Rejeitar responde ao portão, mas a run segue parada: começa outra espera.
   const REOPENS = { spec_change_rejected: 'spec-change', authorization_rejected: 'agent' };
 
   function openerOf(e) {
+    // PRs irmãos divergentes (pr-status-poll.js) é aviso em run já entregue, não parada.
+    if (e.type === 'escalation' && /^PR inconsist/.test(String(e.detail || ''))) return null;
+    if (e.type === 'session_stopped') return 'session';
     if (OPENERS[e.type]) return OPENERS[e.type];
     if (e.type !== 'checkpoint') return null;
     const detail = String(e.detail || '');
@@ -79,6 +88,17 @@
   function resolutions(s) {
     return [s.unblocked?.at, s.planAccepted?.at, s.preBuildAccepted?.at, s.churnAccepted?.at, s.resumed_at]
       .filter(at => ms(at) != null).map(at => ({ type: 'resolved', at }));
+  }
+
+  // Interrupção de sessão também só fica em campo do estado.
+  const interruptions = s => [s.interrupted_at, s.interruptedAt].filter(at => ms(at) != null).map(at => ({ type: 'session_stopped', at }));
+
+  // Identifica a parada atual: muda quando a run para de novo no mesmo status.
+  function stopKey(r) {
+    const s = stateOf(r), opened = (Array.isArray(s.events) ? s.events : []).filter(e => e && openerOf(e)).at(-1);
+    return [s.status, r.preBuild?.at, s.interrupted_at, s.interruptedAt, s.churnReport?.detectedAt, s.spec_change_pending?.id, s.spec_change_rejected?.rejected_at,
+      s.spec_draft?.since, s.spec_pending_approval?.posted_at, s.pending_authorization?.id, s.light?.question?.asked_at, opened?.ts || opened?.at,
+      (s.human_input_interpretations || []).at(-1)?.at].map(v => v || '').join('|');
   }
 
   // Quando a parada atual começou, para o portão que não grava evento.
@@ -95,7 +115,7 @@
   // com ms null e não entra em soma nem mediana. É tempo corrido (noite e fim de semana contam).
   function waits(r, now = Date.now()) {
     const s = stateOf(r);
-    const list = [...(Array.isArray(s.events) ? s.events.filter(e => e && typeof e === 'object') : []), ...resolutions(s)]
+    const list = [...(Array.isArray(s.events) ? s.events.filter(e => e && typeof e === 'object') : []), ...resolutions(s), ...interruptions(s)]
       .map((e, i) => ({ e, i, t: ms(e.ts || e.at) })).filter(x => x.t != null)
       .sort((a, b) => a.t - b.t || a.i - b.i);
     const out = [];
@@ -134,7 +154,8 @@
     const spent = w => (w.ms == null ? 0 : (w.to ?? now) - Math.max(w.from, since));
     const rows = GATES.filter(g => g.id !== 'merge').map(g => {
       const mine = inWindow.filter(w => w.gate === g.id);
-      return { gate: g, stops: mine.length, open: mine.filter(w => w.to == null && !w.unknownEnd).length,
+      // Sem parada vista em portão que não grava evento, não dá para dizer que foram zero.
+      return { gate: g, stops: g.unlogged && !mine.length ? null : mine.length, open: mine.filter(w => w.to == null && !w.unknownEnd).length,
         total: mine.some(w => w.ms != null) ? mine.reduce((a, w) => a + spent(w), 0) : null,
         median: median(mine.filter(w => w.to != null && w.from >= since).map(w => w.ms)) };
     });
@@ -285,7 +306,7 @@
           question: 'O agente refez o mesmo código várias vezes. Tentar mais uma?',
           why: `${files.length === 1 ? '1 arquivo foi refeito' : `${files.length} arquivos foram refeitos`} em ${s.churnReport?.threshold ?? 3} rodadas ou mais sem fechar. Costuma ser regra pouco clara na spec.`,
           options: [
-            { id: 'again', title: 'Mais uma rodada', text: 'Você aceita o retrabalho e o agente tenta de novo.', next: 'A Implementação roda no próximo ciclo', action: 'churn' },
+            { id: 'again', title: 'Deixar tentar de novo', text: 'Você aceita o retrabalho e a contagem de rodadas recomeça do zero.', next: 'A Implementação roda no próximo ciclo', action: 'churn' },
             { id: 'clarify', title: 'Esclarecer a regra antes', text: 'Você explica o que o agente não está entendendo e ele tenta com isso.', next: 'A Implementação roda com a sua explicação', action: 'churn', needsNote: true },
           ], note: true };
       }
@@ -296,26 +317,40 @@
           options: [
             { id: 'retry', title: 'Já corrigi, compilar de novo', text: 'O Espectro compila outra vez a pasta do ticket.', next: 'Se compilar, a run segue sozinha', action: 'prebuild' },
             { id: 'ai', title: 'Pedir para a IA corrigir', text: 'Um agente tenta corrigir só os erros de compilação.', next: 'Ele trabalha agora e o Espectro compila no fim', action: 'aifix' },
+            { id: 'accept', title: 'Seguir com o erro', text: 'Para quando corrigir a compilação é o próprio trabalho do ticket.', next: 'Copia “aceito”. Comente isso no ticket e a run segue', action: 'copy', copy: 'aceito' },
           ] };
       }
       case 'authorization-pending':
         return { ...base, mode: 'sql', question: 'Pode aplicar este SQL no banco?', why: s.pending_authorization?.summary || 'O agente não aplica SQL em banco compartilhado sozinho.' };
       case 'session_limit':
+        if (s.resume_count >= 3) {
+          return { ...base, mode: 'outside', question: 'A conversa do agente encheu de novo. Como seguir?', why: `Ele parou em ${station} e já usou as 3 retomadas que o dashboard permite.`,
+            steps: ['Confira o que ficou pronto na pasta da run. O trabalho pode ser grande demais para um ticket só.', 'Para continuar mesmo assim, volte o status para in_progress no state.json.'] };
+        }
         return { ...base, question: 'A conversa do agente encheu. Retomar de onde parou?',
           why: `Ele parou em ${station} por limite de contexto. Já foram ${Number.isInteger(s.resume_count) ? s.resume_count : 0} de 3 retomadas.`,
           options: [{ id: 'resume', title: 'Retomar', text: 'Um agente novo continua com o que já foi feito.', next: `${station} roda de novo agora`, action: 'resume' }] };
       case 'plan-escalation':
         return { ...base, mode: 'outside', details: ['why'], question: 'O plano ficou abaixo da nota. Seguir mesmo assim?',
           why: `O plano tirou ${s.planScore ?? '?'} e o mínimo é ${s.planScoreThreshold ?? 60}.`,
-          steps: ['Para seguir com este plano, comente “aceito” no ticket.', 'Para melhorar o plano, edite a seção “Plano de execução” do handoff.md. O Espectro avalia de novo sozinho.'], copy: 'aceito' };
+          steps: ['Para seguir com este plano, comente “aceito” no ticket.', 'Para melhorar o plano, edite o plan.md na pasta da run (em run antiga sem ele, o handoff.md). O Espectro avalia de novo sozinho.'], copy: 'aceito' };
       case 'spec-invalid':
-        return { ...base, mode: 'outside', question: 'A spec do ticket está incompleta', why: 'A run não começa sem problema, solução e critérios de aceite.',
-          steps: ['Complete as partes que faltam no ticket ou no arquivo da spec. O Espectro confere de novo sozinho.'] };
+        return { ...base, mode: 'outside', question: 'A spec do ticket precisa de ajuste', why: 'Falta problema, solução ou critério de aceite, ou um critério está marcado com [PENDING_CLARIFICATION].',
+          steps: ['Complete o que falta no ticket ou no arquivo da spec e tire a marca do critério já esclarecido. O Espectro confere de novo sozinho.'] };
       case 'spec-drift':
         return { ...base, mode: 'outside', question: 'A spec mudou no meio da run. Qual versão vale?', why: s.spec_drift?.reason || 'O arquivo da spec está diferente do que o plano leu.',
           steps: ['Para ficar com a versão antiga, desfaça a mudança no arquivo da spec. A run segue sozinha.', 'Para ficar com a nova, aprove no state.json, como explica o comentário do Espectro no ticket.'] };
+      case 'state_corrupted':
+        return { ...base, mode: 'outside', question: 'O arquivo desta run está inválido', why: 'O Espectro não confia no estado gravado e não despacha mais nada até alguém corrigir.',
+          steps: ['Corrija o state.json na pasta da run. O erro e a cópia de segurança estão em state_error.', 'Volte o status para o valor certo e apague state_error.'] };
       case 'blocked':
       case 'escalated': {
+        // Ticket barrado antes de virar run (server.js): não há agente para ler a resposta.
+        if (r.pretask) {
+          const b = s.routing_admission_blocked || {};
+          return { ...base, mode: 'outside', question: 'O Espectro não consegue começar este ticket', why: [b.cause, b.detail].filter(Boolean).join(': ') || 'A configuração de modelos barrou o ticket.',
+            steps: [b.transient ? 'O bloqueio é passageiro: o Espectro tenta de novo sozinho.' : 'Corrija .claude/model-routing.json no projeto. O Espectro tenta de novo sozinho.'] };
+        }
         const q = s.light?.question;
         // A pergunta da Run Leve só vale enquanto ninguém a respondeu.
         if (s.status === 'blocked' && q?.text && q.options?.length && !(ms(s.unblocked?.at) > ms(q.asked_at))) {
@@ -351,7 +386,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, decision, messageFor, prState, currentIndex, dur };
+  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, decision, messageFor, prState, currentIndex, dur };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

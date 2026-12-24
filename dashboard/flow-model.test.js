@@ -118,3 +118,36 @@ test('decision: toda parada que o dashboard não responde diz onde responder', (
 test('dur: minutos, horas e dias', () => {
     assert.deepEqual([null, 20000, 5 * MIN, 95 * MIN, 120 * MIN, 50 * 60 * MIN].map(M.dur), [null, 'menos de 1 min', '5 min', '1 h 35 min', '2 h', '2 d 2 h']);
 });
+
+test('paradas de sessão: contam como espera, mesmo com PR ou com o resumo dizendo "pending"', () => {
+    const limit = run({ status: 'session_limit', interrupted_at: at(8), resume_count: 1 }, { status: 'needs_human_review', kind: 'has_pr' });
+    assert.equal(M.isWaiting(limit), true);
+    assert.deepEqual(M.waits(limit, NOW).map(w => [w.gate, w.ms / MIN]), [['session', 8]]);
+    assert.equal(M.trail(limit).stopped.id, 'session');
+    assert.equal(M.decision(limit).options[0].action, 'resume');
+    const resumed = run({ status: 'running', interrupted_at: at(30), resumed_at: at(20) });
+    assert.deepEqual(M.waits(resumed, NOW).map(w => w.ms / MIN), [10]);
+    const corrupted = run({ status: 'state_corrupted' }, { status: 'pending' });
+    assert.equal(M.isWaiting(corrupted), true);
+    assert.match(M.decision(corrupted).steps.join(' '), /state_error/);
+});
+
+test('decision: sem botão que sempre falha (3 retomadas usadas, ticket barrado antes da run)', () => {
+    const limit = M.decision(wait('session_limit', { resume_count: 3 }));
+    assert.deepEqual([limit.mode, limit.options.length], ['outside', 0]);
+    const pre = M.decision(wait('blocked', { routing_admission_blocked: { cause: 'MODELO_INVALIDO', detail: 'sem rota' } }, { pretask: true, node: 'fetch_ticket' }));
+    assert.equal(pre.mode, 'outside');
+    assert.equal(pre.why, 'MODELO_INVALIDO: sem rota');
+    assert.match(M.decision(wait('plan-escalation')).steps.join(' '), /plan\.md/);
+});
+
+test('yourTime: portão que não grava a abertura fica sem medição, não com zero paradas', () => {
+    const t = M.yourTime([run()], NOW);
+    assert.equal(t.rows.find(x => x.gate.id === 'spec').stops, null);
+    assert.equal(t.rows.find(x => x.gate.id === 'plan').stops, 0);
+});
+
+test('waits: PRs irmãos divergentes em run entregue não são parada', () => {
+    const r = run({ status: 'committed', events: [{ ts: at(9), type: 'escalation', node: 'commit', detail: 'PR inconsistência cross-repo: a MERGED mas b DECLINED' }] }, { status: 'committed' });
+    assert.deepEqual(M.waits(r, NOW), []);
+});

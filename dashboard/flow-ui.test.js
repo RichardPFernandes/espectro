@@ -12,7 +12,7 @@ const min = m => new Date(Date.now() - m * 60000).toISOString();
 
 async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on' } = {}) {
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const calls = [], listeners = {}, classes = new Set();
+    const streams = [], keys = [], calls = [], listeners = {}, classes = new Set();
     const detail = {
         innerHTML: '', scrollTop: 0, contains: () => false, querySelectorAll: () => [],
         addEventListener: (type, fn) => { listeners[type] = fn; },
@@ -22,12 +22,12 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
     const ctx = {
         console, Date, Math, JSON, Map, Set, Promise, encodeURIComponent, setImmediate, queueMicrotask, esc,
         setInterval: () => 0, requestAnimationFrame: () => 0, navigator: {}, location: { origin: '', pathname: '/' },
-        MutationObserver: class { observe() {} }, EventSource: class { addEventListener() {} close() {} },
-        document: { body: { dataset: { view: 'runs' }, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } }, activeElement: null, addEventListener() {} },
+        MutationObserver: class { observe() {} }, EventSource: class { constructor() { streams.push(this); } addEventListener() {} close() { this.closed = true; } },
+        document: { body: { dataset: { view: 'runs' }, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } }, activeElement: null, querySelector: () => null, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); } },
         fetch: async url => ({ ok: true, json: async () => ({ enabled }), text: async () => '', url }),
-        $: id => els[id] || null, runs: new Map(list.map(r => [r.taskId, r])), selected: null, runOpen: false,
+        $: id => els[id] || null, runs: new Map(list.map(r => [r.taskId, r])), selected: list[0]?.taskId, runOpen: false,
         isHidden: () => false, titleOf: r => ({ num: `#${r.taskId}`, text: r.title || 'Título' }), when: () => '24/12', fmtUsd: v => `US$ ${v}`,
-        STATUS: { running: 'Em andamento' }, NODE_LABEL: {}, sortedEvents: s => s.events || [], evCategory: () => 'info', nearBottom: () => true,
+        STATUS: { running: 'Em andamento' }, NODE_LABEL: {}, nearBottom: () => true,
         renderStaleBanner() {}, renderDetail() {}, toast() {},
         casBody: (id, extra) => JSON.stringify({ expected_state_version: 7, ...extra }),
         api: async (url, opts) => {
@@ -40,12 +40,13 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    for (const f of ['state-version.js', 'node-clock.js', 'run-list-model.js', 'flow-model.js', 'flow.js']) {
+    for (const f of ['run-events.js', 'state-version.js', 'node-clock.js', 'run-list-model.js', 'flow-model.js', 'flow.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, 'public', f), 'utf8'), ctx, { filename: f });
     }
     await tick();
     const click = data => { const b = { dataset: data }; listeners.click({ target: { closest: () => b } }); };
-    return { F: ctx.RunFlow, calls, detail, classes, click,
+    const key = (k, over = {}) => { let stopped = false; keys[0]({ key: k, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...over }); return stopped; };
+    return { F: ctx.RunFlow, calls, streams, key, detail, classes, click,
         open: (r, tab) => { ctx.RunFlow.enter(tab); return ctx.RunFlow.render(r); },
         note: value => listeners.input({ target: { id: 'fl-note', value } }),
         answer: async () => { click({ fl: 'answer' }); for (let i = 0; i < 6; i++) await tick(); } };
@@ -133,4 +134,44 @@ test('index.html: as telas novas entram antes do detalhe antigo e fecham com a r
     assert.ok(hook > 0 && hook < body.indexOf('const ex = explanation(r)'), 'render das telas novas vem antes do detalhe');
     assert.match(body, /if \(!runOpen \|\| !runs\.get\(selected\)\) window\.RunFlow\?\.leave\(\);/);
     assert.ok(html.indexOf('src="flow-model.js"') > 0 && html.indexOf('src="flow-model.js"') < html.indexOf('src="flow.js"'));
+});
+
+test('Resposta enviada some quando a run para de novo no mesmo status', async () => {
+    const build = { ...change, taskId: '4300', status: 'failed', preBuild: { status: 'failed', errors: ['x'], at: min(9) }, state: { status: 'pre-build-failed', history: ['fetch_ticket', 'plan'], events: [] } };
+    const t = await boot({ list: [build] });
+    t.open(build, 'chat');
+    t.click({ fl: 'pick', pick: 'retry' });
+    await t.answer();
+    assert.match(t.detail.innerHTML, /Resposta enviada/);
+    t.F.render(build);
+    assert.match(t.detail.innerHTML, /Resposta enviada/); // mesma parada: continua
+    build.preBuild = { ...build.preBuild, at: min(0) }; // compilou de novo e falhou
+    t.F.render(build);
+    assert.match(t.detail.innerHTML, /O projeto já não compilava/);
+});
+
+test('detalhe completo e volta; sair fecha o terminal ao vivo e limpa a classe do body', async () => {
+    const t = await boot({ list: [running] });
+    t.open(running, 'summary');
+    assert.equal(t.classes.has('flow-open'), true);
+    assert.equal(t.streams.length, 1);
+    t.click({ fl: 'classic' });
+    assert.equal(t.F.render(running), false);
+    assert.equal(t.classes.has('flow-open'), false);
+    assert.equal(t.streams[0].closed, true);
+    t.click({ fl: 'modern' });
+    assert.equal(t.F.render(running), true);
+    t.F.leave();
+    assert.equal(t.classes.has('flow-open'), false);
+    assert.deepEqual(t.streams.map(s => s.closed), [true, true]);
+});
+
+test('atalhos só agem com a tela aberta: G abre os gates e o detalhe antigo não recebe a tecla', async () => {
+    const t = await boot({ list: [running] });
+    assert.equal(t.key('g'), false);
+    t.open(running, 'summary');
+    assert.equal(t.key('g'), true);
+    t.F.render(running);
+    assert.match(t.detail.innerHTML, /data-screen="gates"/);
+    assert.equal(t.key('k', { ctrlKey: true }), false); // ⌘K continua com a busca
 });

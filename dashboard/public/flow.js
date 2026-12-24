@@ -30,8 +30,16 @@
   const numOf = r => titleOf(r).num || r.taskId;
   const usd = v => (v == null ? null : fmtUsd(v));
   const hhmm = iso => { const t = Date.parse(iso); return t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''; };
-  const answerKey = r => `${r.state?.status}|${(r.state?.human_input_interpretations || []).at(-1)?.at || ''}|${r.state?.spec_change_pending?.id || ''}`;
-  const answeredOf = r => { const a = st.answered[r.taskId]; return a && (a.key === answerKey(r) || !M.isWaiting(r)) ? a : null; };
+  // A resposta some da tela quando a run para de novo: outra parada, ou a mesma depois de ter andado.
+  function answeredOf(r) {
+    const a = st.answered[r.taskId];
+    if (!a) return null;
+    if (!M.isWaiting(r)) { a.moved = true; return a; }
+    if (!a.moved && a.key === M.stopKey(r)) return a;
+    delete st.answered[r.taskId];
+    return null;
+  }
+  const readKey = r => `${r.taskId}|${M.stopKey(r)}`;
 
   // ------------------------------------------------------------------ peças comuns
   function headHtml(r, screen) {
@@ -113,7 +121,7 @@
       ${kpi('Critérios provados', c.measured ? `${c.proved} de ${c.total}` : null, c.measured ? (c.stale ? 'a spec mudou depois destes testes' : c.failed ? `${c.failed} falhou` : c.tests ? `${c.testsPassed} de ${c.tests} testes passaram` : 'sem teste automático') : c.total ? `${c.total} na spec, sem prova ainda` : 'a prova chega depois dos Testes', c.failed || c.stale ? 'wait' : 'done', c.measured && c.total ? (c.proved / c.total) * 100 : null)}
       ${kpi('Custo até agora', usd(cost), cost == null ? 'o custo entra quando uma etapa termina' : 'esta run não tem teto')}
       ${kpi('Quem pega depois', next ? next.label : 'ninguém', next ? next.does : 'não há próxima etapa', 'now')}
-      ${kpi('Esta run esperou você', ws.length ? M.dur(total) : 'nada', ws.length ? `${ws.length} parada${ws.length === 1 ? '' : 's'}, tempo corrido` : 'ela ainda não parou', ws.some(w => w.to == null) ? 'wait' : '')}
+      ${kpi('Esta run esperou você', ws.length ? M.dur(total) : null, ws.length ? `${ws.length} parada${ws.length === 1 ? '' : 's'}, tempo corrido` : 'nenhuma parada gravada', ws.some(w => w.to == null) ? 'wait' : '')}
     </section>`;
   }
   // A faixa mostra esta run, se ela parou, ou a que espera há mais tempo.
@@ -226,14 +234,14 @@
     if (a) return miniTrailHtml(r, null) + answeredHtml(r, a);
     if (!d) return `${miniTrailHtml(r, null)}<section class="fl-ok"><div><h2 tabindex="-1" id="fl-q">Nada esperando você nesta run</h2><p>${esc(sayOf(r))}</p></div></section>`;
     const w = M.waitingNow(r), pick = st.pick[r.taskId], opt = d.options.find(o => o.id === pick), note = st.notes[r.taskId] || '';
-    const unread = d.mustRead && opt?.action === 'approve' && !st.read[r.taskId];
+    const unread = d.mustRead && opt?.action === 'approve' && !st.read[readKey(r)];
     const blocked = st.busy || d.published === false || (d.mode === 'write' ? !note.trim() : !opt || unread || (opt.needsNote && !note.trim()));
     const hint = st.error ? '' : d.published === false ? 'O Espectro publica a proposta no ticket no próximo ciclo. Aí você já pode responder.'
       : unread ? 'Abra a spec e leia antes de aprovar.' : opt?.needsNote && !note.trim() ? 'Escreva na nota o que o agente precisa entender.'
         : r.pendingHumanInput && !(r.state?.human_input_interpretations || []).length ? 'Já há uma resposta sua na fila. O Espectro lê no próximo ciclo.'
           : watcherOff() ? WATCHER_OFF : '';
     const usual = d.gate ? M.yourTime(all()).rows.find(x => x.gate.id === d.gate.id)?.median : null;
-    const label = opt?.action === 'copy' ? 'Copiar caminho da spec' : 'Responder';
+    const label = opt?.action === 'copy' ? 'Copiar' : 'Responder';
     let body = '';
     if (d.mode === 'choose') body = `<div class="fl-opts" role="radiogroup" aria-labelledby="fl-q">${d.options.map((o, i) => optionHtml(o, i, o.id === pick)).join('')}</div>`;
     if (d.mode === 'write') body = `<div class="fl-write"><label class="sr-only" for="fl-note">Sua resposta ao agente</label><textarea id="fl-note" rows="5" placeholder="Escreva o que o agente deve fazer">${esc(note)}</textarea>
@@ -258,9 +266,9 @@
     const slow = Math.max(...time.rows.map(x => x.median || 0), 1), tone = m => (m == null ? '' : m > 30 * 60000 ? 'fail' : m > 10 * 60000 ? 'wait' : 'done');
     const col = (n, h, sub, body) => `<div class="fl-rule"><h3><span class="num fl-n">${n}</span>${h}<small>${sub}</small></h3><p>${body}</p></div>`;
     return `<section class="fl-strip four" aria-label="Seu tempo">
-        ${kpi('Runs esperaram você em 7 dias', time.stops ? M.dur(time.total) : 'nada', time.stops ? `${time.stops} parada${time.stops === 1 ? '' : 's'}, tempo corrido` : 'nenhuma parada', time.total ? 'wait' : '')}
+        ${kpi('Runs esperaram você em 7 dias', M.dur(time.total), time.stops ? `${time.stops} parada${time.stops === 1 ? '' : 's'}, tempo corrido` : 'nenhuma parada gravada', time.total ? 'wait' : '')}
         ${kpi('Gate mais lento', time.slowest ? time.slowest.gate.code : null, time.slowest ? `você leva ${M.dur(time.slowest.median)}` : 'faltam paradas respondidas', tone(time.slowest?.median))}
-        ${kpi('Gate que mais para', time.most ? time.most.gate.code : 'nenhum', time.most ? `${time.most.stops} parada${time.most.stops === 1 ? '' : 's'}` : 'nenhuma parada em 7 dias')}
+        ${kpi('Gate que mais para', time.most ? time.most.gate.code : 'nenhum', time.most ? `${time.most.stops} parada${time.most.stops === 1 ? '' : 's'}` : 'nenhuma parada gravada em 7 dias')}
         ${kpi('Parada agora', q ? numOf(q.run) : 'nenhuma', q ? `${q.gate?.code || 'parada'} há ${M.dur(Date.now() - (q.since ?? Date.now()))}` : 'nada espera você', q ? 'wait' : 'done')}</section>
       <section class="fl-trail" aria-labelledby="fl-say"><h2 id="fl-say" tabindex="-1">Onde esta run pode parar e chamar você</h2>${trailHtml(r)}</section>
       <section class="fl-editor" aria-labelledby="fl-gate-h"><header>${dia(g)}<div><h2 id="fl-gate-h"><span class="mono fl-dim">${g.code}</span> ${esc(g.name)}${g.locked ? `<small>${icon('lock', 11)}não desliga</small>` : ''}</h2>
@@ -269,8 +277,8 @@
         <p class="fl-now"><b>Para mudar:</b> ${esc(g.change)}. O Espectro ainda não lê gates editados nesta tela, por isso ela só mostra o que vale hoje.</p></section>
       <div class="fl-grid gates"><section class="fl-card" aria-labelledby="fl-time-h"><h2 id="fl-time-h">Seu tempo por gate<small>últimos 7 dias</small></h2>
           <table class="fl-table"><thead><tr><th scope="col">Gate</th><th scope="col">Paradas</th><th scope="col">Resposta (mediana)</th><th scope="col">Esperou ao todo</th></tr></thead><tbody>${time.rows.map(x => `<tr class="${x.gate.id === g.id ? 'on' : ''}"><th scope="row"><button type="button" class="mono" data-fl="gate" data-gate="${x.gate.id}">${x.gate.code}</button></th>
-            <td class="num">${x.stops || '0'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops ? M.dur(x.total) ?? 'sem medição' : 'nada')}</td></tr>`).join('')}</tbody></table>
-          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana.</p></section>
+            <td class="num">${x.stops ?? 'sem medição'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops === 0 ? 'nada' : M.dur(x.total) ?? 'sem medição')}</td></tr>`).join('')}</tbody></table>
+          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado: o Espectro não grava quando ele abre.</p></section>
         <section class="fl-card" aria-labelledby="fl-last-h"><h2 id="fl-last-h">Últimas paradas<small>${row?.stops ? `${row.stops} em ${g.code}` : ''}</small></h2>
           ${time.recent.length ? `<ul class="fl-stops">${time.recent.slice(0, 10).map(w => `<li><button type="button" data-fl="open" data-id="${esc(w.run.taskId)}">${dia({ state: w.to == null && !w.unknownEnd ? 'stopped' : 'passed' })}<span class="mono">${esc(numOf(w.run))}</span><span>${esc(titleOf(w.run).text)}</span><span class="mono fl-dim">${M.gateById(w.gate).code}</span><b class="num">${esc(w.to == null && !w.unknownEnd ? `há ${M.dur(w.ms)}` : M.dur(w.ms) ?? 'sem medição')}</b></button></li>`).join('')}</ul>` : '<p class="fl-empty">Nenhuma parada nos últimos 7 dias.</p>'}</section></div>`;
   }
@@ -295,12 +303,12 @@
     return `<div class="fl-backdrop" data-fl="close"></div><section class="fl-modal" role="dialog" aria-modal="true" aria-labelledby="fl-md-h"><header><h2 id="fl-md-h">${spec ? 'A spec desta run' : 'Por que parou aqui'}</h2><button type="button" class="fl-btn" data-fl="close" id="fl-close">Fechar<kbd>Esc</kbd></button></header><div tabindex="0" data-keep="modal">${body}</div></section>`;
   }
   async function openModal(kind) {
-    const id = st.taskId;
+    const id = st.taskId, key = readKey(runs.get(id));
     st.modal = { kind, from: document.activeElement?.dataset?.modal || kind };
     paint(); $('fl-close')?.focus();
     if (kind !== 'spec') return;
     const m = st.modal;
-    try { m.text = String((await api(`/api/runs/${encodeURIComponent(id)}/spec-draft`)).content || ''); st.read[id] = true; } catch (e) { m.error = `Não deu para ler a spec: ${e.message}`; }
+    try { m.text = String((await api(`/api/runs/${encodeURIComponent(id)}/spec-draft`)).content || ''); st.read[key] = true; } catch (e) { m.error = `Não deu para ler a spec: ${e.message}`; }
     if (st.modal === m) paint();
   }
   function closeModal() {
@@ -321,8 +329,8 @@
     if (!d || st.busy || $('detail').querySelector('[data-fl="answer"]')?.disabled !== false) return;
     const id = r.taskId, path = `/api/runs/${encodeURIComponent(id)}`, note = (st.notes[id] || '').trim();
     const opt = d.mode === 'write' ? { action: 'message' } : d.options.find(o => o.id === st.pick[id]);
-    if (opt.action === 'copy') { copy(opt.copy, 'Caminho da spec copiado.'); return; }
-    const key = answerKey(r), waited = M.waitingNow(r)?.ms ?? null;
+    if (opt.action === 'copy') { copy(opt.copy, 'Copiado.'); return; }
+    const key = M.stopKey(r), waited = M.waitingNow(r)?.ms ?? null;
     st.busy = true; st.error = ''; paint();
     let sub = 'O Espectro aplica no próximo ciclo.';
     try {
@@ -423,7 +431,10 @@
     const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: a.dataset?.pick || a.dataset?.gate || a.dataset?.to || a.dataset?.tab, s: a.selectionStart, e: a.selectionEnd } : null;
     const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, { top: x.scrollTop, end: nearBottom(x) }]));
     const top = host.scrollTop, fresh = !host.querySelector(`.fl[data-screen="${st.screen}"]`);
+    // A caixa de SQL tem campos próprios (authorization.js): o que foi digitado não volta ao texto original.
+    const typed = [...host.querySelectorAll('.fl-sql textarea[id]')].filter(x => x.value !== x.defaultValue).map(x => [x.id, x.value]);
     host.innerHTML = html;
+    for (const [id, value] of typed) if ($(id)) $(id).value = value;
     host.scrollTop = fresh ? 0 : top;
     host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(x.dataset.keep); if (x.dataset.keep === 'pane' && (!k || k.end)) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
     if (focus) {

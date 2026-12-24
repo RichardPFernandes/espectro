@@ -1428,34 +1428,7 @@ function createDashboard(options = {}) {
         res.end(png);
     });
 
-    // Telas Run, Decisão e Gates (public/flow.js). Atrás de PRISMA_RUN_FLOW=on (padrão desligada).
-    // Mesma regra da rota acima: desligada, a pergunta da página responde 200 `{enabled:false}`.
-    const runFlowOn = () => env.PRISMA_RUN_FLOW === 'on';
-    app.get('/api/run-flow', (req, res) => res.json({ enabled: runFlowOn() }));
-    // Critérios de aceite da run: texto da spec (só AC ativo) + matriz do /test
-    // (acceptance-evidence.json). Só leitura; sem matriz, status null (a tela diz "sem prova ainda").
-    app.get('/api/runs/:taskId/acceptance', (req, res) => {
-        if (!runFlowOn()) return res.status(404).json({ error: 'not found' });
-        const run = withRun(req, res);
-        if (!run) return;
-        const spec = run.pretask ? null : readSpec(run, readRunState(run));
-        const matrix = run.pretask ? null : readJson(path.join(run.dir, 'acceptance-evidence.json'));
-        const coverage = matrix?.coverage && typeof matrix.coverage === 'object' ? matrix.coverage : {};
-        const parsed = spec ? acRegistry.extractACs(spec, run.taskId) : { acIds: [], criteria: [] };
-        // AC retirado por SPEC_CHANGE fica na spec com a marca "(removido em …)" (REMOVED_MARK, spec-authority.js).
-        const acs = parsed.acIds.map((id, i) => ({ id, text: parsed.criteria[i] }))
-            .filter(a => !/\((removid|cancelad|descontinuad)[oa]\s+em\b/i.test(a.text));
-        res.json(redactDeep({
-            taskId: run.taskId,
-            stale: matrix?.validity?.status === 'STALE',
-            generatedAt: matrix?.generated_at || null,
-            acs: acs.map(a => ({
-                id: a.id, text: a.text, status: coverage[a.id]?.status || null, justification: coverage[a.id]?.justification || null,
-                evidence: (Array.isArray(coverage[a.id]?.evidence) ? coverage[a.id].evidence : [])
-                    .map(e => ({ description: e?.description || '', type: e?.type || null, result: e?.result || null })),
-            })),
-        }));
-    });
+    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry }); // PRISMA_RUN_FLOW
 
     // memory/patterns.md (scripts/memory-consolidator.js) pra aba "Padrões" — arquivo
     // + metadata de quando/quantos runs a última consolidação analisou. Sem token
