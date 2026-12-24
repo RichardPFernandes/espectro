@@ -251,6 +251,23 @@ arquivos soltos (`*.log`, `watcher-state.json`) ficam de fora.
   quando o run atualiza. Ver [Transcrições por nó](#transcrições-por-nó-post-mortem).
 - Tema claro/escuro segue o sistema; o botão da lua força um dos dois.
 
+### Telas Run, Decisão e Gates (`PRISMA_RUN_FLOW=on`)
+
+Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do detalhe:
+
+- **Acompanhar** (`A`): a trilha das 7 etapas com os gates, o que a run faz agora, o terminal
+  ao vivo, os critérios de aceite com as provas e o custo por etapa.
+- **Decidir** (`D`): uma pergunta, as opções e um botão. `1` a `9` escolhem e ⌘/Ctrl+Enter
+  responde. Sem run parada aberta, vai para a que espera há mais tempo. As respostas usam as
+  mesmas rotas do detalhe. Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
+- **Gates** (`G`): onde a run pode parar, o valor que vale hoje e o seu tempo por gate nos
+  últimos 7 dias (tempo corrido, do momento da parada até a resposta gravada). Só leitura: o
+  watcher ainda não lê gate editado por aqui.
+
+**Detalhe completo** abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
+QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem medição". As contas ficam
+em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`.
+
 ## Transcrições por nó (post-mortem)
 
 Toda vez que um agente despachado pelo watcher termina (sucesso **ou** falha), o watcher
@@ -613,6 +630,8 @@ Por baixo, é `scripts/watcher-manager.js`:
 | GET  | `/api/runs` | Lista resumida (status, nó, grafo, `state` redigido). |
 | GET  | `/api/runs/:taskId` | Resumo + `state` + `context` (context.md completo). |
 | GET  | `/api/runs/:taskId/transcript/:nodeId` | Transcrição do nó (aba **Transcrições**): `:nodeId` = `verify` (última tentativa, ou `?attempt=N`) ou `verify-2`. `{ taskId, nodeId, attempt, attempts[], path, sizeBytes, metadata, conversation: [{ role, content, timestamp }] }`, lê `.json` ou `.json.gz`, redigido. Lista de `state.transcripts[]` (fallback `transcripts/index.json`). 404 sem transcrição/run, 400 `nodeId` ou `path` inválido. |
+| GET  | `/api/run-flow` | `{ enabled }`: se `PRISMA_RUN_FLOW=on`. Sempre 200. |
+| GET  | `/api/runs/:taskId/acceptance` | Critérios ativos da spec com o resultado do `/test`: `{ taskId, stale, generatedAt, acs: [{ id, text, status, justification, evidence: [{ description, type, result }] }] }`, redigido. `status: null` = sem prova ainda. 404 com `PRISMA_RUN_FLOW` desligada. |
 | GET  | `/api/runs/:taskId/log?lines=N` | Últimas N linhas do context.md (padrão 100, máx 5000). |
 | POST | `/api/runs/:taskId/message` | `{ "message": "..." }`, appenda em human-input.md. |
 | POST | `/api/runs/:taskId/retry-qa-rejection` | Botão "🔄 Corrigir recusa QA". Só com o ticket em Recusa QA (`demand.status` do arquivado ou `state.ticket_status`; senão 400). Busca a última nota nos journals (falha => "(sem nota registrada)", segue), move o ticket pra "Em Desenvolvimento" (PUT + releitura; não aplicou => 502 e nada local é escrito), appenda o bloco "## Recusa QA — Correção Solicitada" no context.md, grava `qa_rejection`/`qa_retry_count`/`node=implement`/`status=in_progress` e `retry-signal.json`. O watcher consome o sinal: recria o worktree se preciso, traz o run de volta pra `<worktree>/memory/runs/` (mesmo task-id) e despacha o implement. `200 { ok, note, qa_retry_count, ticket_status }`; 409 nó rodando / retry já pedido. O resumo traz `ticketStatus`, `qaRejected`, `qaRetryCount`, `qaRetryPending`. |

@@ -1,0 +1,206 @@
+// node --test flow-ui.test.js
+// Telas Run, Decisão e Gates (public/flow.js) com os globais do script principal simulados: flag,
+// "sem medição", escape do texto da run e a ordem das chamadas ao responder.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const tick = () => new Promise(r => setImmediate(r));
+const min = m => new Date(Date.now() - m * 60000).toISOString();
+
+async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on' } = {}) {
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const streams = [], keys = [], calls = [], listeners = {}, classes = new Set();
+    // authNotes: campo da caixa de SQL (authorization.js), com o mesmo id em toda run.
+    const authNotes = { id: 'authNotes', value: '', defaultValue: '' }, fields = [authNotes];
+    const detail = {
+        innerHTML: '', scrollTop: 0, contains: () => false, querySelectorAll: sel => (sel.startsWith('.fl-sql') ? fields : []),
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        querySelector: sel => (sel === '[data-fl="answer"]' ? { disabled: / data-fl="answer" disabled>/.test(detail.innerHTML) } : sel.startsWith('.fl') && detail.innerHTML ? { dataset: { task: (/data-task="([^"]*)"/.exec(detail.innerHTML) || [])[1] } } : null),
+    };
+    const els = { authNotes, detail, sbWatcher: { dataset: { tone: watcher } } };
+    const ctx = {
+        console, Date, Math, JSON, Map, Set, Promise, encodeURIComponent, setImmediate, queueMicrotask, esc,
+        setInterval: () => 0, requestAnimationFrame: () => 0, navigator: {}, location: { origin: '', pathname: '/' },
+        MutationObserver: class { observe() {} }, EventSource: class { constructor() { streams.push(this); } addEventListener() {} close() { this.closed = true; } },
+        document: { body: { dataset: { view: 'runs' }, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } }, activeElement: null, querySelector: () => null, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); } },
+        fetch: async url => ({ ok: true, json: async () => ({ enabled }), text: async () => '', url }),
+        $: id => els[id] || null, runs: new Map(list.map(r => [r.taskId, r])), selected: list[0]?.taskId, runOpen: false,
+        isHidden: () => false, titleOf: r => ({ num: `#${r.taskId}`, text: r.title || 'Título' }), when: () => '24/12', fmtUsd: v => `US$ ${v}`,
+        STATUS: { running: 'Em andamento' }, NODE_LABEL: {}, nearBottom: () => true,
+        renderStaleBanner() {}, renderDetail() {}, toast() {},
+        casBody: (id, extra) => JSON.stringify({ expected_state_version: 7, ...extra }),
+        api: async (url, opts) => {
+            if (!opts) return { acs: [] };
+            calls.push([url.replace(/^.*\/runs\/[^/]+/, ''), JSON.parse(opts.body)]);
+            const e = fail(url, calls.length);
+            if (e) throw new Error(e);
+            return {};
+        },
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    for (const f of ['run-events.js', 'state-version.js', 'node-clock.js', 'run-list-model.js', 'flow-model.js', 'flow.js']) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, 'public', f), 'utf8'), ctx, { filename: f });
+    }
+    await tick();
+    const click = data => { const b = { dataset: data }; listeners.click({ target: { closest: () => b } }); };
+    const key = (k, over = {}) => { let stopped = false; keys[0]({ key: k, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...over }); return stopped; };
+    return { F: ctx.RunFlow, authNotes, calls, streams, key, detail, classes, click,
+        open: (r, tab) => { ctx.RunFlow.enter(tab); return ctx.RunFlow.render(r); },
+        note: value => listeners.input({ target: { id: 'fl-note', value } }),
+        answer: async () => { click({ fl: 'answer' }); for (let i = 0; i < 6; i++) await tick(); } };
+}
+
+const running = { taskId: '4120', status: 'running', kind: 'active', node: 'implement', updatedAt: min(1), title: '<b>Filtro</b>', state: { status: 'running', history: ['fetch_ticket', 'plan'], events: [] } };
+const change = { taskId: '4100', status: 'awaiting_approval', kind: 'active', node: 'implement', updatedAt: min(1), state: { status: 'spec-change-pending-approval', history: ['fetch_ticket', 'plan'], events: [],
+    spec_change_pending: { id: 'SC-1', timestamp: min(4), posted_at: min(3), ac_affected: ['AC-3'], proposed_behavior: 'Vale o maior', previous_behavior: 'Somam' } } };
+
+test('flag desligada: render devolve false e o detalhe antigo continua', async () => {
+    const t = await boot({ enabled: false, list: [running] });
+    assert.equal(t.open(running, 'summary'), false);
+    assert.equal(t.detail.innerHTML, '');
+    assert.equal(t.classes.has('flow-open'), false);
+});
+
+test('Run: sem medição nunca vira zero e o texto da run é escapado', async () => {
+    const t = await boot({ list: [running, change] });
+    assert.equal(t.open(running, 'summary'), true);
+    const html = t.detail.innerHTML;
+    assert.match(html, /data-screen="run"/);
+    assert.match(html, /Custo até agora<\/span><b class="num none">sem medição/);
+    assert.doesNotMatch(html, /US\$ 0\b/);
+    assert.doesNotMatch(html, /<b>Filtro/);
+    assert.match(html, /Precisa de você<\/small><span class="mono fl-dim">#4100/); // a outra run que espera
+});
+
+test('Decisão: nada vem escolhido e o botão só libera com uma opção', async () => {
+    const t = await boot({ list: [change] });
+    t.open(change, 'chat');
+    assert.match(t.detail.innerHTML, /A regra do AC-3 muda ou fica como está\?/);
+    assert.doesNotMatch(t.detail.innerHTML, /aria-checked="true"/);
+    await t.answer();
+    assert.equal(t.calls.length, 0);
+    t.click({ fl: 'pick', pick: 'change' });
+    assert.match(t.detail.innerHTML, /aria-checked="true"[^>]*data-pick="change"/);
+});
+
+test('Responder: a nota vai antes; se a decisão falha, repete só ela com o mesmo operation_id', async () => {
+    const t = await boot({ list: [change], fail: (url, n) => (n === 2 ? 'Redmine fora' : null) });
+    t.open(change, 'chat');
+    t.click({ fl: 'pick', pick: 'change' });
+    t.note('avise o time');
+    await t.answer();
+    assert.match(t.detail.innerHTML, /Não foi enviada: Redmine fora/);
+    await t.answer();
+    assert.deepEqual(t.calls.map(c => c[0]), ['/message', '/api/redmine/comment', '/api/redmine/comment']);
+    assert.deepEqual(t.calls[0][1], { message: 'avise o time' });
+    assert.equal(t.calls[1][1].action, 'approve');
+    assert.equal(t.calls[1][1].expected_state_version, 7);
+    assert.ok(t.calls[1][1].operation_id);
+    assert.equal(t.calls[1][1].operation_id, t.calls[2][1].operation_id);
+    assert.match(t.detail.innerHTML, /Resposta enviada/);
+});
+
+test('Spec por aprovar: não aprova sem abrir a spec', async () => {
+    const draft = { ...change, taskId: '4190', node: 'fetch_ticket', state: { status: 'spec-draft', history: [], events: [], spec_draft: { since: min(9), spec_path: 'memory/spec/4190-spec.md' } } };
+    const t = await boot({ list: [draft] });
+    t.open(draft, 'chat');
+    t.click({ fl: 'pick', pick: 'ok' });
+    await t.answer();
+    assert.equal(t.calls.length, 0);
+    assert.match(t.detail.innerHTML, /Abra a spec e leia antes de aprovar/);
+});
+
+test('Watcher parado: a tela avisa que a resposta só vale quando ele voltar', async () => {
+    const t = await boot({ list: [change], watcher: 'off' });
+    t.open(change, 'chat');
+    assert.match(t.detail.innerHTML, /O watcher está parado neste dashboard/);
+});
+
+test('Gates: mostra o valor de hoje e diz que ainda não muda por aqui', async () => {
+    const t = await boot({ list: [running, change] });
+    t.open(running, 'summary');
+    const html = t.F.gatesHtml(running);
+    assert.match(html, /O Espectro ainda não lê gates editados nesta tela/);
+    assert.match(html, /Seu tempo por gate/);
+    assert.match(html, /há 4 min/);
+});
+
+test('index.html: as telas novas entram antes do detalhe antigo e fecham com a run', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+    const body = html.slice(html.indexOf('function renderDetail()'));
+    const hook = body.indexOf('if (window.RunFlow?.render(r)) return;');
+    assert.ok(hook > 0 && hook < body.indexOf('const ex = explanation(r)'), 'render das telas novas vem antes do detalhe');
+    assert.match(body, /if \(!runOpen \|\| !runs\.get\(selected\)\) window\.RunFlow\?\.leave\(\);/);
+    assert.ok(html.indexOf('src="flow-model.js"') > 0 && html.indexOf('src="flow-model.js"') < html.indexOf('src="flow.js"'));
+});
+
+test('Resposta enviada some quando a run para de novo no mesmo status', async () => {
+    const build = { ...change, taskId: '4300', status: 'failed', preBuild: { status: 'failed', errors: ['x'], at: min(9) }, state: { status: 'pre-build-failed', history: ['fetch_ticket', 'plan'], events: [] } };
+    const t = await boot({ list: [build] });
+    t.open(build, 'chat');
+    t.click({ fl: 'pick', pick: 'retry' });
+    await t.answer();
+    assert.match(t.detail.innerHTML, /Resposta enviada/);
+    t.F.render(build);
+    assert.match(t.detail.innerHTML, /Resposta enviada/); // mesma parada: continua
+    build.preBuild = { ...build.preBuild, at: min(0) }; // compilou de novo e falhou
+    t.F.render(build);
+    assert.match(t.detail.innerHTML, /O projeto já não compilava/);
+});
+
+test('detalhe completo e volta; sair fecha o terminal ao vivo e limpa a classe do body', async () => {
+    const t = await boot({ list: [running] });
+    t.open(running, 'summary');
+    assert.equal(t.classes.has('flow-open'), true);
+    assert.equal(t.streams.length, 1);
+    t.click({ fl: 'classic' });
+    assert.equal(t.F.render(running), false);
+    assert.equal(t.classes.has('flow-open'), false);
+    assert.equal(t.streams[0].closed, true);
+    t.click({ fl: 'modern' });
+    assert.equal(t.F.render(running), true);
+    t.F.leave();
+    assert.equal(t.classes.has('flow-open'), false);
+    assert.deepEqual(t.streams.map(s => s.closed), [true, true]);
+});
+
+test('atalhos só agem com a tela aberta: G abre os gates e o detalhe antigo não recebe a tecla', async () => {
+    const t = await boot({ list: [running] });
+    assert.equal(t.key('g'), false);
+    t.open(running, 'summary');
+    assert.equal(t.key('g'), true);
+    t.F.render(running);
+    assert.match(t.detail.innerHTML, /data-screen="gates"/);
+    assert.equal(t.key('k', { ctrlKey: true }), false); // ⌘K continua com a busca
+});
+
+test('caixa de SQL: a nota digitada fica no redesenho da mesma run e não passa para outra', async () => {
+    const sql = id => ({ ...change, taskId: id, state: { status: 'authorization-pending', history: ['fetch_ticket', 'plan'], events: [], pending_authorization: { id: `AUTH-${id}`, summary: 'SQL' } } });
+    const a = sql('4401'), b = sql('4402');
+    const t = await boot({ list: [a, b] });
+    t.open(a, 'chat');
+    const writes = [];
+    Object.defineProperty(t.authNotes, 'value', { get: () => 'nota do 4401', set: v => writes.push(v) });
+    a.title = 'mudou';
+    t.F.render(a);
+    assert.deepEqual(writes, ['nota do 4401']);
+    t.open(b, 'chat');
+    assert.match(t.detail.innerHTML, /data-task="4402"/);
+    assert.deepEqual(writes, ['nota do 4401']); // nada escrito na run 4402
+});
+
+test('correção por IA cancelada devolve a pergunta', async () => {
+    const build = { ...change, taskId: '4301', status: 'failed', preBuild: { status: 'failed', errors: ['x'], at: min(9) }, state: { status: 'pre-build-failed', history: [], events: [] } };
+    const t = await boot({ list: [build] });
+    t.open(build, 'chat');
+    t.click({ fl: 'pick', pick: 'ai' });
+    await t.answer();
+    assert.match(t.detail.innerHTML, /A IA está corrigindo/);
+    build.preBuild.aiFix = { status: 'cancelled', finishedAt: new Date(Date.now() + 1000).toISOString() };
+    t.F.render(build);
+    assert.match(t.detail.innerHTML, /1 erro de compilação que não veio desta run/);
+});
