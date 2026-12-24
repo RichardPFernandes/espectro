@@ -75,6 +75,7 @@ const { gitZ, changedFilesSince } = require('./lib/ticket-diff');
 const phaseEffort = require('./lib/phase-effort');
 const handoffLint = require('./lib/handoff-lint');
 const planImplementChain = require('./lib/plan-implement-chain');
+const usageLimit = require('./lib/usage-limit');
 
 // Consumer env loads before watcher initialization. Explicit REPO_PATH wins;
 // otherwise the caller must run in the consumer root. Candidate code has no .env.
@@ -3598,6 +3599,7 @@ function releaseLease(lease, code) {
             const dir = nodeLease.stampNewTask(lease.runsDir, lease.prefix, lease);
             nodeLease.clearFetchDispatch(lease.gatePath, lease.startedAt);
             if (dir) nodeEvents.recordNodeExit(lease, code, dir);
+            lease.newTaskDir = dir;
         }
         if (lease.dom06Role) return { claim, planVersion };
         // PRI-310 (S5.1): mesma saída única do wrapper destacado (node-lease.js release).
@@ -3628,7 +3630,7 @@ function closeRoleAttempt(lease, code, releaseCtx, output = '', stderr = '') {
     const ctx = releaseCtx || { claim: 'CLAIM_UNKNOWN', planVersion: null };
     try {
         const { manifestPost, currentPlanVersion } = decompositionRuntime.exitContext({ lease, planVersion: ctx.planVersion });
-        const operationalCause = require('./lib/agent-exit-signals').operationalCause({ code, output, stderr });
+        const operationalCause = lease.usageLimitHit ? 'PROVIDER_UNAVAILABLE' : require('./lib/agent-exit-signals').operationalCause({ code, output, stderr });
         return dom06.closeOnExit({
             attemptFile: lease.dom06AttemptFile,
             attemptId: lease.dom06AttemptId,
@@ -3651,6 +3653,8 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
     // Dono da execução (scripts/cas.js): a CLI scripts/state-writer.js usa como execution_id
     // esperado nas transições do agente — sessão assumida por outra (resume/replay) é recusada.
     if (lease?.executionId) env.STATE_EXECUTION_ID = lease.executionId;
+    // F1.3: a saída do agente grava a espera da conta que rodou este despacho.
+    if (lease && usageLimit.limitWaitEnabled()) lease.usageLimitFile = usageLimitFile();
     if (FOLLOW) {
         const logFile = fs.createWriteStream(logPath, { flags: 'a' });
         const logClosed = new Promise(resolve => logFile.once('close', resolve));
@@ -3674,8 +3678,9 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
         const stdout = child.stdout.pipe(sanitizeLog.createSanitizingStream(sanitizeAgentOutput));
         const stderr = child.stderr.pipe(sanitizeLog.createSanitizingStream(sanitizeAgentOutput));
         let output = '';
+        let stdoutBuffer = '';
         let stderrBuffer = '';
-        stdout.on('data', d => { output += d; });
+        stdout.on('data', d => { output += d; stdoutBuffer += d; });
         stderr.on('data', d => { output += d; stderrBuffer += d; });
         // end:false — os dois fluxos escrevem no mesmo arquivo; o primeiro a terminar
         // não pode fechá-lo enquanto o outro ainda despeja o que tinha retido. O
@@ -3706,6 +3711,8 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
                 completed = true;
                 const releaseCtx = releaseLease(lease, code);
                 drained.then(() => {
+                    const hold = usageLimit.holdOnExit(lease?.usageLimitFile, { code, outputs: [stdoutBuffer, stderrBuffer] });
+                    if (hold) { lease.usageLimitHit = true; usageLimit.recordWait(lease.dir || lease.newTaskDir, hold, lease.dom06Role); }
                     closeRoleAttempt(lease, code, releaseCtx, output, stderrBuffer);
                     resolve({ code, output, stderr: stderrBuffer });
                 });
@@ -3723,13 +3730,16 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
     const logFd = fs.openSync(logPath, 'a');
     // PRI-311 (S5.2a, H2): Attempt com papel leva no lease o log do ticket e o tamanho dele
     // no spawn; o release destacado lê só daí em diante (texto de despacho anterior não conta).
-    if (lease && lease.dom06Role) {
+    if (lease && (lease.dom06Role || lease.usageLimitFile)) {
         lease.logPath = logPath;
         try { lease.logOffset = fs.fstatSync(logFd).size; } catch { lease.logOffset = null; }
     }
+    // F1.3: o filtro só solta o fim da saída (onde vem o horário do reset) quando o pipe fecha. O wrapper
+    // larga o pipe antes do release, que lê esse fim no log. Log sem escrita: segue no pipe (exec que falha mata o sh).
+    const flushLog = !!lease?.usageLimitFile;
     const [cmd, cmdArgs] = lease
-        ? ['/bin/sh', ['-c', `n=$1; l=$2; a=$3; shift 3; ${bin} "$@"; c=$?; "$n" "$l" release "$a" "$c"; exit $c`,
-            'sh', process.execPath, NODE_LEASE_SCRIPT, JSON.stringify(lease), ...args]]
+        ? ['/bin/sh', ['-c', `n=$1; l=$2; a=$3; ${flushLog ? 'g=$4; shift 4' : 'shift 3'}; ${bin} "$@"; c=$?; ${flushLog ? '(: >>"$g") 2>/dev/null && exec >>"$g" 2>&1; ' : ''}"$n" "$l" release "$a" "$c"; exit $c`,
+            'sh', process.execPath, NODE_LEASE_SCRIPT, JSON.stringify(lease), ...(flushLog ? [logPath] : []), ...args]]
         : [bin, args];
     // O agente sobrevive ao watcher, então a redação de secrets roda num processo
     // próprio (sanitize-log.js como filtro, também detached) entre o agente e o log:
@@ -4677,11 +4687,19 @@ async function handleCorruptedState(ticket, active) {
     return result;
 }
 
+const usageLimitFile = () => usageLimit.holdFile(RUNS_DIR, resolveClaudeAccount().dir);
+
 // Ponto comum de despacho do watcher (tick) e do dashboard (node-dispatcher.dispatchNode):
 // tudo roda sob a reserva do ticket (scripts/lib/dispatch-reservation.js), da leitura
 // de state.json/marcador até o despacho ficar visível em disco. Quem chega com a
 // reserva tomada pula, sem ler nada. --dry-run não grava nada, nem a reserva.
 async function dispatchTicket(ticket) {
+    // F1.3: a conta do Claude bateu no limite; nenhum ticket gasta despacho até ele renovar.
+    const hold = !SIMULATE && usageLimit.limitWaitEnabled() ? usageLimit.activeHold(usageLimitFile()) : null;
+    if (hold) {
+        console.log(`Ticket #${ticket.id}: a conta do Claude está no limite ${hold.kind}; o despacho espera até ${hold.until}.`);
+        return { action: 'skip', reason: 'limite_da_conta', until: hold.until };
+    }
     if (DRY_RUN) return dispatchTicketReserved(ticket);
     const reservation = dispatchReservation.reserve({ repoPath: REPO_PATH, ticketId: ticket.id });
     if (!reservation.acquired) {
@@ -5295,6 +5313,7 @@ async function dispatchTicketReserved(ticket) {
 
     // Do state lido no início do despacho — acquireNode consome o marcador.
     const recovery = nodeLease.recoveryNote(state);
+    const limitNote = usageLimit.limitWaitEnabled() ? usageLimit.resumeNote(state) : '';
     // Spec que governa esta execução (execution_spec): o artefato que o nó carimbar só é
     // VALID se a spec atual no fim for a mesma (scripts/invalidate.js stampProduced).
     let executionSpec = null;
@@ -5384,7 +5403,7 @@ async function dispatchTicketReserved(ticket) {
                 ? `Se memory/runs/${taskId}/context.md tiver o bloco entre ${specValidator.CONTEXT_BEGIN} e ` +
                   `${specValidator.CONTEXT_END} (avisos do portão de spec), preserve-o ao reescrever o arquivo.` + planFeedbackNote(state) + invalidate.promptNote(state) +
                   (chainActive ? ` ${planImplementChain.chainNote({ taskId, ticketId: id, prismaRoot: PRISMA_ROOT })}` : '')
-                : '') + (testScope ? testScopeNote(node, testScope.services) : '') + schemaChecklistNote(schemaResult) + preBuildNote + recovery + humanInputNote(humanInput, unblock) + cycleReplayer.replayPromptNote(state) + qaRetryNote(taskId, node),
+                : '') + (testScope ? testScopeNote(node, testScope.services) : '') + schemaChecklistNote(schemaResult) + preBuildNote + recovery + limitNote + humanInputNote(humanInput, unblock) + cycleReplayer.replayPromptNote(state) + qaRetryNote(taskId, node),
         extraEnv: {
             ...(testScope ? { AFFECTED_SERVICES: testScope.services.join(',') } : {}),
             ...dom06AttemptEnv(nodeAdmission),
@@ -5402,7 +5421,9 @@ async function dispatchTicketReserved(ticket) {
     // é redespachado por retomada manual (POST /api/runs/:taskId/resume-session,
     // até 3x). Só detectável em --follow (stderrBuffer só é populado nesse modo —
     // ver spawnAgent) e só quando o processo saiu com erro de fato.
-    if (code !== 0 && looksLikeSessionLimit(stderrBuffer || '')) {
+    if (lease?.usageLimitHit) {
+        console.warn(`Task ${taskId}: a conta do Claude bateu no limite no nó "${node}"; a Run espera e segue sozinha.`);
+    } else if (code !== 0 && looksLikeSessionLimit(stderrBuffer || '')) {
         const fresh = readTaskState(dir);
         const at = new Date().toISOString();
         writeTaskState(dir, {

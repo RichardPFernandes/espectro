@@ -84,6 +84,9 @@ desenho fica para a spec.
   (F1.8): 779 das 786 saídas com código 1 eram limite de uso, e as três maiores rajadas (148,
   103 e 95 erros) terminaram sozinhas no minuto do reset. Mesma região de código e mesma flag
   da F1.3 (Alto ao ligar).
+  Feito em separado, em 24/12/2026, com flag própria (`WATCHER_LIMIT_WAIT`, desligada), para a etapa 3
+  do Espectro 2; o teto de turnos e de falhas (AC-01 a AC-04) segue por fazer. Pendente no AC-05: na Run
+  decomposta, subtarefa que bate no limite depois de editar arquivo ainda bloqueia (regra da PRI-311).
 - AC-06 (achado da T7, 18/11): agente morto por disco cheio (`ENOSPC`) não é tratado como
   órfão nem redespachado no mesmo tick. É bloqueio de ambiente, como o limite de uso do
   AC-05: o despacho espera e a causa fica gravada. O Attempt morto entra no `cost_tracking`
