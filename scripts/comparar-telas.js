@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+/* global document, getComputedStyle, NodeFilter, innerWidth, innerHeight */ // só dentro das funções que rodam na página
 // Compara uma tela do código com o desenho aprovado no canvas (referência em dashboard/telas-referencia/):
 //   node scripts/comparar-telas.js <run|decisao|gates|todas>
 // Sobe um dashboard próprio, só leitura, com runs de exemplo numa pasta temporária, mede as partes das duas
