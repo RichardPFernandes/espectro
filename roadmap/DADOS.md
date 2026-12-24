@@ -204,3 +204,29 @@ Limites desta medida:
 - Uma sétima rodada foi descartada: o Mac perdeu o login do Claude no meio. O custo dela não foi apurado.
 - A conferência não lia teste com `>` no nome, o que custou duas sessões a mais numa rodada do grande.
 - O tempo do Richard e a capacidade de pegar erro não foram medidos. O agente direto não rodou de novo.
+
+## Medida das skills à mão (F7.1)
+
+Medida em 23/12/2026: `/espectro:entregar` e `/espectro:conferir` ([plugin](../plugins/espectro/README.md)) nos três
+tickets da F3.7, duas repetições, 6 rodadas válidas, com o critério e o texto das skills travados antes. O agente direto
+são as rodadas da F3.7.
+
+**As skills passaram: 0,75× o agente direto (USD 6,25 contra 8,32, limite 1,3×), com os mesmos testes.** As 6 rodadas
+terminaram com a conferência em PASS, sem intervenção.
+
+| Ticket | Testes | Skills, USD | Agente direto, USD | Leve automática, USD | Sessões das skills |
+| -- | -- | -- | -- | -- | -- |
+| Pequeno | 51/51 | 0,86 | 0,87 | 1,58 | 2 |
+| Médio | 8/8 | 3,33 | 4,05 | 2,43 | 3,5 |
+| Grande | 24/24 | 2,06 | 3,40 | 3,00 | 2 |
+
+O médio custou mais que na Leve porque a conferência reprovou a entrega três vezes, em duas rodadas. Os achados eram de
+tela com status desconhecido, que os testes do gabarito não cobrem; não foram conferidos à parte.
+
+Limites desta medida:
+
+- **Não se sabe se a `conferir` pega tantos erros quanto a revisão comum.** No teste dos defeitos plantados (23/12), a
+  conferência leve, de onde ela vem, pegou 16 de 24 e o `/agent-skills:review`, 22. A `conferir` ganhou depois um passo
+  sobre caminhos de falha, ainda sem medida. Esse teste usou os mesmos três tickets, então o passo foi informado por eles.
+- O tempo do Richard não foi medido: um roteiro digitou os comandos. O agente direto não rodou de novo.
+- Duas repetições mostram diferença grande, não pequena, e os três tickets são do próprio Espectro.
