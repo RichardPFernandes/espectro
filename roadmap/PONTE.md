@@ -24,7 +24,7 @@ Atualize a linha no mesmo PR que cria, fecha ou remove a fatia citada.
 
 ## Páginas do canvas de design
 
-2 páginas em fatia, 2 na Fase 6 com gatilho e 11 só visão.
+3 páginas em fatia, 2 na Fase 6 com gatilho e 10 só visão.
 
 | Página | Destino | Issue no Linear | Nota |
 | -- | -- | -- | -- |
@@ -32,13 +32,13 @@ Atualize a linha no mesmo PR que cria, fecha ou remove a fatia citada.
 | Decision Center | visão, sem agenda | PRI-253 | Decision Center está estacionado em [`LINEAR.md`](LINEAR.md). A parte de ação humana da PRI-253 está na linha "Operação e ação humana" |
 | Produto do projeto | visão, sem agenda | PRI-258 | — |
 | Suporte e atendimento | visão, sem agenda | PRI-259 | — |
-| Operação e ação humana | na fatia F4.4 e F4.5 | PRI-252, PRI-253, PRI-173, PRI-129 | Recorte: fila "Aguardando você", só leitura (D7), com idade, motivo e link. Vizinhas: F3.8 (cancelar run), F6.7 a F6.9. O resto da página não tem fatia |
+| Operação e ação humana | na fatia F7.5, F7.6 e F7.8 | PRI-252, PRI-253, PRI-173, PRI-129 | Recorte (D18): Run, Decisão e Gates (F7.5), fila "Aguardando você", só leitura (D7), com idade, motivo e link (F7.6), Padrões de falha e Comparar runs (F7.8). Vizinhas: F3.8 (cancelar run), F6.7 a F6.9. O resto da página não tem fatia |
 | Painel de projetos | visão, sem agenda | PRI-257 | Vizinha: F6.11 (PRI-133), que espera a D4 |
 | Providers, modelos e plataforma | visão, sem agenda | PRI-256 | Vizinhas: F4.2 (modelo por fase), F5.1 e F5.2 (roteamento em sombra e ligado), sem tela |
 | Infraestrutura e DevOps | visão, sem agenda | PRI-260 | — |
 | Governança e segurança | visão, sem agenda | PRI-254 | Vizinhas: F4.3 (dashboard preso a loopback) e F6.7 (aprovador identificado) |
-| Specs, SDD e conhecimento | visão, sem agenda | PRI-255 | Vizinhas: F0.16 abre `docs/` no Obsidian (absorveu a F6.13) e F6.14 exporta para um vault, não para uma tela |
-| Home, notificações e relatórios | na fatia F4.5, F4.6 e F3.6 | PRI-251, PRI-151 | Recorte: a fila vira a tela inicial (F4.5), aviso por webhook e resumo diário (F4.6), métricas de gate no weekly (F3.6). Vizinha: F1.5 (custo por ticket no weekly). A PRI-251 também cita onboarding, que não tem fatia |
+| Specs, SDD e conhecimento | na fatia F7.7 | PRI-255 | Recorte (D18): Spec, Testes e Cadeia de prova. Vizinhas: F0.16 abre `docs/` no Obsidian (absorveu a F6.13) e F6.14 exporta para um vault, não para uma tela |
+| Home, notificações e relatórios | na fatia F7.6, F7.7, F7.8 e F3.6 | PRI-251, PRI-151 | Recorte (D18): a fila vira a tela inicial (F7.6), Pull requests (F7.7), Relatório semanal, Tickets e Sistema (F7.8), métricas de gate no weekly (F3.6). O aviso por webhook fica com a F7.2. Vizinha: F1.5 (custo por ticket no weekly). A PRI-251 também cita onboarding, que não tem fatia |
 | Skills — avaliação e evolução | Fase 6 com gatilho (F6.12) | PRI-346, PRI-344, PRI-299 | Gatilho: PRI-299 e PRI-344 autorizadas |
 | Capabilities — histórico de mudanças | visão, sem agenda | PRI-356 | Vizinha: o writer de Self-SDD (PRI-349), que fica congelado (D5, F2.5) |
 | Arquivo da auditoria | visão, sem agenda | sem issue | — |
@@ -64,7 +64,7 @@ uma linha cada.
 | MP-07 abstração de provider | visão, sem agenda | sem issue | Vizinha: F4.2 troca o modelo por fase, não o provider |
 | MP-08 desacoplamento do engine e bootstrap | visão, sem agenda | sem issue | A reescrita do watcher está estacionada no [`ROADMAP.md`](../ROADMAP.md): extrai-se só o trecho tocado em cada fatia. Vizinha: F3.2 (segundo consumidor) |
 | MP-09 control plane e configuração | visão, sem agenda | sem issue | Vizinhas: F1.1 (registro de flags, concluída) e F4.1 (coortes por configuração) |
-| MP-10 dashboard (inspector, needs attention, live run) | na fatia F4.4 e F4.5 | PRI-253, PRI-173, PRI-129 | Recorte: needs attention, como a fila "Aguardando você". Inspector e live run (PRI-242) não têm fatia |
+| MP-10 dashboard (inspector, needs attention, live run) | na fatia F7.5 e F7.6 | PRI-253, PRI-173, PRI-129 | Recorte (D18): Run, Decisão e Gates (F7.5) e needs attention, como a fila "Aguardando você" (F7.6). O inspector não tem fatia |
 | MP-11 ciclo de vida de dados | visão, sem agenda | sem issue | — |
 | MP-12 evals e versionamento do pipeline | na fatia F1.5, F3.3 e F4.1 | PRI-381 | Recorte: versão da CLI, modelo e hash dos prompts por run (F1.5), tickets de ouro com comparação entre rodadas (F3.3), coortes por configuração (F4.1). Vizinhas: F5.4 e F6.12 |
 | PARKED · scheduler | visão, sem agenda | sem issue | — |
