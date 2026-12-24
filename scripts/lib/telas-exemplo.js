@@ -4,7 +4,6 @@
 // Horas contam para trás a partir de agora, para "há 4 min" sair igual em qualquer dia.
 const fs = require('node:fs');
 const path = require('node:path');
-const stateWriter = require('../state-writer');
 const { writeTranscriptSync } = require('./transcript-writer');
 
 const MIN = 60000;
@@ -77,10 +76,11 @@ function estado(id, titulo, agora, { ate, status, comecou, extra = {}, eventos =
     };
 }
 
-function gravar(repo, agora = Date.now()) {
+// `iniciarEstado(pasta, estado)` vem de quem chama: a lib não importa o state-writer (regra no-lib-upward).
+function gravar(repo, iniciarEstado, agora = Date.now()) {
     const runs = path.join(repo, 'memory', 'runs'), specs = path.join(repo, 'memory', 'spec');
     fs.mkdirSync(specs, { recursive: true });
-    const grava = (id, state) => stateWriter.init(path.join(runs, id), state);
+    const grava = (id, state) => iniciarEstado(path.join(runs, id), state);
     fs.writeFileSync(path.join(specs, '4120-spec.md'), SPEC_FILTRO);
     fs.writeFileSync(path.join(specs, '4100-spec.md'), SPEC_DESCONTO);
 

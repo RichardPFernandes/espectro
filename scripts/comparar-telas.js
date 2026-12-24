@@ -16,6 +16,7 @@ const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { comparar, aplicarExcecoes, erroNasExcecoes } = require('./lib/telas-comparacao');
 const exemplo = require('./lib/telas-exemplo');
+const stateWriter = require('./state-writer');
 
 const RAIZ = path.resolve(__dirname, '..');
 const REFERENCIAS = path.join(RAIZ, 'dashboard', 'telas-referencia');
@@ -145,7 +146,7 @@ async function subirDashboard({ raiz = RAIZ, esperaMs = 30000 } = {}) {
         for (const rel of ARQUIVOS_DO_REPO) {
             fs.cpSync(path.join(raiz, rel), path.join(repo, rel), { recursive: true });
         }
-        exemplo.gravar(repo);
+        exemplo.gravar(repo, stateWriter.init);
         // Sem pasta git e sem ticket configurado, o dashboard abre "Preparar este computador".
         execFileSync('git', ['init', '-q', repo], { env: { PATH: process.env.PATH, HOME: casa }, stdio: 'ignore' });
         const porta = await portaLivre(), url = `http://127.0.0.1:${porta}`;
