@@ -225,9 +225,9 @@ tela com status desconhecido, que os testes do gabarito não cobrem; não foram 
 
 Limites desta medida:
 
-- **Não se sabe se a `conferir` pega tantos erros quanto a revisão comum.** No teste dos defeitos plantados (23/12), a
-  conferência leve, de onde ela vem, pegou 16 de 24 e o `/agent-skills:review`, 22. A `conferir` ganhou depois um passo
-  sobre caminhos de falha, ainda sem medida. Esse teste usou os mesmos três tickets, então o passo foi informado por eles.
+- **A `conferir` empatou com a revisão comum.** Num teste de 24/12 com 12 defeitos plantados novos, duas vezes cada, ela
+  pegou 21 de 24 e o `/agent-skills:review`, 22. No de 23/12, a conferência leve, de onde ela vem, tinha pegado 16.
+  Dez dos 12 foram pegos sempre pelos dois, então o teste separa pouco.
 - O tempo do Richard não foi medido: um roteiro digitou os comandos. O agente direto não rodou de novo.
 - Duas repetições mostram diferença grande, não pequena, e os três tickets são do próprio Espectro.
 - Depois da medida, a revisão do PR corrigiu casos de borda no script da conferência. O texto das skills é o medido.

@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { criterios, criteriosSoltos } = require('./criterios');
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
 const tenta = f => { try { return f(); } catch { return null; } };
@@ -48,9 +49,6 @@ function impressao(arquivos) {
     }).join(''));
 }
 
-const semComentario = texto => texto.replace(/<!--[\s\S]*?-->/g, '');
-const criterios = texto => [...new Set([...semComentario(texto).matchAll(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?[*_`]*(AC-\d+)[*_`]*\s*[:—–-]/gm)].map(m => m[1]))];
-
 function abrir(arg) {
     const abs = path.resolve(arg || path.join(RAIZ, 'SPEC.md'));
     if (!fs.existsSync(abs)) sair(2, `Spec não encontrada: ${abs}`);
@@ -58,7 +56,7 @@ function abrir(arg) {
     const acs = criterios(texto);
     if (!acs.length) sair(2, 'A spec não tem critério numerado, em item de lista (- AC-01: …). Sem isso não há o que conferir.');
     // Critério escrito de outra forma não pode sumir calado: a entrega passaria sem ele.
-    const soltos = [...new Set(semComentario(texto).match(/\bAC-\d+\b/g))].filter(id => !acs.includes(id));
+    const soltos = criteriosSoltos(texto);
     if (soltos.length) sair(2, `A spec cita ${soltos.join(', ')}, que não está escrito como critério (- AC-01: …). Acerte a forma, ou tire a citação se for de outra tarefa.`);
     const spec = path.relative(RAIZ, fs.realpathSync(abs));
     const base = baseDaEntrega();
