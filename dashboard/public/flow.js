@@ -26,7 +26,7 @@
   const st = {
     taskId: null, screen: 'run', next: null, classic: false, tab: 'term', step: null, gate: null, shown: null, html: '', modal: null,
     pick: {}, notes: {}, msgs: {}, sent: {}, answered: {}, busy: false, error: '', read: {}, ops: {},
-    log: { taskId: null, lines: [], es: null, live: false, loaded: false, error: '' }, acs: new Map(), docs: new Map(),
+    log: { taskId: null, lines: [], es: null, live: false, loaded: false, error: '' }, acs: new Map(), docs: new Map(), outs: new Map(),
   };
 
   const all = () => [...runs.values()].filter(r => !isHidden(r) && !r.archived);
@@ -173,6 +173,8 @@
     const last = r.status === 'running' ? null : [...steps].sort((a, b) => (Date.parse(a.finishedAt) || 0) - (Date.parse(b.finishedAt) || 0)).at(-1);
     return last ? { steps, node: last.node, attempt: last.last } : { steps, node: 'log' };
   }
+  // Saídas abertas pela pessoa, por etapa e tentativa.
+  const openOut = (r, p) => st.outs.get(docKey(r, p)) || new Set();
   const docKey = (r, p) => `${r.taskId}|${p.node}-${p.attempt}`;
   // Transcrição gravada não muda: uma leitura por etapa e tentativa.
   function loadDoc(r) {
@@ -199,14 +201,20 @@
     if (!hours.has(key)) { if (hours.size > 500) hours.clear(); hours.set(key, hhmm(at)); }
     return hours.get(key);
   }
-  function endLine(node, m) {
-    const ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt), failed = m.status === 'failed';
-    return { k: failed ? 'err' : 'ok', t: `${LABEL[node]} terminou${failed ? ' com falha' : ''}${ms > 0 ? ` em ${M.dur(ms)}` : ''}`, at: m.finishedAt, end: true };
+  // A sessão pode cair depois de o trabalho pronto: na última tentativa, vale o que a run gravou da etapa.
+  const stepDone = (r, p) => r.nodes?.[p.node] === 'done' && p.steps.find(x => x.node === p.node)?.attempts.at(-1) === p.attempt;
+  const stepFailed = (r, p, m) => m.status === 'failed' && !stepDone(r, p);
+  function endLines(r, p, { lines, meta: m }) {
+    const step = p.steps.find(x => x.node === p.node), ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt), failed = stepFailed(r, p, m);
+    if (step?.empty.includes(p.attempt) && step.empty.length > 1) return [{ k: 'dim', t: `${step.empty.length} tentativas desta etapa pararam sem trabalhar. Esta é ${p.attempt === step.empty.at(-1) ? 'a última' : 'uma'} delas.` }];
+    if (failed && lines.slice(-10).some(l => l.limit)) return [];
+    return [{ k: failed ? 'err' : 'ok', t: `${LABEL[p.node]} terminou${failed ? ' com falha' : ''}${ms > 0 ? ` em ${M.dur(ms)}` : ''}`,
+      note: m.status === 'failed' && !failed ? 'a sessão fechou com erro, mas a etapa foi concluída' : '', at: m.finishedAt, end: true }];
   }
   function termHtml(r) {
     const p = termPick(r), entry = p.node === 'log' ? null : st.docs.get(docKey(r, p)), l = st.log;
     if (p.node === 'log' ? l.error : entry?.error) return `<p class="fl-empty">${esc(p.node === 'log' ? l.error : `Não deu para ler esta etapa: ${entry.error}`)}</p>`;
-    if (p.node !== 'log') return !entry?.lines ? '<p class="fl-empty">Carregando…</p>' : entry.lines.length ? T.html([...entry.lines, endLine(p.node, entry.meta)], esc, hourOf) : '<p class="fl-empty">A transcrição desta etapa está vazia.</p>';
+    if (p.node !== 'log') return !entry?.lines ? '<p class="fl-empty">Carregando…</p>' : entry.lines.length ? T.html([...entry.lines, ...endLines(r, p, entry)], esc, hourOf, openOut(r, p)) : '<p class="fl-empty">A transcrição desta etapa está vazia.</p>';
     const lines = logLines();
     if (!lines.length) return `<p class="fl-empty">${l.loaded ? 'O agente ainda não escreveu nada nesta run.' : 'Carregando…'}</p>`;
     if (!l.live) return T.html(lines, esc, hourOf);
@@ -217,7 +225,7 @@
   function termHead(r, p) {
     if (p.node === 'log') return st.log.live ? 'ao vivo' : 'resumo que cada agente deixou';
     const m = st.docs.get(docKey(r, p))?.meta || {}, ms = Date.parse(m.finishedAt) - Date.parse(m.startedAt);
-    return [m.model, m.startedAt ? `${hhmm(m.startedAt)} a ${hhmm(m.finishedAt)}` : '', ms > 0 ? M.dur(ms) : '', m.status === 'failed' ? 'terminou com falha' : ''].filter(Boolean).join(' · ');
+    return [m.model, m.startedAt ? `${hhmm(m.startedAt)} a ${hhmm(m.finishedAt)}` : '', ms > 0 ? M.dur(ms) : '', p.steps.find(x => x.node === p.node)?.empty.includes(p.attempt) ? 'parou sem trabalhar' : stepFailed(r, p, m) ? 'terminou com falha' : ''].filter(Boolean).join(' · ');
   }
   // Textos prontos para o campo: só pedidos que saem dos critérios sem prova desta run.
   function hintsOf(r) {
@@ -229,11 +237,11 @@
     const tab = (id, label, key, extra = '') => `<button type="button" role="tab" id="fl-tab-${id}" aria-selected="${st.tab === id}" aria-controls="fl-pane" data-fl="tab" data-tab="${id}">${extra}${label}<kbd>${key}</kbd></button>`;
     const chip = (node, label) => `<button type="button" aria-pressed="${p.node === node}" data-fl="step" data-step="${node}">${esc(label)}</button>`;
     const chips = st.tab === 'term' && p.steps.length ? `<div class="fl-steps" role="group" aria-label="Etapa mostrada no terminal">${p.steps.map(x => chip(x.node, LABEL[x.node])).join('')}${chip('log', st.log.live ? 'Agora' : 'Resumos')}
-        ${cur?.attempts.length > 1 ? `<label>tentativa <select id="fl-att" data-node="${cur.node}">${cur.attempts.map(n => `<option value="${n}"${n === p.attempt ? ' selected' : ''}>${n}</option>`).join('')}</select> de ${cur.attempts.length}</label>` : ''}</div>` : '';
+        ${cur?.attempts.length > 1 ? `<label>tentativa <select id="fl-att" data-node="${cur.node}">${cur.attempts.filter(n => !cur.empty.includes(n)).map(n => `<option value="${n}"${n === p.attempt ? ' selected' : ''}>${n}</option>`).join('')}${cur.empty.length ? `<option value="${cur.empty.at(-1)}"${cur.empty.includes(p.attempt) ? ' selected' : ''}>${cur.empty.length} sem trabalho</option>` : ''}</select> de ${cur.attempts.length}</label>` : ''}</div>` : '';
     return `<section class="fl-console" aria-label="Terminal e log da run"><div class="fl-tabs" role="tablist" aria-label="Operação">
         ${tab('term', `Terminal${p.node === 'log' ? '' : ` · ${esc(LABEL[p.node])}`}`, 'T', st.log.live ? '<i class="fl-live" aria-hidden="true"></i>' : '')}${tab('log', `Log da run <span class="num fl-dim">${sortedEvents(r.state).length}</span>`, 'L')}
         <span class="mono fl-dim">${st.tab === 'term' ? esc(termHead(r, p)) : ''}</span></div>${chips}
-      <div id="fl-pane" class="fl-pane" role="tabpanel" aria-labelledby="fl-tab-${st.tab}" tabindex="0" data-keep="pane|${st.tab}|${p.node}|${p.attempt || ''}">${st.tab === 'term' ? `<div id="fl-term" class="fl-term mono">${termHtml(r)}</div>` : eventsHtml(r)}</div>
+      <div id="fl-pane" class="fl-pane" role="tabpanel" aria-labelledby="fl-tab-${st.tab}" tabindex="0" data-keep="pane|${st.tab}|${p.node}|${p.attempt || ''}"${st.tab === 'log' || (p.node === 'log' && st.log.live) ? ' data-stick' : ''}>${st.tab === 'term' ? `<div id="fl-term" class="fl-term mono">${termHtml(r)}</div>` : eventsHtml(r)}</div>
       ${can ? `<div class="fl-say-box"><div class="fl-hints"><span class="fl-dim">Sugestões</span>${hintsOf(r).map(h => `<button type="button" data-fl="hint" data-text="${esc(h)}">${esc(h)}</button>`).join('')}</div>
         <form class="fl-send" data-fl-form="message"><label class="sr-only" for="fl-msg">Mensagem ao agente</label><span class="mono" aria-hidden="true">›</span>
         <input id="fl-msg" type="text" autocomplete="off" placeholder="Escreva ao agente sem parar a run" value="${esc(st.msgs[r.taskId] || '')}">
@@ -532,7 +540,9 @@
     if (html === st.html && host.querySelector('.fl')) return;
     st.html = html;
     const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: focusKey(a), s: a.selectionStart, e: a.selectionEnd } : null;
-    const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, { top: x.scrollTop, end: nearBottom(x) }]));
+    // A saída aberta (out|id) só vale dentro do mesmo terminal: os ids se repetem entre etapas.
+    const keepKey = x => (x.dataset.keep.startsWith('out|') ? `${$('fl-pane')?.dataset.keep}|${x.dataset.keep}` : x.dataset.keep);
+    const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [keepKey(x), { top: x.scrollTop, end: nearBottom(x) }]));
     const top = host.scrollTop, fresh = !host.querySelector(`.fl[data-screen="${st.screen}"]`);
     // A caixa de SQL tem campos próprios (authorization.js): o que foi digitado não volta ao texto original.
     // Só na mesma run: os ids se repetem, e a nota de um ticket não pode aparecer em outro.
@@ -541,7 +551,7 @@
     host.innerHTML = html;
     for (const [id, value] of typed) if ($(id)) $(id).value = value;
     host.scrollTop = fresh ? 0 : top;
-    host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(x.dataset.keep); if (x.dataset.keep.startsWith('pane') && (!k || k.end)) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
+    host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(keepKey(x)); if (x.dataset.keep.startsWith('pane') && (!k || (k.end && 'stick' in x.dataset))) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
     if (focus) {
       const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => focusKey(x) === focus.val);
       el?.focus({ preventScroll: true });
@@ -595,6 +605,11 @@
     else if (act === 'gate') { st.gate = b.dataset.gate; st.screen === 'gates' ? paint() : go('gates'); }
     else if (act === 'tab') { st.tab = b.dataset.tab; paint(); }
     else if (act === 'step') showStep(b.dataset.step);
+    else if (act === 'out') {
+      const r = runs.get(st.taskId), key = docKey(r, termPick(r)), open = st.outs.get(key) || new Set();
+      if (!open.delete(b.dataset.id)) open.add(b.dataset.id);
+      st.outs.set(key, open); paint();
+    }
     else if (act === 'hint') { st.msgs[st.taskId] = b.dataset.text; const f = $('fl-msg'); if (f) { f.value = b.dataset.text; f.focus(); } }
     else if (act === 'classic') { st.classic = true; renderDetail(); }
     else if (act === 'modern') { st.classic = false; renderDetail(); }
