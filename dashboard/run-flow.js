@@ -10,8 +10,15 @@ const { declaredPaths, declaredAcIds } = require('../scripts/lib/plan-paths');
 const REMOVED = /\((removid|cancelad|descontinuad)[oa]\s+em\b/i;
 
 // Caminho absoluto da máquina não sai na resposta: ficam os dois últimos trechos.
-const ABSOLUTE = /(?:file:\/\/|(?<![\w./-])\/(?:Users|home|root|private|tmp|var|opt|mnt|srv|usr|etc|data|Volumes|Applications|Library|workspaces?)\/|(?<![\w./-])[A-Za-z]:[\\/])[^\s`'"()<>,;]*/g;
-const noAbs = text => String(text ?? '').replace(ABSOLUTE, p => `…/${p.split(/[\\/]/).filter(Boolean).slice(-2).join('/')}`);
+// Rota de API ("GET /data/…") e caminho relativo ("./data/…") ficam inteiros. Nome de usuário pode ter espaço.
+const TAIL = '[^\\s`\'"()<>,;]*';
+const ABSOLUTE = new RegExp('(?:file:\\/\\/|(?<!\\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) )(?<![\\w./-])(?=\\/|[A-Za-z]:[\\\\/]))'
+    + `(?:(?:[A-Za-z]:)?[\\\\/](?:Users|home)[\\\\/](?:[^\\s\\\\/\`'"()<>,;]+(?: [^\\s\\\\/\`'"()<>,;]+){0,3}(?=[\\\\/]))?${TAIL}`
+    + `|\\/(?:root|private|tmp|var|opt|mnt|srv|usr|etc|data|Volumes|Applications|Library|workspaces?)\\/${TAIL}|[A-Za-z]:[\\\\/]${TAIL}|(?<=file:\\/\\/)${TAIL})`, 'g');
+const noAbs = text => String(text ?? '').replace(ABSOLUTE, p => {
+    const parts = p.replace(/^file:\/\//, '').split(/[\\/]/).filter(x => x && !/^[A-Za-z]:$/.test(x));
+    return ['…', ...parts.slice(/^(?:Users|home)$/.test(parts[0]) ? 2 : 0).slice(-2)].join('/');
+});
 // Pasta do projeto fora das raízes comuns: sai de todo texto da resposta.
 function noRoot(value, root) {
     if (typeof value === 'string') return value.split(root).join('…');
@@ -64,7 +71,7 @@ function planStep(step) {
     return {
         title: noAbs(lines[0]), text: noAbs(lines.slice(1).filter(l => !META.test(l)).map(l => l.replace(/^\s*[-*]\s+/, '')).join('\n')),
         // declaredPaths tira a barra inicial: sem ela, noAbs não reconhece o caminho da máquina.
-        files: (Array.isArray(paths) ? paths : []).map(p => (step.includes(`/${p}`) ? noAbs(`/${p}`).replace(/^\//, '') : p)), acs: [...declaredAcIds(step)],
+        files: (Array.isArray(paths) ? paths : []).map(p => noAbs(new RegExp(`(?:^|[\\s\`'"(:])/${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm').test(step) ? `/${p}` : p).replace(/^\//, '')), acs: [...declaredAcIds(step)],
         check: check ? noAbs(check.replace(/^[^:]*:\s*/, '')) : null,
     };
 }

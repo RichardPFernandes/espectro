@@ -109,7 +109,7 @@ test('modal: arquivo ilegível vira motivo na tela, não "sem dado"', async t =>
 test('modal: caminho da máquina não sai por nenhuma das formas em que o agente escreve', async t => {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-stage-abs-'));
     const { runs } = writeRuns(repo), dir = path.join(runs, '4300-filtro');
-    fs.writeFileSync(path.join(dir, 'plan.md'), '# Plano\n\n1. Criar o filtro\n   Arquivo: /home/dev/segredo/src/filter.ts\n   Critério: AC-01\n   Verificação: log:/home/dev/segredo/out.txt\n');
+    fs.writeFileSync(path.join(dir, 'plan.md'), '# Plano\n\n1. Criar o filtro\n   Arquivo: /home/dev/segredo/src/filter.ts\n   Critério: AC-01\n   Verificação: log:/home/dev/segredo/out.txt\n2. Ler os dados\n   Arquivo: file:///home/dev/segredo/src/a.ts, C:\\Users\\dev\\segredo\\src\\b.ts, ./data/seed/users/b.json\n   Critério: AC-01\n   Verificação: GET /data/orders/1/items e /Users/dev Silva/segredo/log.txt\n');
     const file = path.join(dir, 'acceptance-evidence.json'), matrix = JSON.parse(fs.readFileSync(file, 'utf8')), one = Object.values(matrix.coverage)[0];
     one.justification = `ver ${repo}/x.txt`; one.evidence[0].description = 'file:///home/dev/segredo/a.log e /data/dev/segredo/b.log';
     one.evidence[0].test = 'GET /orders/data devolve https://x.dev/home/a';
@@ -118,7 +118,10 @@ test('modal: caminho da máquina não sai por nenhuma das formas em que o agente
     await new Promise(r => dash.server.listen(0, '127.0.0.1', r)); await dash.ready;
     t.after(() => { dash.close(); fs.rmSync(repo, { recursive: true, force: true }); });
     const read = async tail => (await fetch(`http://localhost:${dash.server.address().port}/api/runs/4300-filtro/${tail}`)).text();
-    for (const tail of ['plan', 'acceptance']) { const text = await read(tail); assert.ok(!text.includes('dev/segredo'), text.match(/.{60}dev\/segredo.{20}/)?.[0]); assert.ok(!text.includes(repo), tail); }
+    for (const tail of ['plan', 'acceptance']) { const text = await read(tail); assert.doesNotMatch(text, /dev[\\/]+segredo|dev Silva/); assert.ok(!text.includes(repo), tail); }
+    const plan = JSON.parse(await read('plan')).steps;
+    assert.deepEqual(plan[1].files, ['…/src/a.ts', '…/src/b.ts', 'data/seed/users/b.json']);
+    assert.equal(plan[1].check, 'GET /data/orders/1/items e …/segredo/log.txt');
     assert.match(await read('acceptance'), /GET \/orders\/data devolve https:\/\/x\.dev\/home\/a/); // rota e endereço não são caminho da máquina
 });
 

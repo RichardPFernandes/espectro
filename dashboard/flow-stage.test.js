@@ -321,3 +321,39 @@ test('arquivo escrito por cima não diz quanto foi apagado', () => {
     assert.deepEqual(S.changes(doc('File created successfully at: /w/a.ts')).files.map(f => [f.exact, f.over]), [[true, false]]);
     assert.deepEqual(S.changes(doc('The file /w/created.ts has been updated')).files.map(f => [f.exact, f.over]), [[false, true]]);
 });
+
+// Eventos do próprio watcher (exitEvents), não montados à mão.
+const { exitEvents } = require('../scripts/lib/node-events');
+function stopped(t, node, status) {
+    const s = t.ctx.runs.get(MAIN).state, one = s.transcripts.filter(x => x.nodeId === node).at(-1), later = structuredClone(one), end = Date.parse(one.finishedAt);
+    Object.assign(later, { attempt: one.attempt + 1, finishedAt: new Date(end + 60e3).toISOString() });
+    s.transcripts.splice(s.transcripts.indexOf(one) + 1, 0, later);
+    s.events.push(...exitEvents({ nodes: [node], state: { status, node }, code: 0 }).map(e => ({ ...e, ts: one.finishedAt, at: one.finishedAt })));
+    return one.attempt;
+}
+test('AC-02: parada por mudança de regra acende a saída dela; outra parada diz que chamou você', async () => {
+    const t = boot(), n = stopped(t, 'implement', 'spec-change-pending-approval');
+    const h = await t.open(MAIN, 'implement', null, n);
+    assert.match(h.fig, /saiu por regra mudou/);
+    assert.match(h.head, /Parou na/);
+    assert.match(h.body, /por causa de uma regra da spec/);
+    for (const [node, status] of [['test', 'blocked'], ['implement', 'authorization-pending'], ['plan', 'spec-change-pending-approval']]) {
+        const t2 = boot(), h2 = await t2.open(MAIN, node, null, stopped(t2, node, status));
+        assert.match(h2.head, /Parou na/, node);
+        assert.match(h2.body, /O agente parou e chamou você/, node);
+        assert.doesNotMatch(h2.fig + h2.body, /saiu por|O motivo não é gravado|O plano ficou abaixo da nota/, node);
+    }
+});
+
+test('AC-08: parte reescrita devolve o foco ao mesmo controle', async () => {
+    const t = boot();
+    await t.open(MAIN, 'implement', 'registros');
+    const table = focus => ({ dataset: { keep: 'Custo por tentativa' }, id: '', scrollTop: 0, scrollLeft: 0, getAttribute: () => null, focus });
+    let back = 0;
+    const old = table(() => {}), fresh = table(() => { back++; });
+    t.parts.body.contains = x => x === old; t.parts.body.querySelectorAll = sel => (/tabindex/.test(sel) ? [fresh] : []);
+    t.ctx.document.activeElement = old;
+    t.ctx.runs.get(MAIN).state.events.push({ type: 'retry', node: 'implement', ts: new Date().toISOString(), detail: 'x' });
+    t.F.paint();
+    assert.equal(back, 1);
+});

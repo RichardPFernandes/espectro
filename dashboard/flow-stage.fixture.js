@@ -129,7 +129,7 @@ function writeRuns(repo, base = Date.now() - 95 * 60000) {
   ], { usage: use(71000, 8200, 210000, 0.86) });
 
   // Plano abaixo da nota: a run parou e espera.
-  save('4301-plano-fraco', { status: 'plan-escalation', node: 'implement', history: ['fetch_ticket', 'plan'], events: [ev('node_start', 'plan', 1), ev('escalation', 'plan', 9, 'nota 40, mínimo 60')], planScore: 40, planScoreThreshold: 60, planSignature: 'outro', planFeedback: ['Passo 2 sem arquivo'], planAttempts: 1 }, { 'plan.md': PLAN });
+  save('4301-plano-fraco', { status: 'plan-escalation', node: 'implement', history: ['fetch_ticket', 'plan'], events: [ev('node_start', 'plan', 1), ev('plan_escalation', 'plan', 9, 'score 40/60 após 2 re-plans')], planScore: 40, planScoreThreshold: 60, planSignature: 'outro', planFeedback: ['Passo 2 sem arquivo'], planAttempts: 1 }, { 'plan.md': PLAN });
   // Run Leve com o PR aberto.
   save('4302-leve', { status: 'committed', node: 'commit', light: { started_at: at(0) }, history: ['fetch_ticket', 'implement', 'test', 'verify', 'commit'], events: [ev('node_end', 'commit', 80)], risk_level: 'low', risk_reason: 'muda só a tela de pedidos', pull_request: { app: { url: 'https://bitbucket.org/time/app/pull-requests/77', id: 77, status: 'OPEN' } } });
   // Acabou de começar: nenhuma sessão gravada.

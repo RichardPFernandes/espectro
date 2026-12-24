@@ -315,7 +315,7 @@
     implement(r, v) {
       const s = r.state || {}, dec = S.decisions(s), rules = dec.filter(d => d.type === 'SPEC_CHANGE');
       const body = session(v, x => { const c = x.changes;
-        return `${cards([card('now', 'file', c.files.length, c.files.length === 1 ? 'arquivo' : 'arquivos', 'pela ferramenta de edição'), card('done', 'plus', `${count('+', c.add, c.exact)}`, 'linhas novas'), card('bad', 'minus', `${count('−', c.del, c.exact)}`, 'linhas removidas'), card('', 'fork', dec.length, dec.length === 1 ? 'decisão' : 'decisões', 'em toda a run')])}
+        return `${cards([card('now', 'file', c.files.length, c.files.length === 1 ? 'arquivo' : 'arquivos', 'pela ferramenta de edição'), card('done', 'plus', count('+', c.add, c.exact) || 'sem medição', 'linhas novas'), card('bad', 'minus', count('−', c.del, c.exact) || 'sem medição', 'linhas removidas'), card('', 'fork', dec.length, dec.length === 1 ? 'decisão' : 'decisões', 'em toda a run')])}
           ${c.files.length ? `<h4 class="sm-sub">O que mudou</h4><ul class="sm-list two">${few('changed', c.files, 10, f => `<li><div><b class="mono">${esc(f.file)}</b></div><span class="num">${f.hunks.length ? `<span class="done">+${f.add}</span> ${f.del || !f.over ? `<span class="bad">−${f.del}</span>` : ''}` : 'trecho cortado'}</span></li>`, ['arquivo', 'arquivos'])}</ul>` : ''}<p class="sm-dim">${NO_COMMAND}</p>`; });
       const place = v.cur ? v.work.findIndex(a => a.n === v.cur.n) + 1 : 0;
       return cols(`${head(v.work.length > 1 && place ? `${place}ª tentativa` : 'O código em resumo', 'O que o agente mudou nesta tentativa.')}${again(v)}${body}

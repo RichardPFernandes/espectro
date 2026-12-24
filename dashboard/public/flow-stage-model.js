@@ -46,6 +46,8 @@
 
   // Tentativas da etapa. outcome: ok | back (voltou) | crash (a sessão caiu) | wait (parou e chamou você) |
   // again (a mesma etapa rodou de novo; o motivo não é gravado) | null (não dá para saber).
+  // Parada que é a segunda saída do desenho da etapa, pelo texto que o watcher grava no evento (scripts/lib/node-events.js).
+  const STOP_EXIT = { fetch_ticket: /status: spec-invalid\b/, plan: /\bscore\b/, implement: /status: spec-change-pending-approval\b/ };
   function attempts(r, node) {
     const s = r.state || {}, all = allTranscripts(s), mine = all.filter(t => t.nodeId === node), step = T.steps(s, ORDER).find(x => x.node === node);
     const tr = M.trail(r), station = tr.stations[ORDER.indexOf(node)], covers = new Set([node, ...coversOf(s, node)]);
@@ -59,10 +61,11 @@
       const went = next && (ORDER.indexOf(next.nodeId) < ORDER.indexOf(node) || (node === 'plan' && next.nodeId === 'plan'));
       // Parada gravada nos eventos entre esta sessão e a seguinte: a transcrição sai como falha, mas o agente não caiu.
       const until = next ? starts.find(x => x > t.end) ?? next.end : Infinity;
-      const asked = arr(s.events).some(e => { const x = at(e?.ts || e?.at); return e?.type === 'escalation' && covers.has(e.node) && x != null && x >= (start ?? prev ?? t.end) && x <= until; });
+      const stop = arr(s.events).filter(e => { const x = at(e?.ts || e?.at); return ['escalation', 'checkpoint', 'plan_escalation'].includes(e?.type) && covers.has(e.node) && x != null && x >= (start ?? prev ?? t.end) && x <= until; }).at(-1) || null;
+      const asked = !!stop, ruled = asked && !!STOP_EXIT[node]?.test(stop.detail || '');
       const outcome = round ? (round.verdict === 'FAIL' ? 'back' : 'ok') : asked && !(last && station.state === 'done') ? 'wait' : crashed ? 'crash' : went ? 'back'
         : next?.nodeId === node ? 'again' : !last ? 'ok' : station.state === 'waiting' ? 'wait' : station.state === 'done' ? 'ok' : tr.at < station.index ? 'back' : null;
-      return { n: t.attempt, outcome, round, empty: !!step?.empty.includes(t.attempt), finishedAt: t.finishedAt || null, startedAt: start == null ? null : new Date(start).toISOString(),
+      return { n: t.attempt, outcome, ruled: ruled && outcome === 'wait', round, empty: !!step?.empty.includes(t.attempt), finishedAt: t.finishedAt || null, startedAt: start == null ? null : new Date(start).toISOString(),
         ms: start == null || t.end == null ? null : t.end - start, messages: num(t.messages), usage: t.tokenUsage || null, usd: num(t.tokenUsage?.cost_usd) };
     });
   }
@@ -79,7 +82,7 @@
     // Tentativa antiga escolhida: o desenho conta o que aconteceu nela, não a situação de agora.
     const past = !!chosen && chosen.n !== list.at(-1)?.n, outcome = past ? chosen.outcome : null, pr = M.prState(r);
     const stoppedHere = state === 'waiting' && ({ fetch_ticket: 'spec', plan: 'plan', implement: 'spec-change' }[node] === tr.stopped?.id);
-    const settled = past ? outcome : state === 'done' ? 'ok' : state === 'waiting' ? (stoppedHere ? 'back' : null) : state === 'next' && cur ? cur.outcome : null;
+    const settled = past ? (chosen.ruled ? 'back' : outcome) : state === 'done' ? 'ok' : state === 'waiting' ? (stoppedHere ? 'back' : null) : state === 'next' && cur ? cur.outcome : null;
     let exit = settled === 'ok' ? 0 : settled === 'back' ? 1 : null;
     if (node === 'commit' && exit === 0 && (past || pr !== 'merged')) exit = null;
     const order = tr.stations.filter(x => x.state !== 'skipped'), next = order[order.findIndex(x => x.node === node) + 1] || null;
