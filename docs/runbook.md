@@ -590,7 +590,9 @@ Não há comando no repo para consultar a quota restante da conta — *comportam
 confirmar*; o sinal prático é a mensagem de limite na saída (passo 1) ou o teste do passo 3.
 
 **Ação por causa:**
-- **Quota/limite:** pare o laço do watcher (Stop no dashboard) até o limite resetar — senão cada
+- **Quota/limite com `WATCHER_LIMIT_WAIT=on`:** nada a fazer. O log mostra "o despacho espera até …" e as Runs seguem
+  sozinhas. Se a conta liberou antes do prazo, apague `memory/runs/_limite-da-conta-*.json` ou troque de conta no painel.
+- **Quota/limite, com a flag desligada (padrão):** pare o laço do watcher (Stop no dashboard) até o limite resetar — senão cada
   tick redespacha e falha de novo, gerando ruído. Depois, Start. As tasks estão em `in_progress`
   e continuam de onde pararam.
 - **Auth:** rode `claude` interativamente no mesmo usuário/terminal e refaça o login; depois

@@ -398,9 +398,14 @@ if (require.main === module) {
         const code = rawCode === undefined || rawCode === '' ? undefined : Number(rawCode);
         let claim = null;
         let planVersion = null;
+        // F1.3: antes do release, para o próximo tick já encontrar a espera. O campo só existe com a flag ligada.
+        const limit = require('./usage-limit');
+        const hold = arg.usageLimitFile && code !== 0
+            ? limit.holdOnExit(arg.usageLimitFile, { code, outputs: [require('./decomposition-runtime').readLogFrom(arg.logPath, arg.logOffset, { stableMs: 1000 })] }) : null;
         if (arg.dir) {
             ({ reason: claim, plan_version: planVersion } = releaseNodeWithContext(arg));
             if (code !== undefined) require('./node-events').recordNodeExit(arg, code);
+            limit.recordWait(arg.dir, hold);
         } else if (arg.runsDir) {
             const dir = stampNewTask(arg.runsDir, arg.prefix, arg);
             clearFetchDispatch(arg.gatePath, arg.startedAt);
@@ -417,7 +422,7 @@ if (require.main === module) {
                 const rt = require('./decomposition-runtime');
                 const { manifestPost, currentPlanVersion } = rt.exitContext({ lease: arg, planVersion });
                 const tail = code === 0 ? '' : rt.readLogFrom(arg.logPath, arg.logOffset);
-                const operationalCause = require('./agent-exit-signals').operationalCause({ code, output: tail, stderr: tail });
+                const operationalCause = hold ? 'PROVIDER_UNAVAILABLE' : require('./agent-exit-signals').operationalCause({ code, output: tail, stderr: tail });
                 roleCtx = { manifestPost, currentPlanVersion, operationalCause };
             }
             // PRI-354: no segmento [plan, implement], erro depois de o implement começar não

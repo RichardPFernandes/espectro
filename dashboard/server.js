@@ -1333,6 +1333,7 @@ function createDashboard(options = {}) {
                     recusa_qa_sem_comentarios: 'Ticket em Recusa QA sem comentário explicando o motivo — não há o que corrigir automaticamente.',
                     // PRI-233: roteamento de modelo (mode ON).
                     routing_admission_blocked: 'Roteamento de modelo ligado com configuração inválida — corrija .claude/model-routing.json (ou use mode OFF) para admitir Runs novas.',
+                    limite_da_conta: `A conta do Claude está no limite de uso; o despacho espera até ${result.until}.`,
                     routing_not_started: 'Roteamento de modelo ligado: o despacho roteado não pôde iniciar (NOT_STARTED) — veja o motivo no Redmine ou no Attempt.',
                 };
                 return res.status(422).json({ error: messages[result.reason] || `não foi possível disparar (${result.reason})` });
@@ -2148,7 +2149,7 @@ function createDashboard(options = {}) {
                 .catch(e => ({ action: 'error', error: e.message }));
             // Contenção normal do despacho (PRI-218): o state já girou (retomada aceita);
             // outro despachante segura a reserva ou o marcador. 202 = adiado, não falha.
-            if (result.action === 'skip' && ['despacho_reservado', 'fetch_em_execucao'].includes(result.reason)) {
+            if (result.action === 'skip' && ['despacho_reservado', 'fetch_em_execucao', 'limite_da_conta'].includes(result.reason)) {
                 console.warn(`[dashboard] resume-session de ${run.taskId}: despacho adiado (${result.reason}) — state já retomado`);
                 return res.status(202).json({
                     ok: true, deferred: true, reason: result.reason,
