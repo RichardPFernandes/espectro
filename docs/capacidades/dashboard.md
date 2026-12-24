@@ -40,6 +40,8 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 | DASHBOARD-R09 | Parada que o painel não consegue responder diz onde responder, e watcher parado gera aviso. | Botão que não faz a Run andar é pior que não ter botão. |
 | DASHBOARD-R10 | O tempo por portão vai da parada à resposta gravada, em tempo corrido, numa janela de 7 dias. Parada sem fim gravado fica fora da soma e da mediana, e portão que não grava a abertura (spec) aparece como "sem medição". | É a medida do tempo que as Runs esperam pela pessoa. |
 | DASHBOARD-R11 | A tela de portões só lê: mostra o valor em vigor e a configuração que o muda. | O watcher ainda não lê portão editado no painel. |
+| DASHBOARD-R12 | O terminal da tela Run mostra a transcrição da última etapa quando a Run parou ou terminou, e o log quando ela anda. Repetição e saída longa são resumidas com a conta do que falta. | O agente só escreve no log ao fim da etapa; os comandos e os testes estão na transcrição. |
+| DASHBOARD-R13 | A moldura nova (menu, marca e rodapé) segue `PRISMA_RUN_FLOW`: desligada, nada muda. Ligada, o controle do watcher abre pelo rodapé. | Duas molduras ao mesmo tempo confundem, e a volta tem que ser só desligar a variável. |
 
 ## Invariantes
 
@@ -51,12 +53,12 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 ## Flags
 
 `PRISMA_DASHBOARD_READONLY` (desligada) bloqueia as escritas. `PRISMA_RUN_FLOW` (desligada) liga as
-telas Run, Decisão e portões e a rota dos critérios de aceite. Prazos em [`docs/flags.md`](../flags.md).
+telas Run, Decisão e portões, a moldura nova e a rota dos critérios de aceite. Prazos em [`docs/flags.md`](../flags.md).
 
 ## Por onde começar
 
 1. [`dashboard/server.js`](../../dashboard/server.js): as rotas da API e a regra de somente leitura.
 2. [`dashboard/public/runs-main.js`](../../dashboard/public/runs-main.js): a lista de Runs e o detalhe antigo.
-3. [`dashboard/public/flow-model.js`](../../dashboard/public/flow-model.js): portões, espera e perguntas das telas novas; o desenho fica em `flow.js`.
+3. [`dashboard/public/flow-model.js`](../../dashboard/public/flow-model.js): portões, espera e perguntas das telas novas; o desenho fica em `flow.js`, o terminal em `flow-term.js` e a moldura em `flow-shell.js`.
 4. [`dashboard/README.md`](../../dashboard/README.md): como subir o painel e o que cada tela faz.
 5. [`scripts/preview-manager.js`](../../scripts/preview-manager.js): o preview de ambiente e seus processos.

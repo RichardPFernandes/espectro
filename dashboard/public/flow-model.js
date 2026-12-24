@@ -215,7 +215,8 @@
       if (g.id === 'merge' && state !== 'stopped') state = pr === 'merged' ? 'passed' : pr === 'handed_back' ? 'skipped' : 'armed';
       return { ...g, state };
     });
-    return { stations, gates, at: cur, stopped, light };
+    // stopped sai da lista com o estado, como os outros portões: a tela Gates mostra os dois.
+    return { stations, gates, at: cur, stopped: gates.find(g => g.id === stopped?.id) || null, light };
   }
 
   // Próximo portão à frente da run (só os que têm lugar fixo na trilha).
@@ -247,6 +248,28 @@
       return { text: g.value, now: { passed: 'esta run compilou', failed: `esta run tem ${r.preBuild.errors.length} erro(s)`, skipped: 'pulado nesta run' }[r.preBuild.status] || null };
     }
     return { text: g.value, now: null };
+  }
+
+  // Tempo corrido da run: agentes (medido), espera pela pessoa (gravada) e o resto. null sem começo gravado.
+  function timeSplit(r, now = Date.now()) {
+    const from = ms(stateOf(r).started_at), open = !isDone(r), to = open ? now : ms(r.updatedAt);
+    if (from == null || to == null || to <= from) return null;
+    const total = to - from, t = stateOf(r).cost_tracking?.totals?.duration_ms;
+    // O acumulador nasce em 0: zero aqui é duração que ninguém mediu.
+    const work = typeof t === 'number' && t > 0 ? Math.min(t, total) : null;
+    const list = waits(r, now), known = Math.min(total - (work || 0), list.reduce((a, w) => a + (w.ms || 0), 0));
+    // Uma parada sem fim gravado deixa a sua parte sem medição: o que se sabe dela fica no resto.
+    const you = list.some(w => w.ms == null) ? null : known;
+    return { total, work, you, rest: work == null ? null : total - work - (you || 0), open };
+  }
+  // Custo acumulado por tentativa. null se faltar hora ou custo em alguma, ou se a soma não bater com o total.
+  function costCurve(r, total) {
+    const list = Array.isArray(stateOf(r).transcripts) ? stateOf(r).transcripts : [];
+    const pts = list.map(t => ({ t: ms(t?.finishedAt), usd: t?.tokenUsage?.cost_usd }));
+    if (pts.length < 3 || !total || pts.some(p => p.t == null || typeof p.usd !== 'number')) return null;
+    let sum = 0;
+    const out = pts.sort((a, b) => a.t - b.t).map(p => ({ t: p.t, usd: (sum += p.usd) }));
+    return Math.abs(sum - total) / total > 0.02 ? null : out;
   }
 
   // ------------------------------------------------------------------ critérios de aceite
@@ -386,7 +409,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, decision, messageFor, prState, currentIndex, dur };
+  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

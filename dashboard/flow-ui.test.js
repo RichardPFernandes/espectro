@@ -10,7 +10,7 @@ const vm = require('node:vm');
 const tick = () => new Promise(r => setImmediate(r));
 const min = m => new Date(Date.now() - m * 60000).toISOString();
 
-async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on' } = {}) {
+async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on', get = () => ({ acs: [] }) } = {}) {
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const streams = [], keys = [], calls = [], listeners = {}, classes = new Set();
     // authNotes: campo da caixa de SQL (authorization.js), com o mesmo id em toda run.
@@ -33,7 +33,7 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
         renderStaleBanner() {}, renderDetail() {}, toast() {},
         casBody: (id, extra) => JSON.stringify({ expected_state_version: 7, ...extra }),
         api: async (url, opts) => {
-            if (!opts) return { acs: [] };
+            if (!opts) return get(url);
             calls.push([url.replace(/^.*\/runs\/[^/]+/, ''), JSON.parse(opts.body)]);
             const e = fail(url, calls.length);
             if (e) throw new Error(e);
@@ -42,7 +42,7 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    for (const f of ['run-events.js', 'state-version.js', 'node-clock.js', 'run-list-model.js', 'flow-model.js', 'flow.js']) {
+    for (const f of ['run-events.js', 'state-version.js', 'node-clock.js', 'run-list-model.js', 'flow-model.js', 'flow-term.js', 'flow.js']) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, 'public', f), 'utf8'), ctx, { filename: f });
     }
     await tick();
@@ -203,4 +203,83 @@ test('correção por IA cancelada devolve a pergunta', async () => {
     build.preBuild.aiFix = { status: 'cancelled', finishedAt: new Date(Date.now() + 1000).toISOString() };
     t.F.render(build);
     assert.match(t.detail.innerHTML, /1 erro de compilação que não veio desta run/);
+});
+
+test('Gates: o gate em que a run parou abre com o estado dele, em toda parada e em run concluída', async () => {
+    const waiting = ['spec-invalid', 'spec-draft', 'spec-pending-approval', 'plan-escalation', 'pre-build-failed', 'spec-change-pending-approval', 'spec-change-rejected', 'churn-escalation',
+        'spec-drift', 'authorization-pending', 'blocked', 'escalated', 'needs_human_review', 'session_limit', 'interrupted', 'state_corrupted']
+        .map(status => ({ ...change, taskId: status, status: 'needs_human_review', state: { status, history: ['fetch_ticket', 'plan'], events: [] } }));
+    const done = (id, status, over = {}) => ({ ...running, taskId: id, status: 'committed', kind: 'completed', node: 'commit', ...over, state: { status, history: ['fetch_ticket', 'plan'], events: [] } });
+    const finished = [done('pr-aberto', 'committed', { kind: 'has_pr', pr_url: 'https://x/1' }), done('mesclado', 'fully_merged'), done('devolvido', 'handed_back_qa'), done('sem-pr', 'committed')];
+    for (const r of [...waiting, ...finished]) {
+        const t = await boot({ list: [r] });
+        t.open(r, 'summary');
+        t.click({ fl: 'gate', gate: '' }); // tela Gates sem gate escolhido
+        for (const gate of [null, 'spec', 'plan', 'build', 'spec-change', 'churn', 'drift', 'sql', 'agent', 'session', 'merge']) {
+            if (gate) t.click({ fl: 'gate', gate });
+            const html = t.F.gatesHtml(r);
+            assert.doesNotMatch(html, /undefined/, `${r.taskId} · ${gate || 'ao abrir'}`);
+            if (!gate && (waiting.includes(r) || r.taskId === 'pr-aberto')) assert.match(html, /Nesta run: parou aqui/, r.taskId);
+        }
+    }
+});
+
+test('Terminal: run terminada abre na última etapa gravada; escolher etapa troca a transcrição', async () => {
+    const seen = [], at = m => ({ startedAt: min(m + 2), finishedAt: min(m), status: 'success' });
+    const done = { ...running, status: 'committed', kind: 'completed', node: 'commit', state: { status: 'committed', history: ['fetch_ticket', 'plan'], events: [],
+        transcripts: [{ nodeId: 'verify', attempt: 1, ...at(5) }, { nodeId: 'test', attempt: 1, ...at(30) }, { nodeId: 'test', attempt: 2, ...at(20) }] } };
+    const t = await boot({ list: [done], get: url => {
+        if (!url.includes('/transcript/')) return { acs: [] };
+        const id = url.split('/').pop(); seen.push(id);
+        return { metadata: at(5), conversation: [{ role: 'assistant', source: 'main', content: `[tool_use Bash] {"command":"rodar ${id} <b>"}` }] };
+    } });
+    t.open(done, 'summary');
+    for (let i = 0; i < 4; i++) await tick();
+    assert.match(t.detail.innerHTML, /Terminal · Verificação/);
+    assert.match(t.detail.innerHTML, /rodar verify-1 &lt;b&gt;/);
+    t.click({ fl: 'step', step: 'test' });
+    for (let i = 0; i < 4; i++) await tick();
+    assert.match(t.detail.innerHTML, /rodar test-2/);
+    assert.match(t.detail.innerHTML, /<select id="fl-att"/);
+    t.click({ fl: 'step', step: 'verify' });
+    assert.deepEqual(seen, ['verify-1', 'test-2']); // transcrição gravada não muda: uma leitura só
+});
+
+test('tempo e custo: só com medição; a curva some quando a soma não bate com o total', () => {
+    const M = require('./public/flow-model.js'), tr = (m, usd) => ({ nodeId: 'plan', attempt: 1, finishedAt: min(m), tokenUsage: { cost_usd: usd } });
+    const run = { status: 'committed', kind: 'completed', updatedAt: min(0), state: { status: 'committed', started_at: min(100), events: [], cost_tracking: { totals: { duration_ms: 40 * 60000 } }, transcripts: [tr(1, 1), tr(9, 2), tr(5, 3)] } };
+    const t = M.timeSplit(run);
+    assert.equal(Math.round(t.work / 60000), 40);
+    assert.equal(t.work + t.you + t.rest, t.total);
+    assert.equal(M.timeSplit({ ...run, state: { ...run.state, started_at: null } }), null);
+    assert.equal(M.timeSplit({ ...run, state: { ...run.state, cost_tracking: null } }).work, null);
+    assert.equal(M.timeSplit({ ...run, state: { ...run.state, cost_tracking: { totals: { duration_ms: 0 } } } }).work, null);
+    // Parada sem fim gravado: a espera não vira 0%.
+    const lost = M.timeSplit({ ...run, state: { ...run.state, events: [{ ts: min(50), type: 'churn_escalation' }] } });
+    assert.equal(lost.you, null);
+    assert.equal(lost.work + lost.rest, lost.total);
+    assert.deepEqual(M.costCurve(run, 6).map(p => p.usd), [2, 5, 6]);
+    assert.equal(M.costCurve(run, 9), null);
+});
+
+test('moldura: a variável liga e desliga; desligada, o menu fica como era', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'public', 'flow-shell.js'), 'utf8'), classes = new Set(), els = {}, attrs = new Map();
+    const mark = { get outerHTML() { return this.html; }, set outerHTML(v) { this.html = v; }, html: '<svg antigo>' };
+    els.appStatus = els.tabs = { addEventListener() {} };
+    els.sbWatcher = { addEventListener() {}, setAttribute: (k, v) => attrs.set(k, v), removeAttribute: k => attrs.delete(k),
+        insertAdjacentHTML: () => { els.flStatus = { dataset: {}, innerHTML: '', remove() { delete els.flStatus; } }; } };
+    const ctx = { $: id => els[id] || null, runs: new Map([[running.taskId, running]]), isHidden: () => false, titleOf: r => ({ num: '#4120', text: r.title }), esc: v => String(v).replace(/</g, '&lt;'),
+        fmtUsd: v => `US$ ${v}`, setInterval: () => 0, Date, Map, RunListModel: { kpis: () => ({ cost7: null }) },
+        document: { hidden: false, body: { classList: { toggle: (c, v) => (v ? classes.add(c) : classes.delete(c)) } }, querySelector: sel => (sel === '.app-brand svg' ? mark : null) } };
+    ctx.window = ctx; ctx.FlowModel = require('./public/flow-model.js');
+    vm.runInNewContext(src, ctx);
+    assert.equal(ctx.FlowShell.navHtml(), '');
+    ctx.FlowShell.set(false);
+    assert.deepEqual([classes.size, mark.html, els.flStatus], [0, '<svg antigo>', undefined]);
+    ctx.FlowShell.set(true);
+    assert.ok(classes.has('flow-on'));
+    assert.match(ctx.FlowShell.navHtml(), /data-fl-run="4120"[\s\S]*&lt;b>Filtro/);
+    assert.match(els.flStatus.innerHTML, /1 rodando · 0 esperando você[\s\S]*sem medição/);
+    ctx.FlowShell.set(false);
+    assert.deepEqual([classes.size, mark.html, els.flStatus, attrs.size], [0, '<svg antigo>', undefined, 0]);
 });
