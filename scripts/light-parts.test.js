@@ -98,6 +98,32 @@ test('relatório do node --test: nome com ">" ou parênteses é lido, e a falha 
     assert.strictEqual(parseJUnitXml('<testcase name="diz &amp;quot;oi&amp;quot;" classname="test"/>')[0].name, 'diz "oi"');
 });
 
+test('relatório do node --test: teste pai que falha com o subteste passando aparece como falha', () => {
+    const { parseJUnitXml, checkEvidence } = require('./lib/acceptance-evidence');
+    const report = (name, body) => {
+        const file = path.join(tmp, `${name}.test.js`);
+        fs.writeFileSync(file, `const test = require('node:test'); const sub = t => t.test('sub', () => {}); const quebra = () => { throw new Error('x'); };\n${body}`);
+        const env = { ...process.env };
+        delete env.NODE_TEST_CONTEXT; // senão o node acha que é um teste desta suíte e não escreve o relatório
+        return parseJUnitXml(require('child_process').spawnSync(process.execPath, ['--test', '--test-reporter=junit', file], { encoding: 'utf8', env }).stdout)
+            .map(c => [c.outcome, c.name.replace(/ falha\(s\) que o relatório conta.*/, ' sem nome')]);
+    };
+    const ok = ['PASS', 'sub'];
+    assert.deepStrictEqual(report('verde', "test('pai', async t => { await sub(t); });"), [ok]);
+    assert.deepStrictEqual(report('pai', "test('pai', async t => { await sub(t); quebra(); });"), [ok, ['FAIL', '1 sem nome']]);
+    assert.deepStrictEqual(report('tempo', "test('pai', { timeout: 50 }, async t => { await sub(t); await new Promise(r => setTimeout(r, 5000)); });"), [ok, ['FAIL', '1 sem nome']]);
+    assert.deepStrictEqual(report('folha', "test('folha', quebra);"), [['FAIL', 'folha']], 'falha com nome não conta duas vezes');
+    assert.deepStrictEqual(report('todo', "test('depois', { todo: true }, quebra); test('pai', async t => { await sub(t); quebra(); });"),
+        [['FAIL', 'depois'], ok, ['FAIL', '1 sem nome']], 'todo que falha não esconde o pai');
+    assert.deepStrictEqual(report('nota', "test('pai', async t => { await sub(t); t.diagnostic('fail 0'); quebra(); });"), [ok, ['FAIL', '1 sem nome']]);
+    assert.deepStrictEqual(report('filho', "test('pai', async t => { await t.test('sub', quebra); });"), [['FAIL', 'sub'], ['FAIL', '1 sem nome']], 'o pai cai junto com o subteste');
+    // Evidência que aponta a classe inteira também enxerga o pai que falhou (ciclo completo).
+    const xml = path.join(tmp, 'pai.xml');
+    fs.writeFileSync(xml, '<testsuites><testsuite name="pai"><testcase name="sub" classname="test"/></testsuite>\n\t<!-- fail 1 -->\n</testsuites>');
+    const actual = target => checkEvidence({ type: 'automated-test', result: 'PASS', description: 'x', test: target, artifact: xml }, '', {}).actual;
+    assert.deepStrictEqual([actual('test'), actual('test#sub')], ['FAIL', 'PASS']);
+});
+
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {
     const ticket = { custom_fields: [{ id: 1, name: 'Necessita Lib. Plano', value: '' }, { id: 2, name: 'Módulo', value: 'x' }, { id: 3, name: 'Outro', value: '' }] };
     const body = errors => JSON.stringify({ errors });

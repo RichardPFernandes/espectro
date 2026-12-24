@@ -282,6 +282,8 @@ test('AC-05: sem prova, com relatório velho, com teste que não rodou ou com c�
             'AC-02': { status: 'PASS', evidence: [{ description: 'li o código', type: 'static-analysis', result: 'PASS', artifact: `memory/runs/${x}-ordenar/evidence/nota.txt` }] } }], ['cli', 'conclude']], /NO_TEST_PROOF: AC-02/],
         // Os dois ACs passam, mas outro teste do mesmo relatório quebrou.
         [94048, [['write', 'test/pedidos.test.js', `${TEST}test('comportamento antigo', () => assert.ok(false));\n`]], x => conference(x), /TEST_BROKEN: .*comportamento antigo/],
+        // O pai falha e o subteste passa: o relatório do node só conta a falha, sem dar o nome.
+        [94053, [['write', 'test/pedidos.test.js', `${TEST}test('pai', async t => { await t.test('sub', () => {}); assert.ok(false); });\n`]], x => conference(x), /TEST_BROKEN: .*1 falha/],
         [94049, [], x => [['junit'], ['matrix', matrix(x)], ['cli', 'conclude', ['--fail=restrição quebrada em src/pedidos.js']]], /REJECTED: restrição quebrada/],
         // Arquivo commitado pela sessão e apagado do disco: não está no diff, mas iria no push.
         [94051, [['write', 'package.json', '{}'], ['git', ['add', 'package.json']], ['git', ['commit', '-qm', 'x']], ['git', ['rm', '-q', 'package.json']]], x => conference(x), /COMMIT_OUTSIDE_CLOSE/],
