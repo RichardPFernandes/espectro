@@ -142,9 +142,19 @@ function attr(tag, name) {
     return m ? xmlUnescape(m[1]) : null;
 }
 
-/** Testcases de um relatório surefire/failsafe: [{classname, name, outcome}] (PASS|FAIL|SKIPPED). */
+/**
+ * Falhas que o node:test conta no rodapé e não aponta: o teste com subteste vira <testsuite>, sem marca
+ * de que ele mesmo falhou. `named` = falhas apontadas; todo que falha não entra na conta do node.
+ */
+function unnamedFailures(clean, named) {
+    const counted = kind => Number([...clean.matchAll(new RegExp(`^\\s*<!-- ${kind} (\\d+) -->\\s*$`, 'gm'))].pop()?.[1] || 0);
+    return Math.max(0, counted('fail') + counted('cancelled') - named);
+}
+
+/** Testcases de um relatório JUnit: [{classname, name, outcome}] (PASS|FAIL|SKIPPED). Falha sem nome entra como um caso FAIL. */
 function parseJUnitXml(xml) {
     const cases = [];
+    let named = 0;
     // `>` é válido dentro de atributo, e o node:test não o escapa no nome do teste. Aspas ele escapa duas vezes (&amp;quot;).
     const re = /<testcase\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
     // Saída do teste pode ter XML com <error> ou <failure>: não é resultado.
@@ -152,9 +162,13 @@ function parseJUnitXml(xml) {
     let m;
     while ((m = re.exec(clean))) {
         const body = m[3] || '';
-        const outcome = /<(failure|error)\b/.test(body) ? 'FAIL' : /<skipped\b/.test(body) ? 'SKIPPED' : 'PASS';
+        const skipped = /<skipped\b/.test(body);
+        const outcome = /<(failure|error)\b/.test(body) ? 'FAIL' : skipped ? 'SKIPPED' : 'PASS';
+        if (outcome === 'FAIL' && !skipped) named++;
         cases.push({ classname: attr(m[1], 'classname') || '', name: (attr(m[1], 'name') || '').replace(/&quot;/g, '"'), outcome });
     }
+    const unnamed = unnamedFailures(clean, named);
+    if (unnamed) cases.push({ classname: 'test', name: `${unnamed} falha(s) que o relatório conta sem dizer o teste: no node, um teste com subtestes`, outcome: 'FAIL' });
     return cases;
 }
 
