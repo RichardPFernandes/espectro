@@ -669,8 +669,9 @@ Eventos WebSocket: `hello` (lista inicial), `state_update` `{ taskId, state, run
 
 ## Segurança (dev tool local)
 
-- Escuta só em `127.0.0.1`. Requisições HTTP/WS com `Host` ou `Origin` que não sejam
-  localhost levam 403, o que bloqueia DNS rebinding e páginas de terceiros.
+- Só sobe em loopback. Requisições HTTP/WS com `Host` ou `Origin` que não sejam
+  localhost levam 403, o que bloqueia DNS rebinding e páginas de terceiros. A API também
+  recusa leitura disparada por outra página, e o painel não abre em iframe.
 - Só lê e escreve dentro de diretórios `memory/runs/<task-id>/`. O `task-id` é validado
   (`[A-Za-z0-9._-]`, sem `..`) e precisa ser um run que existe.
 - Do `.env` do repo lê só as 5 chaves de integração. `REDMINE_API_KEY` e

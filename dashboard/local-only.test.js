@@ -57,12 +57,17 @@ test('toda rota, menos /api/status, recusa Host de fora, Origin de fora e pedido
         { Origin: 'null' },
         { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image' },
         { 'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'empty' },
+        { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' },
     ];
     for (const { method, url } of all) {
         for (const headers of forged) {
             assert.equal((await request(method, url, headers)).status, 403, `${method} ${url} ${JSON.stringify(headers)}`);
         }
     }
+});
+
+test('janela de outra página na API é recusada também com maiúsculas no caminho', async () => {
+    assert.equal((await request('GET', '/API/runs', { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Dest': 'document' })).status, 403);
 });
 
 test('abrir por link, a própria página e cliente sem navegador continuam funcionando', async () => {
@@ -79,12 +84,14 @@ test('o painel não abre dentro de iframe', async () => {
 });
 
 test('WebSocket: Origin de fora é recusado, o da página entra', async () => {
-    const open = origin => new Promise(resolve => {
-        const ws = new WebSocket(`ws://localhost:${port}`, { origin });
+    const open = (origin, headers = {}) => new Promise(resolve => {
+        const ws = new WebSocket(`ws://localhost:${port}`, { origin, headers });
         ws.on('open', () => { ws.terminate(); resolve(true); });
         ws.on('error', () => resolve(false));
     });
     assert.equal(await open('https://evil.example'), false);
+    assert.equal(await open(`http://localhost:${port === 5173 ? 5174 : 5173}`), false);
+    assert.equal(await open(undefined, { Host: 'evil.example' }), false);
     assert.equal(await open(`http://localhost:${port}`), true);
 });
 

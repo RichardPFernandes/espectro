@@ -944,13 +944,14 @@ function createDashboard(options = {}) {
         return true;
     }
 
-    // Leitura disparada de dentro de outra página (img, iframe, fetch no-cors) chega sem Origin,
-    // e há GET com efeito (cota do Claude, git fetch). Abrir por link (document) segue valendo.
+    // Leitura disparada por outra página (img, iframe, fetch no-cors, janela aberta na API) chega
+    // sem Origin, e há GET com efeito (cota do Claude, git fetch). Abrir a tela por link segue valendo.
     // Fica fora do isLocalRequest porque o WebSocket já exige Origin local.
     function isForeignEmbed(req) {
         const site = req.headers['sec-fetch-site'];
         const dest = req.headers['sec-fetch-dest'];
-        return (site === 'cross-site' || site === 'same-site') && !!dest && dest !== 'document';
+        const opensScreen = dest === 'document' && !/^\/api(\/|$)/i.test(req.path);
+        return (site === 'cross-site' || site === 'same-site') && !!dest && !opensScreen;
     }
 
     app.disable('x-powered-by');
