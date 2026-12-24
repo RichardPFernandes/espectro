@@ -57,8 +57,8 @@
     // A saúde do watcher (ciclo atual e último) entra no painel que o rodapé abre.
     if ($('whb')) (on ? $('wctlFacts') : $('wctl'))?.after($('whb'));
     const sb = $('sbWatcher');
-    if (on) { sb?.setAttribute('role', 'button'); sb?.setAttribute('tabindex', '0'); sb?.setAttribute('title', 'Abrir o controle do watcher'); }
-    else for (const a of ['role', 'tabindex', 'title']) sb?.removeAttribute(a);
+    if (on) { sb?.setAttribute('role', 'button'); sb?.setAttribute('tabindex', '0'); sb?.setAttribute('title', 'Abrir o controle do watcher'); sb?.setAttribute('aria-expanded', 'false'); }
+    else for (const a of ['role', 'tabindex', 'title', 'aria-expanded']) sb?.removeAttribute(a);
     if (on && !$('flStatus')) {
       $('sbWatcher')?.insertAdjacentHTML('afterend', '<span id="flStatus"></span>');
       setInterval(() => { if (!document.hidden) paintStatus(); }, 5000);
@@ -68,7 +68,12 @@
   }
 
   // O cartão do watcher sai do menu: o rodapé abre o mesmo painel (iniciar, parar, log).
-  const openWatcher = e => { e.stopPropagation(); $('wctlChip')?.click(); };
+  const openWatcher = e => {
+    e.stopPropagation(); $('wctlChip')?.click();
+    const panel = $('wctlPanel');
+    if (panel && !panel.hidden) { panel.tabIndex = -1; panel.focus({ preventScroll: true }); }
+  };
+  if ($('wctlChip')) new MutationObserver(() => { if (on) $('sbWatcher')?.setAttribute('aria-expanded', $('wctlChip').getAttribute('aria-expanded')); }).observe($('wctlChip'), { attributeFilter: ['aria-expanded'] });
   $('appStatus')?.addEventListener('click', e => { if (on && e.target.closest('#sbWatcher')) openWatcher(e); });
   $('sbWatcher')?.addEventListener('keydown', e => { if (on && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openWatcher(e); } });
   $('tabs')?.addEventListener('click', e => { const b = e.target.closest('[data-fl-run]'); if (b) { window.Views.openRun(b.dataset.flRun); openRunDetail(); } });
