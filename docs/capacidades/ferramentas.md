@@ -26,11 +26,13 @@ modulos:
   - scripts/return-point.js
   - scripts/lib/maestro-guard-pre-done.js
   - scripts/src/platform/marker.js
+  - scripts/comparar-telas.js
+  - scripts/lib/telas-*
 ---
 
 # Ferramentas
 
-Scripts que o dev ou o CI chamam à mão e que nenhum nó da Run precisa para andar: o `demo.js` (ciclo simulado, sem credencial nem rede), as sondas e o harness, os exportadores, os validadores (`validate-handoff.js`, `roadmap-lint.js`), o gerador da página do roadmap (`roadmap-site.js`) e este mapa.
+Scripts que o dev ou o CI chamam à mão e que nenhum nó da Run precisa para andar: o `demo.js` (ciclo simulado, sem credencial nem rede), as sondas e o harness, os exportadores, os validadores (`validate-handoff.js`, `roadmap-lint.js`), o gerador da página do roadmap (`roadmap-site.js`), o `comparar-telas.js` (compara a tela do código com o desenho do canvas) e este mapa.
 A exceção é a limpeza de Runs: o watcher chama `cleanup-runs.js` ao subir, e `DISABLE_AUTO_CLEANUP=true` desliga isso. Se um script daqui passar a ser chamado por um nó, ele muda de capacidade.
 
 ## Propósito
@@ -50,6 +52,7 @@ capacidade promete. As ferramentas deste mapa existem para que essa resposta sej
 | FERRAMENTAS-R06 | Quando `--check` roda, o link relativo inline das páginas de `docs/capacidades/` que aponta para arquivo inexistente ou para fora do repo é problema. | Página navegável é parte do contrato. |
 | FERRAMENTAS-R07 | Quando `knowledge-links --check` roda, é problema (exit 1): ID de capacidade ou de ADR que não existe, em qualquer campo; lados que divergem (`adrs` da capacidade e `capacidades` do ADR; `substitui` e `substituida_por`); ADR sem `NNNN-` no nome, sem front-matter, sem `id` igual ao nome, `capacidades` ou `status`, com `status` fora do MADR ou `substituída` sem `substituida_por`. | Ligação só vale se os dois lados concordam. |
 | FERRAMENTAS-R08 | A seção "Ligações" fica no fim da página, entre dois comentários HTML que ocupam uma linha cada, com links relativos e o título do ADR. Capacidade e ADR ligam nos dois sentidos; a SPEC de fatia com front-matter (`tasks/` e `docs/historico/`) só liga para a capacidade e o ADR que cita. Seção ausente, defasada (inclusive por título de ADR mudado) ou com marcador incompleto é problema; `--write` a regenera sem tocar no resto, sem mudança não grava, e com ID ou lado errado sai 1 sem escrever. Cabeçalho ilegível sai 2. | O link funciona no GitHub e no Obsidian, e o grafo mostra o que o front-matter diz. |
+| FERRAMENTAS-R09 | Quando `comparar-telas <tela>` roda, abre a referência do canvas (`dashboard/telas-referencia/`) e a tela do código, com runs de exemplo, na mesma janela, e grava a imagem lado a lado e as medidas em `.prisma/telas/`. Sai 0 sem diferença fora de `excecoes.json`, 1 com diferença e 2 quando não deu para comparar, sem deixar imagem de rodada anterior. | Terminal sem cor e menu antigo foram entregues porque ninguém viu as duas telas juntas. |
 
 ## Invariantes
 
