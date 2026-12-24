@@ -26,7 +26,7 @@ body.flow-on {
 /* Texto violeta sobre fundo violeta: o tom claro, que passa em contraste. */
 body.flow-on :is(.ev-badge.c-node_start, .spec-badge, .seg-ctl button[aria-pressed="true"], .tk-status-signal) { color: var(--fl-vi-text); }
 
-body.flow-on .kgn-sub { color: var(--fl-text2); }
+body.flow-on :is(.kgn-sub, .kg-pstep-sub) { color: var(--fl-text2); }
 
 /* Moldura (Sidebar e StatusBar do canvas): preto neutro, 232 px, itens de 32 px. */
 body.flow-on { --rail-width: 232px; }
