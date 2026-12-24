@@ -168,7 +168,7 @@ function parseJUnitXml(xml) {
         cases.push({ classname: attr(m[1], 'classname') || '', name: (attr(m[1], 'name') || '').replace(/&quot;/g, '"'), outcome });
     }
     const unnamed = unnamedFailures(clean, named);
-    if (unnamed) cases.push({ classname: 'test', name: `${unnamed} falha(s) que o relatório conta sem dizer o teste: no node, um teste com subtestes`, outcome: 'FAIL' });
+    if (unnamed) cases.push({ classname: 'test', name: `${unnamed} falha(s) que o relatório conta sem dizer o teste: no node, um teste com subtestes, talvez o pai de uma falha já listada`, outcome: 'FAIL' });
     return cases;
 }
 

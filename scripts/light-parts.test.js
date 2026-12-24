@@ -99,7 +99,7 @@ test('relatório do node --test: nome com ">" ou parênteses é lido, e a falha 
 });
 
 test('relatório do node --test: teste pai que falha com o subteste passando aparece como falha', () => {
-    const { parseJUnitXml } = require('./lib/acceptance-evidence');
+    const { parseJUnitXml, checkEvidence } = require('./lib/acceptance-evidence');
     const report = (name, body) => {
         const file = path.join(tmp, `${name}.test.js`);
         fs.writeFileSync(file, `const test = require('node:test'); const sub = t => t.test('sub', () => {}); const quebra = () => { throw new Error('x'); };\n${body}`);
@@ -116,6 +116,12 @@ test('relatório do node --test: teste pai que falha com o subteste passando apa
     assert.deepStrictEqual(report('todo', "test('depois', { todo: true }, quebra); test('pai', async t => { await sub(t); quebra(); });"),
         [['FAIL', 'depois'], ok, ['FAIL', '1 sem nome']], 'todo que falha não esconde o pai');
     assert.deepStrictEqual(report('nota', "test('pai', async t => { await sub(t); t.diagnostic('fail 0'); quebra(); });"), [ok, ['FAIL', '1 sem nome']]);
+    assert.deepStrictEqual(report('filho', "test('pai', async t => { await t.test('sub', quebra); });"), [['FAIL', 'sub'], ['FAIL', '1 sem nome']], 'o pai cai junto com o subteste');
+    // Evidência que aponta a classe inteira também enxerga o pai que falhou (ciclo completo).
+    const xml = path.join(tmp, 'pai.xml');
+    fs.writeFileSync(xml, '<testsuites><testsuite name="pai"><testcase name="sub" classname="test"/></testsuite>\n\t<!-- fail 1 -->\n</testsuites>');
+    const actual = target => checkEvidence({ type: 'automated-test', result: 'PASS', description: 'x', test: target, artifact: xml }, '', {}).actual;
+    assert.deepStrictEqual([actual('test'), actual('test#sub')], ['FAIL', 'PASS']);
 });
 
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {
