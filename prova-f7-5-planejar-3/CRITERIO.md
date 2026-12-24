@@ -1,12 +1,24 @@
-# Critério da segunda medida da `planejar` (F7.5)
+# Critério da terceira medida da `planejar` (F7.5)
 
-**O que muda da primeira:** só a skill roda, com o texto corrigido, nas mesmas três telas. O pedido simples fica com o resultado de antes (13 de 14 faltas, US$ 1,31). Entra uma quarta condição, escrita antes de rodar:
+Escrito em 24/12/2026, antes de rodar. Mede a versão curta que está na `main` (PR 264): o pedido simples de um parágrafo, com o modelo do ticket e o `ticket.js`. Regra do Richard: só fica o que os dados mostram que compensa.
 
-4. **Sem erro que muda a tela.** Na leitura à mão, conferida no código, nenhum ticket monta a tela para uma situação que não é a do desenho ou que está desligada, nem diz que não é gravado um dado que o PR 258 mostrou na tela. Um erro já reprova.
+**Desenho:** seis sessões novas, nas mesmas três telas, código, modelo e esforço: três com a skill curta e três com o pedido simples, que roda de novo porque antes só tinha uma sessão por tela. O custo do pedido simples é a média das seis sessões dele (três de antes, três de agora).
 
-A correção nasceu dos erros nestas mesmas telas. Passar aqui mostra que eles foram corrigidos, não que a skill acerta em tela nova: isso só a primeira tela real diz.
+## A skill curta fica se cumprir tudo
 
-O texto abaixo é o da primeira medida e continua valendo no resto.
+1. **Forma.** Os três tickets passam no `ticket.js conferir`.
+2. **Faltas.** Pelo menos 12 das 14, na leitura à mão.
+3. **Custo.** Até US$ 1,50 por ticket, em média.
+4. **Nenhum erro que muda a tela**, conferido no código: ticket para uma situação que não é a do desenho ou está desligada, ou que diz não ser gravado um dado que é.
+5. **Contra o pedido simples:** pelo menos 2 faltas a mais que as três sessões novas dele; ou empate (até 1 de diferença) sem custar mais que a média das seis.
+
+É a mesma régua das duas primeiras medidas. Os tickets novos do pedido simples são lidos pela condição 4 com a mesma profundidade, e o número de erros dele sai no resultado.
+
+**Se não cumprir,** a proposta é tirar a skill da `main`. Não há quarta versão sem pedido do Richard.
+
+O plugin do kit vai sem o README, que conta os erros das medidas anteriores.
+
+O texto abaixo é o da primeira medida e continua valendo no que não muda aqui.
 
 ---
 

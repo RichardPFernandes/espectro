@@ -11,7 +11,9 @@
     "~/Workspace/espectro-pilot/repo",
     "~/Workspace/comparar-telas",
     "~/Workspace/espectro-pilot/prova-f7-5-planejar",
-    "~/Workspace/espectro-pilot/prova-f7-5-rodadas"
+    "~/Workspace/espectro-pilot/prova-f7-5-rodadas",
+    "~/Workspace/espectro-pilot/prova-f7-5-planejar-2",
+    "~/Workspace/espectro-pilot/prova-f7-5-rodadas-2"
   ],
   "criterio": {
     "custo_medio_usd": 1.5,
