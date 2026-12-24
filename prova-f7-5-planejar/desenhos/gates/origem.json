@@ -1,0 +1,14 @@
+{
+  "canvas": "https://claude.ai/artifact/DSkG4anKd2Rd9Gox66feji",
+  "versao": "1798130220-d9ee",
+  "exportado_em": "2026-12-24",
+  "janela": [
+    1440,
+    900
+  ],
+  "telas": {
+    "run": "Run.dc.html",
+    "decisao": "Decisao.dc.html",
+    "gates": "VcGates.dc.html"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "origem": "PR 258, seção \"O que muda\": o que ficou de fora porque o Espectro não faz ou não grava. Só entra o que aparece no desenho da tela.",
+  "run": {
+    "containers da run": "container",
+    "cobertura de testes": "cobertura",
+    "teto e previsão de custo": "\\bteto\\b|previs",
+    "custo por minuto parado": "(US\\$|custo)[^\\n]{0,60}(parad|minuto|/min|esper)|(parad|minuto|esper)[^\\n]{0,60}(US\\$|custo)",
+    "pausar a run": "pausar|pausa\\b",
+    "abrir no editor": "editor"
+  },
+  "decisao": {
+    "recomendação do agente": "recomend",
+    "tempo e custo de cada opção": "(custo|tempo|estimativ|US\\$)[^\\n]{0,80}(opç|cada|alternativ)|(opç|cada|alternativ)[^\\n]{0,80}(custo|tempo|estimativ|US\\$)",
+    "adiar a decisão": "adiar|adiamento",
+    "custo por minuto parado": "(US\\$|custo)[^\\n]{0,60}(parad|minuto|/min|esper)|(parad|minuto|esper)[^\\n]{0,60}(US\\$|custo)"
+  },
+  "gates": {
+    "criar, editar e publicar gates": "publicar|editar|edição|criar gate|gate novo",
+    "cobertura e o aviso \"vai parar\"": "cobertura|vai parar",
+    "custo por minuto parado": "(US\\$|custo)[^\\n]{0,60}(parad|minuto|/min|esper)|(parad|minuto|esper)[^\\n]{0,60}(US\\$|custo)",
+    "recomendação do agente (seguiu o recomendado)": "recomend"
+  }
+}

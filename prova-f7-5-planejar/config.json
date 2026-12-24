@@ -1,0 +1,8 @@
+{
+  "modelo": "claude-opus-5-5",
+  "esforco": "high",
+  "conta_claude": "~/.claude-personal",
+  "teto_por_sessao_usd": 3,
+  "nao_ler": ["~/Workspace/espectro", "~/Workspace/prisma", "~/Workspace/prisma-evidence", "~/Workspace/espectro-pilot/platform", "~/Workspace/espectro-pilot/repo", "~/Workspace/comparar-telas"],
+  "criterio": { "custo_medio_usd": 1.5, "lacunas": 12 }
+}
