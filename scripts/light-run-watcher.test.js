@@ -431,9 +431,23 @@ test('hook de commit que muda o conteúdo para o fechamento antes do push', asyn
     } finally { fs.rmSync(hook); }
 });
 
-test('Completo desde o ticket: termo sensível, pedido da pessoa e recusa de QA que perdeu o status', async () => {
+test('ticket com termo sensível: diff comum segue Leve com aviso; arquivo com o termo no nome vai ao plan', async () => {
+    const description = `${DESCRIPTION}\nMexe na autorização de quem vê a lista.`;
+    const a = begin(94100, [[['fetch'], ...delivery()], conference(94100)], { description });
+    await a.tick(); await a.tick();
+    assert.match(prompts()[1][1], /O ticket cita termo sensível/);
+    await a.tick();
+    assert.match(prs[0].description, /\*\*Atenção:\*\* o ticket cita termo sensível/);
+
+    const b = begin(94101, [[['fetch'], ...delivery([['write', 'src/permissaoLista.js', 'module.exports = 1;\n']])], []], { description });
+    await b.tick();
+    assert.strictEqual((await b.tick()).reason, 'run_level_completo');
+    assert.deepStrictEqual([b.state().node, b.state().run_level_reasons], ['plan', ['TERMO_SENSIVEL']]);
+    assert.ok(fs.existsSync(path.join(b.wt, 'src/permissaoLista.js')), 'o diff fica');
+});
+
+test('Completo desde o ticket: pedido da pessoa e recusa de QA que perdeu o status', async () => {
     const casos = [
-        [94080, { description: `${DESCRIPTION}\nMexe na senha.` }, null],
         [94081, { description: `${DESCRIPTION}\n**Nível da Run:** completo` }, null],
         [94082, {}, { ticket_id: 94082, run_level_qa: true }],
     ];

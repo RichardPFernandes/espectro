@@ -35,6 +35,9 @@ const RISK_KINDS = Object.freeze({
 
 // A lista dos sinais não casa "autenticação" nem "autorização"; mudá-la mexeria na PRI-222.
 const LEVEL_TERMS = ['autentic', 'autoriza'];
+// Só no caminho do arquivo: código costuma ter nome em inglês. `role` pede fronteira, senão casa "controle" e "controller".
+const PATH_TERMS = ['password', 'passwd', 'secret', 'crypt', 'credential', 'credencia'];
+const ROLE_IN_PATH = /(?:^|[^A-Za-z])(?:[Rr]ole|ROLE)[sS]?(?![a-z])|[a-z0-9]Roles?(?![a-z])/;
 
 // WATCHER_RUN_LEVEL: off (padrão), observe (classifica e grava sem mudar o caminho) ou on
 // (a Run Leve segue o caminho leve).
@@ -51,13 +54,21 @@ function requestedLevel(text) {
     return /^[\s*_>-]*n[ií]vel da run[\s*_]*:[\s*_]*complet[oa]\b/mi.test(String(text || '').normalize('NFC')) ? COMPLETO : null;
 }
 
+const levelTerms = policy => [...policy.sensitive_terms, ...LEVEL_TERMS];
+
+/** O ticket cita termo sensível? Sozinho é aviso, não motivo: quem decide é o diff (diffReasons). */
+function citesSensitiveTerm(ticketText, policy = DEFAULT_POLICY) {
+    return mentionsSensitiveTerm(ticketText, levelTerms(policy));
+}
+
+const pathHasSensitiveTerm = (file, policy) => mentionsSensitiveTerm(file, [...levelTerms(policy), ...PATH_TERMS]) || ROLE_IN_PATH.test(file);
+
 /** Motivos que saem do ticket, antes de qualquer código. @param input {requested?, isRecusaQA, ticketText} */
-function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}, policy = DEFAULT_POLICY) {
+function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}) {
     const out = [];
     if (requested === COMPLETO) out.push(REASONS.PEDIDO);
     if (isRecusaQA === true) out.push(REASONS.RECUSA_QA);
     if (typeof isRecusaQA !== 'boolean' || typeof ticketText !== 'string' || !ticketText.trim()) out.push(REASONS.SEM_TICKET);
-    else if (mentionsSensitiveTerm(ticketText, [...policy.sensitive_terms, ...LEVEL_TERMS])) out.push(REASONS.TERMO);
     return out;
 }
 
@@ -66,9 +77,11 @@ function ticketReasons({ requested = null, isRecusaQA, ticketText } = {}, policy
  * toca um arquivo que uma regra do consumidor cita. Diff sem nenhum arquivo não prova entrega.
  * Todo `.java` é candidato a schema pelo caminho; `isPlainJava(arquivo)` diz se o conteúdo, antes
  * e depois, não tem marca de persistência. Sem ela, ou se ela não responder true, conta como schema.
- * @param input {changedFiles: string[]|null, regras: string[]|null, isPlainJava?: (file) => boolean}
+ * Com `citesTerm` (o ticket cita termo sensível), arquivo com um desses termos no caminho também é risco:
+ * pega o `UserPermission.js` fora das pastas de `sensitive_globs`.
+ * @param input {changedFiles: string[]|null, regras: string[]|null, citesTerm?: boolean, isPlainJava?: (file) => boolean}
  */
-function diffReasons({ changedFiles, regras, isPlainJava = () => false } = {}, policy = DEFAULT_POLICY) {
+function diffReasons({ changedFiles, regras, citesTerm = false, isPlainJava = () => false } = {}, policy = DEFAULT_POLICY) {
     const out = [];
     const files = Array.isArray(changedFiles)
         ? changedFiles.map(normPath).filter(f => f && !isFlowArtifact(f)) : [];
@@ -80,6 +93,7 @@ function diffReasons({ changedFiles, regras, isPlainJava = () => false } = {}, p
     };
     const kinds = new Set(files.map(kindOf));
     for (const [kind, reason] of Object.entries(RISK_KINDS)) if (kinds.has(kind)) out.push(reason);
+    if (citesTerm && files.some(f => pathHasSensitiveTerm(f, policy))) out.push(REASONS.TERMO);
     if (!Array.isArray(regras)) out.push(REASONS.SEM_REGRAS);
     else if (files.some(f => findRegraFor(f, regras))) out.push(REASONS.REGRA);
     return out;
@@ -101,4 +115,4 @@ function decideRunLevel({ ticket, diff, previous = null } = {}) {
     return { level: reasons.length ? COMPLETO : LEVE, reasons: [...new Set(reasons)] };
 }
 
-module.exports = { LEVE, COMPLETO, REASONS, runLevelMode, requestedLevel, ticketReasons, diffReasons, decideRunLevel };
+module.exports = { LEVE, COMPLETO, REASONS, runLevelMode, requestedLevel, citesSensitiveTerm, ticketReasons, diffReasons, decideRunLevel };

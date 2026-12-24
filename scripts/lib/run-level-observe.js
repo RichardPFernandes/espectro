@@ -10,16 +10,20 @@ const { readRegrasInvioláveis } = require('./spec-enricher');
 
 // `gate` é o gate file do ticket: guarda a recusa de QA mesmo se a sessão do /fetch-ticket cair
 // depois de tirar o ticket de "Recusa QA" e antes de criar o estado.
+const ticketTextOf = ticket => (typeof ticket.description === 'string' ? `${ticket.subject || ''}\n${ticket.description}` : null);
+
 function ticketReasonsOf(ticket, isRecusaQA, gate = null) {
-    const ticketText = typeof ticket.description === 'string' ? `${ticket.subject || ''}\n${ticket.description}` : null;
+    const ticketText = ticketTextOf(ticket);
     return runLevel.ticketReasons({ requested: runLevel.requestedLevel(ticketText), isRecusaQA: isRecusaQA || gate?.run_level_qa === true, ticketText });
 }
+
+const citesTermOf = ticket => runLevel.citesSensitiveTerm(ticketTextOf(ticket));
 
 // Vai no ledger do despacho (signal_ctx): só os códigos, nunca o texto do ticket.
 function ticketPart(ticket, isRecusaQA, gate = null) {
     try {
         if (runLevel.runLevelMode() === 'off') return {};
-        return { run_level_ticket: ticketReasonsOf(ticket, isRecusaQA, gate) };
+        return { run_level_ticket: ticketReasonsOf(ticket, isRecusaQA, gate), run_level_term: citesTermOf(ticket) };
     } catch (e) {
         console.error(`[nivel] #${ticket?.id}: falha lendo o ticket (Run fica sem nível):`, e.message);
         return {};
@@ -38,7 +42,7 @@ function qaPart(signalContext) {
  * Motivos do diff do ticket, com o merge-base e os arquivos lidos (null = não lido).
  * Repo irmão com worktree do ticket: o diff dele não é lido aqui, então o nível é Completo.
  */
-function readDiff({ worktreePath, base, repoPath, findMergeBase, hasSiblingWorktree }) {
+function readDiff({ worktreePath, citesTerm, base, repoPath, findMergeBase, hasSiblingWorktree }) {
     let changedFiles = null;
     let mergeBase = null;
     try {
@@ -46,7 +50,7 @@ function readDiff({ worktreePath, base, repoPath, findMergeBase, hasSiblingWorkt
         if (mergeBase) changedFiles = changedFilesSince(worktreePath, mergeBase);
     } catch { changedFiles = null; }
     const isPlainJava = mergeBase ? plainJavaCheck(worktreePath, mergeBase) : undefined;
-    return { mergeBase, changedFiles, reasons: runLevel.diffReasons({ changedFiles, regras: readRegras(repoPath), isPlainJava }) };
+    return { mergeBase, changedFiles, reasons: runLevel.diffReasons({ changedFiles, citesTerm, regras: readRegras(repoPath), isPlainJava }) };
 }
 
 const qaRefusedBefore = state => state.qa_retry_count > 0 || (Array.isArray(state.qa_rejections) && state.qa_rejections.length > 0);
@@ -83,7 +87,7 @@ function stateFields({ run, state, outcome = {}, repoPath, findMergeBase, hasSib
     if (state.node === 'plan' || (state.light && !state.light.ended_at)) return {};
     if (!ctx?.run_level_ticket || (outcome.exitCode !== undefined && outcome.exitCode !== 0)) return {};
     try {
-        const diff = readDiff({ worktreePath: ctx.worktree_path, base: ctx.base, repoPath, findMergeBase, hasSiblingWorktree });
+        const diff = readDiff({ worktreePath: ctx.worktree_path, citesTerm: ctx.run_level_term === true, base: ctx.base, repoPath, findMergeBase, hasSiblingWorktree });
         return fields(runLevel.decideRunLevel({
             ticket: [...ctx.run_level_ticket, ...(qaRefusedBefore(state) ? [runLevel.REASONS.RECUSA_QA] : [])],
             diff: diff.reasons,
@@ -95,4 +99,4 @@ function stateFields({ run, state, outcome = {}, repoPath, findMergeBase, hasSib
     }
 }
 
-module.exports = { ticketReasonsOf, ticketPart, qaPart, readDiff, qaRefusedBefore, readRegras, stateFields };
+module.exports = { ticketReasonsOf, citesTermOf, ticketPart, qaPart, readDiff, qaRefusedBefore, readRegras, stateFields };
