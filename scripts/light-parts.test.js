@@ -81,6 +81,23 @@ test('JUnit: <error> dentro da saída de um teste que passou não é falha', () 
     assert.deepStrictEqual(parseJUnitXml(xml).map(c => [c.name, c.outcome]), [['ok', 'PASS'], ['vazio', 'PASS'], ['ruim', 'FAIL'], ['fim', 'PASS']]);
 });
 
+test('relatório do node --test: nome com ">" ou parênteses é lido, e a falha dele aparece', () => {
+    const { parseJUnitXml, testTarget, findCases } = require('./lib/acceptance-evidence');
+    const xml = '<testsuites><testcase name="AC-08: `:&lt;branch>` remove (sem local)" time="0.1" classname="test"/>' +
+        '<testcase name="a -> b" classname="test"><failure message="x > y">z</failure></testcase><testcase name="fim" classname="test"/></testsuites>';
+    const cases = parseJUnitXml(xml);
+    assert.deepStrictEqual(cases.map(c => [c.name, c.outcome]), [['AC-08: `:<branch>` remove (sem local)', 'PASS'], ['a -> b', 'FAIL'], ['fim', 'PASS']]);
+    assert.strictEqual(findCases(cases, testTarget({ test: 'test#AC-08: `:<branch>` remove (sem local)' })).length, 1);
+    assert.strictEqual(findCases(cases, testTarget({ test: 'test#a -> b' }))[0].outcome, 'FAIL');
+    const pick = (names, target) => findCases(names.map(name => ({ classname: 'test', name, outcome: 'PASS' })), testTarget({ test: `test#${target}` })).map(c => c.name);
+    assert.deepStrictEqual(pick(['foo', 'foo (sem)'], 'foo (sem)'), ['foo (sem)']);
+    assert.deepStrictEqual(pick(['foo'], 'foo (sem)'), [], 'outro teste não serve de prova');
+    assert.deepStrictEqual(pick(['foo', '(x) y'], '(x) y'), ['(x) y']);
+    assert.deepStrictEqual(pick(['foo', 'foo(a)'], 'foo(a)'), ['foo(a)']);
+    assert.deepStrictEqual(pick(['foo(String)[1]', 'foo[2]', 'bar'], 'foo(String)'), ['foo(String)[1]', 'foo[2]'], 'parametrizado do JUnit');
+    assert.strictEqual(parseJUnitXml('<testcase name="diz &amp;quot;oi&amp;quot;" classname="test"/>')[0].name, 'diz "oi"');
+});
+
 test('Redmine 422: só o campo vazio citado no erro ganha "0"', () => {
     const ticket = { custom_fields: [{ id: 1, name: 'Necessita Lib. Plano', value: '' }, { id: 2, name: 'Módulo', value: 'x' }, { id: 3, name: 'Outro', value: '' }] };
     const body = errors => JSON.stringify({ errors });
