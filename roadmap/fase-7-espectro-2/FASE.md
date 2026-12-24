@@ -35,7 +35,7 @@ reescrever (D17).
 
 | ID | Fatia e demonstração | Dias | Nível | AUTORIZO | Depende de | Premissa / decisão | Status | Issue no Linear |
 | -- | -- | -- | -- | -- | -- | -- | -- | -- |
-| F7.1 | Skills `entregar` e `conferir` num plugin, usadas à mão no Claude Code nos três tickets da F3.7; quadro de custo contra o agente direto | 4 | Médio | Não | — | D17; meta de 1,3× da F2.10 | não iniciada | sem issue |
+| F7.1 | Skills `entregar` e `conferir` num plugin, usadas à mão no Claude Code nos três tickets da F3.7; quadro de custo contra o agente direto | 4 | Médio | Não | — | D17; meta de 1,3× da F2.10. Medido em 23/12: 0,75×, sem perder teste ([quadro e limites](../DADOS.md#medida-das-skills-à-mão-f71)). Falta saber se a `conferir` pega tantos erros quanto a revisão comum | concluída | sem issue |
 | F7.2 | Entrar na sessão: sonda do `claude --resume` sobre sessão criada por `claude -p`, comando de attach que recusa com agente vivo, evento de intervenção no `state.json` e painel enxuto com a fila "Aguardando você" | 4 | Médio atrás de flag | Não | F2.10, F4.3 | D17; estudo do Orca, nível 2 | não iniciada | sem issue |
 | F7.3 | Sense: porta de tracker (Linear) e de forge (GitHub), primeiras cinco issues reais entregues pelo executor | 5 | Médio | Não | F7.1, F2.10, F1.3 | D17 (abre a porta de tracker e forge que a D4 deixava fora) | não iniciada | sem issue |
 | F7.4 | Modo completo enxuto: `planejar` e `revisar` só para risco, pausas por execução se aprovadas, tickets de ouro rodando a cada mudança de skill | 5 | Médio | Não | F7.1 | D17 | não iniciada | sem issue |
