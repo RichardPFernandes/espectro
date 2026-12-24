@@ -10,10 +10,12 @@ const { spawn, spawnSync, execFileSync } = require('child_process');
 const { git, uso } = require('./lib/medir');
 
 const KIT = fs.realpathSync(__dirname);
-const RAIZ = path.resolve(process.env.PROVA_RAIZ || path.join(KIT, '..', 'prova-f7-5-rodadas'));
+const RAIZ = path.resolve(process.env.PROVA_RAIZ || path.join(KIT, '..', 'prova-f7-5-rodadas-2'));
 const ESTADO = path.join(RAIZ, 'estado.json');
 const TELAS = ['run', 'decisao', 'gates'];
-const BRACOS = ['skill', 'simples'];
+const BRACOS = ['skill'];
+// Pedido simples, da primeira medida (24/12): faltas pela leitura à mão. Não roda de novo.
+const SIMPLES = { achou: 13, usd: (1.529498 + 1.220766 + 1.170077) / 3 };
 const RODADAS = BRACOS.flatMap(b => TELAS.map(t => `${b}-${t}`));
 const partir = id => { const [braco, tela] = id.split('-'); return { braco, tela }; };
 // O pedido sem a skill diz as mesmas três coisas que a skill precisa entregar. É o adversário justo.
@@ -160,12 +162,12 @@ function resultado() {
     const todas = feitas.map(t => e.telas[t]);
     if (todas.some(r => r.usd == null || r.modelos_sem_preco.length)) return console.log('\nINCOMPLETO: há sessão sem custo medido. Confira conta_claude em config.json.');
     const lado = b => { const rs = TELAS.map(t => e.telas[`${b}-${t}`]); return { rs, usd: rs.reduce((a, r) => a + r.usd, 0) / 3, achou: rs.flatMap(r => Object.values(r.achou)).filter(Boolean).length }; };
-    const [k, m] = BRACOS.map(lado); const c = CONFIG.criterio;
+    const k = lado('skill'); const m = SIMPLES; const c = CONFIG.criterio;
     const passa = k.rs.every(r => r.forma && !r.parou_no_teto && !r.mexeu_no_codigo.length) && k.achou >= c.lacunas && k.usd <= c.custo_medio_usd;
     const compensa = k.achou - m.achou >= 2 || (Math.abs(k.achou - m.achou) <= 1 && k.usd <= m.usd);
     console.log(`\nskill:   ${k.achou} de 14 faltas, US$ ${k.usd.toFixed(2)} por ticket (mínimo ${c.lacunas}, até US$ ${c.custo_medio_usd.toFixed(2)}): ${passa ? 'PASSA' : 'NÃO PASSA'}`);
     console.log(`simples: ${m.achou} de 14 faltas, US$ ${m.usd.toFixed(2)} por ticket`);
-    console.log(`${passa && compensa ? 'COMPENSA' : 'NÃO COMPENSA'}, antes da leitura à mão das faltas.`);
+    console.log(`${passa && compensa ? 'COMPENSA' : 'NÃO COMPENSA'}, antes da leitura à mão das faltas e dos erros.`);
 }
 
 const cmd = process.argv[2];

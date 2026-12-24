@@ -1,6 +1,16 @@
-# Critério da medida da `planejar` (F7.5)
+# Critério da segunda medida da `planejar` (F7.5)
 
-Escrito em 24/12/2026, antes da primeira rodada. O `prova.js` trava este arquivo, as lacunas, os desenhos, o modelo e o plugin na primeira rodada.
+**O que muda da primeira:** só a skill roda, com o texto corrigido, nas mesmas três telas. O pedido simples fica com o resultado de antes (13 de 14 faltas, US$ 1,31). Entra uma quarta condição, escrita antes de rodar:
+
+4. **Sem erro que muda a tela.** Na leitura à mão, conferida no código, nenhum ticket monta a tela para uma situação que não é a do desenho ou que está desligada, nem diz que não é gravado um dado que o PR 258 mostrou na tela. Um erro já reprova.
+
+A correção nasceu dos erros nestas mesmas telas. Passar aqui mostra que eles foram corrigidos, não que a skill acerta em tela nova: isso só a primeira tela real diz.
+
+O texto abaixo é o da primeira medida e continua valendo no resto.
+
+---
+
+Escrito em 24/12/2026, antes da primeira rodada desta medida. O `prova.js` trava este arquivo, as lacunas, os desenhos, o modelo e o plugin na primeira rodada.
 
 **Pergunta:** a `/espectro:planejar` avisa, antes do código, o que o Espectro ainda não grava, por um custo que cabe no limite de 1,3× o agente direto? E faz isso melhor do que pedir o ticket sem a skill?
 

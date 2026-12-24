@@ -106,7 +106,7 @@ function conferir(arg) {
     const fora = acs.filter(id => !naSecao.includes(id));
     if (fora.length) erros.push(`${fora.join(', ')} está escrito como critério fora de "## ${TITULOS.criterios}"`);
     for (const m of texto.matchAll(CRITERIO)) if (!m[2].replace(/[*_`\s]/g, '')) erros.push(`${m[1]} está sem texto`);
-    if (/<[^<>\n]*(…|motivo|arquivo ou rota|data-parte|versão do canvas)[^<>\n]*>|<tela>/.test(texto)) erros.push('sobrou texto do modelo, entre < e >');
+    if (/<[^<>\n]*(…|motivo|o que falta e onde|o que não pode mudar|arquivo ou rota|data-parte|versão do canvas)[^<>\n]*>|<tela>/.test(texto)) erros.push('sobrou texto do modelo, entre < e >');
 
     const links = linksLocais(texto);
     const local = l => path.resolve(path.dirname(arg), l.alvo);
