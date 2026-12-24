@@ -283,3 +283,29 @@ test('moldura: a variável liga e desliga; desligada, o menu fica como era', () 
     ctx.FlowShell.set(false);
     assert.deepEqual([classes.size, mark.html, els.flStatus, attrs.size], [0, '<svg antigo>', undefined, 0]);
 });
+
+test('Terminal: etapa concluída não aparece como falha; saída aberta continua aberta no redesenho', async () => {
+    const meta = { startedAt: min(9), finishedAt: min(4), status: 'failed' };
+    const done = { ...running, status: 'committed', kind: 'completed', node: 'commit', nodes: { commit: 'done' }, state: { status: 'committed', history: [], events: [], transcripts: [{ nodeId: 'commit', attempt: 1, messages: 40, ...meta }] } };
+    const t = await boot({ list: [done], get: url => (url.includes('/transcript/') ? { metadata: meta, conversation: [
+        { role: 'assistant', source: 'main', content: '[tool_use Bash] {"command":"git push","description":"Envia"}' }, { role: 'tool', source: 'main', content: '[tool_result] saída do push' }] } : { acs: [] }) });
+    t.open(done, 'summary');
+    for (let i = 0; i < 4; i++) await tick();
+    assert.match(t.detail.innerHTML, /Merge terminou em 5 min[\s\S]*a etapa foi concluída/);
+    assert.doesNotMatch(t.detail.innerHTML, /terminou com falha/);
+    assert.doesNotMatch(t.detail.innerHTML, /saída do push/);
+    t.click({ fl: 'out', id: '1' });
+    assert.match(t.detail.innerHTML, /saída do push/);
+    done.nodes = { commit: 'pending' };
+    t.F.render(done);
+    assert.match(t.detail.innerHTML, /terminou com falha/);
+    assert.match(t.detail.innerHTML, /saída do push/);
+    t.click({ fl: 'out', id: '1' });
+    assert.doesNotMatch(t.detail.innerHTML, /saída do push/);
+});
+
+test('link direto: a run do link vence a última vista, mesmo com as runs chegando antes do ux.js', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'), line = /^try \{ prefs\.selected = .*$/m.exec(html)[0];
+    const pick = hash => { const ctx = { prefs: { selected: 'antiga' }, location: { hash } }; vm.runInNewContext(line, ctx); return ctx.prefs.selected; };
+    assert.deepEqual([pick('#run/43-x%20y'), pick(''), pick('#prs'), pick('#run/%E0%A4%A')], ['43-x y', 'antiga', 'antiga', 'antiga']);
+});

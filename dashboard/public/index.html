@@ -804,6 +804,8 @@ function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value
 const prefs = Object.assign({ selected: null, open: { done: false, hidden: false }, theme: null, ctxMode: 'tail', drafts: {}, hidden: {} }, load(PREFS_KEY, {}));
 prefs.hidden ||= {};
 prefs.groupsOpen ||= {};
+// Link direto manda na run aberta: as runs podem chegar antes de o ux.js carregar.
+try { prefs.selected = decodeURIComponent(/^#run\/(.+)$/.exec(location.hash)?.[1] || '') || prefs.selected; } catch { /* link malformado */ }
 // Seleção múltipla na lista lateral.
 let selecting = false;
 const picked = new Set();

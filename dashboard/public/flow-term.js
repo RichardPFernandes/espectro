@@ -4,7 +4,7 @@
 // Script clássico (window.FlowTerm) e módulo CommonJS (flow-term.test.js).
 (root => {
   'use strict';
-  const OUT_MAX = 14, OUT_HEAD = 5, LINE_MAX = 400, LINES_MAX = 600, RAW_MAX = 2000;
+  const OUT_MAX = 160, OUT_HEAD = 40, KEY_MAX = 3, LINE_MAX = 400, LINES_MAX = 600, RAW_MAX = 2000;
   // eslint-disable-next-line no-control-regex
   const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
   const cut = (s, n = LINE_MAX) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -13,9 +13,13 @@
   const splitLines = s => clean(s).split('\n').map(l => cut(l, RAW_MAX).trimEnd());
 
   // Saída de comando: npm, node --test, vitest, jest, maven, compilador.
+  // `grep -n` põe "140:" ou "arquivo:140:" na frente. No Maven, ajuda e stack trace também vêm com [ERROR].
+  const GREP = /^(?:[\w./-]+:)?\d+[:-]\s*/;
+  const MAVEN_HELP = /^\[ERROR\]\s*(?:$|at |\.\.\. \d+ more|\[Help \d|-> \[Help|To see the full stack|Re-run Maven|For more information|After correcting|mvn |Please refer to|See )/;
   function kindOf(text) {
-    const t = text.trim();
-    if (!t) return 'blank';
+    const t = text.trim().replace(GREP, '');
+    if (!t) return text.trim() ? 'dim' : 'blank';
+    if (MAVEN_HELP.test(t)) return 'dim';
     if (/^\$ /.test(t)) return 'cmd';
     // Resumo com zero falha não é erro: "Tests run: 12, Failures: 0, Errors: 0", "# fail 0", "0 failed".
     const failed = /(?:Failures|Errors):\s*[1-9]|^(?:# |ℹ )?fail\s+[1-9]|\b[1-9]\d* (?:failed|failing)\b/.test(t);
@@ -57,11 +61,20 @@
     const pick = k => { const m = new RegExp(`"${k}":"((?:[^"\\\\]|\\\\.)*)`).exec(json); try { return m ? JSON.parse(`"${m[1]}"`) : undefined; } catch { return undefined; } };
     return { input: Object.fromEntries(['command', 'description', 'file_path', 'path', 'pattern', 'skill'].map(k => [k, pick(k)])), whole: false };
   }
+  // Comando sem o `cd` do começo e com caminho longo encurtado; o original aparece ao abrir a linha.
+  const CD = /^\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:&&|;|\n)\s*/;
+  function shortCommand(command) {
+    let c = cut(clean(command), RAW_MAX);
+    for (let n = 0; n < 3 && CD.test(c); n++) c = c.replace(CD, '');
+    return (c.split('\n').find(l => l.trim()) || '').trim().replace(/(?:\/[\w.@-]+){5,}/g, shortPath);
+  }
+  // Comando que só lê: um erro dentro do texto lido não é falha dele.
+  const READS = /^(?:grep|rg|cat|head|tail|sed -n|less|ls|find|wc|awk|jq|git (?:log|show|diff|status|blame|grep))\b/;
   function toolLine(name, json, at) {
     const { input: i, whole } = inputOf(json), file = shortPath(i.file_path || i.notebook_path || i.path);
     if (name === 'Bash') {
-      const cmd = clean(i.command).split('\n').filter(l => l.trim());
-      return { k: 'cmd', t: cut(cmd[0] || ''), note: i.description || '', more: Math.max(0, cmd.length - 1), at };
+      const cmd = shortCommand(i.command), title = clean(i.description).split('\n')[0];
+      return { k: 'cmd', t: cut(title || cmd), cmd: title ? cut(cmd) : '', full: cut(clean(i.command), RAW_MAX), reads: READS.test(cmd), at };
     }
     if (name === 'Edit' || name === 'MultiEdit') {
       const edits = Array.isArray(i.edits) ? i.edits : [i];
@@ -75,14 +88,45 @@
     return { k: 'tool', t: `${name}${i.description || i.skill ? `: ${cut(String(i.description || i.skill), 160)}` : ''}`, at };
   }
   // Saída longa: começo e fim, com a conta do meio. Linha de falha do meio não some.
-  function outputLines(text, failed, at) {
-    const all = splitLines(text).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), at, out: true }));
-    if (failed && !all.some(l => l.k === 'err') && all.length) all[0].k = 'err';
+  function outputLines(all) {
     const lines = fold(all);
     if (lines.length <= OUT_MAX) return lines;
-    const tail = OUT_MAX - OUT_HEAD, mid = lines.slice(OUT_HEAD, -tail), errs = mid.filter(l => l.k === 'err').slice(0, 6);
+    const tail = OUT_MAX - OUT_HEAD, mid = lines.slice(OUT_HEAD, -tail), errs = mid.filter(l => l.k === 'err').slice(0, 20);
     const hidden = realCount(mid.filter(l => !errs.includes(l)));
-    return [...lines.slice(0, OUT_HEAD), ...errs, { k: 'more', t: `mais ${hidden} linhas`, n: hidden, at, out: true }, ...lines.slice(-tail)];
+    return [...lines.slice(0, OUT_HEAD), ...errs, { k: 'more', t: `mais ${hidden} linhas`, n: hidden, out: true }, ...lines.slice(-tail)];
+  }
+  // Contagem do último resumo de testes da saída: Maven, node --test, vitest e jest. null = não é teste.
+  function testsOf(lines) {
+    let found = null, tap = null;
+    for (const { t } of lines) {
+      const mvn = /Tests run: *(\d+), *Failures: *(\d+), *Errors: *(\d+)(?:, *Skipped: *(\d+))?/.exec(t);
+      if (mvn) { found = { total: +mvn[1] - +(mvn[4] || 0), fail: +mvn[2] + +mvn[3] }; continue; }
+      const node = /^(?:# |ℹ )(pass|fail) (\d+)$/.exec(t.trim());
+      if (node) { tap = { ...tap, [node[1]]: +node[2] }; if (tap.pass != null && tap.fail != null) found = { total: tap.pass + tap.fail, fail: tap.fail }; continue; }
+      const pass = /\b(\d+) pass(?:ed|ing)\b/.exec(t), fail = /\b(\d+) fail(?:ed|ing)\b/.exec(t);
+      if (pass || (fail && /tests?\b/i.test(t))) found = { total: +(pass?.[1] || 0) + +(fail?.[1] || 0), fail: +(fail?.[1] || 0) };
+    }
+    return found;
+  }
+  // Guarda a saída no comando: fechada na tela, com o resumo na linha e as falhas à vista.
+  function closeCommand(line, text, error) {
+    const all = splitLines(text).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), out: true }));
+    const code = /^Exit code (\d+)$/.exec(all[0]?.t || '')?.[1], tests = line.reads ? null : testsOf(all);
+    // grep sem resultado sai com 1 e não é falha.
+    const none = error && line.reads && all.length === 1 && code === '1';
+    line.failed = (error && !none) || (!line.reads && (tests?.fail > 0 || all.some(l => /BUILD FAILURE|COMPILATION ERROR/.test(l.t))));
+    line.lines = outputLines(all);
+    line.count = all.length;
+    line.sum = none ? 'nada encontrado' : tests ? (tests.fail ? `${tests.fail} de ${tests.total} falharam` : `${tests.total} passaram`)
+      : line.failed ? (code ? `falhou, código ${code}` : 'falhou') : all.length ? `${all.length} linha${all.length === 1 ? '' : 's'}` : 'sem saída';
+    line.good = !line.failed && !!tests;
+    if (!line.failed) return;
+    const rest = all.filter(l => !/^Exit code \d+$/.test(l.t)), errs = rest.filter(l => l.k === 'err');
+    // O que o resumo da linha já diz não se repete, a não ser que seja só isso.
+    const told = errs.filter(l => !/BUILD FAILURE|Tests run:|Failed to execute goal/.test(l.t)), best = told.length ? told : errs;
+    const seen = new Set(), keys = (best.length ? best : rest).filter(l => !seen.has(l.t) && seen.add(l.t));
+    line.keys = keys.slice(0, errs.length ? KEY_MAX : 2).map(l => ({ ...l, k: 'err', t: l.t.replace(/^\[ERROR\]\s*/, '') }));
+    if (errs.length && keys.length > KEY_MAX) line.keys.push({ k: 'more', t: `mais ${keys.length - KEY_MAX} linhas de erro`, out: true });
   }
 
   // Repetição vira uma linha: testes que passaram, leituras seguidas e linha igual à anterior.
@@ -97,7 +141,7 @@
       else for (const l of run) {
         const last = out.at(-1);
         if (l.k === 'blank' && (!last || last.k === 'blank')) continue;
-        if (last && l.k !== 'blank' && last.k === l.k && last.t === l.t && last.note === l.note) last.times = (last.times || 1) + 1; else out.push({ ...l });
+        if (last && !['blank', 'cmd'].includes(l.k) && last.k === l.k && last.t === l.t && last.note === l.note) last.times = (last.times || 1) + 1; else out.push({ ...l });
       }
       i = j;
     }
@@ -109,25 +153,33 @@
     return [{ k: 'more', t: `${n} linhas antes destas`, n }, ...lines.slice(-LINES_MAX)];
   }
 
+  // Mesma leitura de scripts/lib/usage-limit.js: a frase abre a mensagem.
+  const LIMIT = /^(?:You['’]ve hit your (?:\S+ )?limit\b|(?:Claude )?(?:AI )?(?:session|weekly|5-hour|usage) limit reached\b)/i;
   // Transcrição de uma etapa. O pedido inicial (user) e o raciocínio ficam em "Detalhe completo".
   function fromTranscript(doc) {
     const out = [], pending = new Map();
+    let id = 0;
     for (const m of Array.isArray(doc?.conversation) ? doc.conversation : []) {
       if (!m) continue;
       const text = String(m.content ?? ''), at = m.timestamp || null, src = m.source || 'main';
-      if (m.apiError) { out.push(...clean(text).split('\n').filter(Boolean).map(t => ({ k: 'err', t: cut(t), at }))); continue; }
+      if (m.role === 'assistant' && LIMIT.test(text)) { out.push({ k: 'warn', t: `O limite de uso acabou e a etapa parou. ${cut(clean(text).split('\n')[0], 200)}`, at, limit: true }); continue; }
+      if (m.apiError) { out.push(...splitLines(text).filter(Boolean).map(t => ({ k: 'err', t: cut(t), at }))); continue; }
       const use = /^\[tool_use ([^\]]+)\] ([\s\S]*)$/.exec(text), result = /^\[tool_result( ERRO)?\] ?([\s\S]*)$/.exec(text);
       if (m.role === 'assistant' && use) {
         const line = toolLine(use[1], use[2], at);
         if (!pending.has(src)) pending.set(src, []);
-        pending.get(src).push(use[1]);
-        if (line) out.push(src === 'main' ? line : { ...line, sub: true });
+        pending.get(src).push(line);
+        if (!line) continue;
+        line.id = ++id;
+        if (src !== 'main') line.sub = true;
+        out.push(line);
       } else if (m.role === 'tool' && result) {
-        // Os resultados voltam na ordem dos pedidos. Só a saída de comando aparece; de outra ferramenta, só o erro.
-        const name = (pending.get(src) || []).shift();
-        if (name === 'Bash' || result[1]) out.push(...outputLines(result[2], !!result[1], at));
+        // Os resultados voltam na ordem dos pedidos. De outra ferramenta só o erro interessa, em uma linha.
+        const line = (pending.get(src) || []).shift();
+        if (line?.k === 'cmd') closeCommand(line, result[2], !!result[1]);
+        else if (result[1]) out.push({ k: 'err', t: cut(clean(result[2]).replace(/<\/?tool_use_error>/g, '').split('\n')[0], 200), at, out: true });
       } else if (m.role === 'assistant' && !text.startsWith('[thinking]')) out.push({ k: 'blank', t: '', at }, ...proseLines(text, at));
-      else if (m.role === 'system' && text.startsWith('[saída do processo]')) out.push(...outputLines(text.slice(20), true, at));
+      else if (m.role === 'system' && text.startsWith('[saída do processo]')) out.push(...outputLines(splitLines(text.slice(20)).filter(l => l.trim()).map(t => ({ k: kindOf(t), t: cut(t), at, out: true }))));
     }
     return limit(fold(out));
   }
@@ -163,7 +215,9 @@
     return limit(fold(out));
   }
 
-  // Etapas com transcrição, na ordem do grafo: { node, attempts: [1, 2], last }.
+  // Tentativa que caiu antes de trabalhar (limite da conta, por exemplo): quase sem mensagens e sem texto do modelo.
+  const isEmpty = t => t.status === 'failed' && Number.isInteger(t.messages) && t.messages <= 6 && !(t.tokenUsage?.output_tokens > 0);
+  // Etapas com transcrição, na ordem do grafo. `last` é a última que trabalhou; sem nenhuma, a última.
   function steps(state, order) {
     const by = new Map();
     for (const t of Array.isArray(state?.transcripts) ? state.transcripts : []) {
@@ -172,23 +226,31 @@
       by.get(t.nodeId).push(t);
     }
     return order.filter(n => by.has(n)).map(node => {
-      const list = by.get(node).sort((a, b) => a.attempt - b.attempt);
-      return { node, attempts: list.map(t => t.attempt), last: list.at(-1).attempt, finishedAt: list.at(-1).finishedAt || null };
+      const list = by.get(node).sort((a, b) => a.attempt - b.attempt), work = list.filter(t => !isEmpty(t)), last = work.at(-1) || list.at(-1);
+      return { node, attempts: list.map(t => t.attempt), empty: list.filter(isEmpty).map(t => t.attempt), last: last.attempt, finishedAt: last.finishedAt || null };
     });
   }
 
   // Sinal de cada tipo, como no canvas. `esc` é o escape da página; negrito e código só depois dele.
   const MARK = { cmd: '$', ok: '✓', err: '✗', warn: '!', edit: '±', read: '·', tool: '▸', step: '▸', item: '•', live: '▸' };
   const inline = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-  function html(lines, esc, hour = () => '') {
+  // Comando: título, comando curto e resumo numa linha; a saída só entra no HTML aberta (`open`, por id).
+  function commandHtml(l, esc, hour, open) {
+    const when = hour(l.at), isOpen = open.has(String(l.id)), body = [{ k: 'code', t: l.full, out: true }, ...(l.lines || [])];
+    const tone = l.failed ? 'bad' : l.good ? 'good' : '';
+    return `<button type="button" class="t-cmd${l.sub ? ' sub' : ''}" data-fl="out" data-id="${esc(l.id)}" aria-expanded="${isOpen}"${when ? ` title="${esc(when)}"` : ''}><i aria-hidden="true">$</i><span>${esc(l.t)}</span><code>${esc(l.cmd || '')}</code><small class="${tone}">${l.lines ? esc(l.sum) : 'sem resultado gravado'}</small></button>${
+      isOpen ? `<span class="t-out">${html(body, esc, hour)}</span>` : l.keys ? html(l.keys, esc, hour) : ''}`;
+  }
+  function html(lines, esc, hour = () => '', open = new Set()) {
     return lines.map(l => {
+      if (l.k === 'cmd') return commandHtml(l, esc, hour, open);
       if (l.k === 'blank') return '<span class="t-blank"></span>';
-      const md = ['head', 'item', 'say'].includes(l.k), body = md ? inline(esc(l.t)) : esc(['ok', 'err'].includes(l.k) ? l.t.replace(/^\s*[✓✔√✗✕✖×]\s*/, '') : l.t.replace(/^\$ /, ''));
-      const note = [l.note, l.more ? `mais ${l.more} linha${l.more === 1 ? '' : 's'}` : '', l.times ? `${l.times} vezes` : ''].filter(Boolean).join(' · '), when = hour(l.at);
+      const md = ['head', 'item', 'say'].includes(l.k), body = md ? inline(esc(l.t)) : esc(['ok', 'err'].includes(l.k) ? l.t.replace(/^\s*[✓✔√✗✕✖×]\s*/, '') : l.t);
+      const note = [l.note, l.times ? `${l.times} vezes` : ''].filter(Boolean).join(' · '), when = hour(l.at);
       return `<span class="t-${l.k}${l.out ? ' out' : ''}${l.sub ? ' sub' : ''}${l.end ? ' end' : ''}${l.in ? ` in${l.in}` : ''}"${when ? ` title="${esc(when)}"` : ''}><i aria-hidden="true">${MARK[l.k] || (l.k === 'more' ? '…' : '')}</i><span>${body}${note ? ` <small>${esc(note)}</small>` : ''}${l.k === 'step' && when ? ` <small>${esc(when)}</small>` : ''}</span></span>`;
     }).join('');
   }
 
-  const api = { kindOf, proseLines, fromTranscript, fromLog, fold, steps, html, shortPath };
+  const api = { kindOf, shortCommand, proseLines, fromTranscript, fromLog, fold, steps, html, shortPath };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FlowTerm = api;
 })(typeof window !== 'undefined' ? window : globalThis);

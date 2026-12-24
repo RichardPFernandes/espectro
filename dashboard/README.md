@@ -257,8 +257,8 @@ Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do deta
 
 - **Acompanhar** (`A`): a trilha das 7 etapas com os gates, o que a run faz agora, o terminal
   (`T`), os eventos (`L`), os critérios de aceite com as provas, para onde foi o tempo e o custo
-  por etapa. O terminal mostra uma etapa por vez, a partir da transcrição: comandos, testes e
-  arquivos. Com a run andando ele abre no log, que só recebe a saída do agente ao fim da etapa.
+  por etapa. O terminal mostra uma etapa por vez, a partir da transcrição: comandos (pela
+  descrição, com a saída fechada e as falhas à vista), testes e arquivos. Com a run andando ele abre no log, que só recebe a saída do agente ao fim da etapa.
 - **Decidir** (`D`): uma pergunta, as opções e um botão. `1` a `9` escolhem e ⌘/Ctrl+Enter
   responde. Sem run parada aberta, vai para a que espera há mais tempo. As respostas usam as
   mesmas rotas do detalhe. Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
