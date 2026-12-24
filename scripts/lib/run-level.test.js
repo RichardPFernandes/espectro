@@ -19,8 +19,7 @@ test('ticket comum e diff só de código, teste e doc: leve, sem motivo', () => 
 for (const [nome, over, reason] of [
     ['a pessoa pede', { ticket: { requested: 'completo' } }, R.PEDIDO],
     ['recusa de QA', { ticket: { isRecusaQA: true } }, R.RECUSA_QA],
-    ['termo sensível no ticket', { ticket: { ticketText: 'Trocar a SENHA do usuário' } }, R.TERMO],
-    ['autenticação ou autorização no ticket', { ticket: { ticketText: 'Rever a autorização do pedido' } }, R.TERMO],
+    ['termo sensível no ticket e no nome do arquivo', { diff: { changedFiles: ['src/UserPermission.js'], citesTerm: true } }, R.TERMO],
     ['diff sensitive', { diff: { changedFiles: ['backend/svc-a/src/auth/guard.js'] } }, R.SENSIVEL],
     ['diff schema', { diff: { changedFiles: ['backend/svc-a/src/main/resources/db/migration/V2__x.sql'] } }, R.SCHEMA],
     ['diff behavior', { diff: { changedFiles: ['CLAUDE.md'] } }, R.COMPORTAMENTO],
@@ -40,6 +39,15 @@ for (const [nome, over, reason] of [
 test('um arquivo de risco no meio de código comum basta, e os motivos se somam', () => {
     const r = level({ ticket: { isRecusaQA: true }, diff: { changedFiles: ['src/a.js', 'pom.xml', 'src/security/x.js'] } });
     assert.deepStrictEqual(r, { level: 'completo', reasons: [R.RECUSA_QA, R.SENSIVEL, R.CONFIG] });
+});
+
+test('termo sensível só no ticket, ou só no arquivo, não muda o nível', () => {
+    for (const t of ['Trocar a SENHA do usuário', 'Rever a autorização do pedido', 'Autenticação do parceiro']) {
+        assert.strictEqual(L.citesSensitiveTerm(t), true, t);
+        assert.deepStrictEqual(level({ ticket: { ticketText: t }, diff: { citesTerm: true } }), { level: 'leve', reasons: [] }, t);
+    }
+    assert.strictEqual(L.citesSensitiveTerm(TICKET.ticketText), false);
+    assert.deepStrictEqual(level({ diff: { changedFiles: ['src/authors.js'] } }), { level: 'leve', reasons: [] });
 });
 
 test('sem entrada nenhuma: completo', () => {

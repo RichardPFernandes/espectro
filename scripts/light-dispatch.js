@@ -38,12 +38,13 @@ function deliveryNote(state, base) {
 }
 
 // Só a spec, o diff e o caminho dos testes: nada do que a entrega relatou.
-function conferenceNote({ specPath, delivery }) {
+function conferenceNote({ specPath, delivery, sensitiveTerm = false }) {
     const tests = delivery.files.filter(isTest);
     return `Conferência da Run Leve. Spec: ${specPath}. Diff: compare o worktree com ${delivery.merge_base} ` +
         `(${delivery.files.length} arquivo(s): ${delivery.files.join(', ')}). ` +
         `Testes no diff: ${tests.length ? tests.join(', ') : 'nenhum'}. ` +
-        (delivery.ignored ? `Ficam fora do commit, pelo .gitignore: ${delivery.ignored.join(', ')}. Se a entrega ou um teste depende de um deles, reprove com --fail. ` : '');
+        (delivery.ignored ? `Ficam fora do commit, pelo .gitignore: ${delivery.ignored.join(', ')}. Se a entrega ou um teste depende de um deles, reprove com --fail. ` : '') +
+        (sensitiveTerm ? 'O ticket cita termo sensível (acesso, senha, token e afins). Se o diff muda quem pode fazer o quê, ou como segredo e dado pessoal são tratados, reprove com --fail e diga onde. ' : '');
 }
 
 /**
@@ -80,7 +81,9 @@ async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRec
 
     const ticketPart = [...observe.ticketReasonsOf(ticket, isRecusaQA, gate), ...(observe.qaRefusedBefore(state) ? [runLevel.REASONS.RECUSA_QA] : [])];
     const delivering = state.node === 'implement';
-    const diff = delivering ? { reasons: [] } : observe.readDiff({ worktreePath, base, repoPath, findMergeBase, hasSiblingWorktree });
+    const citesTerm = observe.citesTermOf(ticket);
+    if (citesTerm) state.light.sensitive_term = true; // vai à conferência e ao recibo
+    const diff = delivering ? { reasons: [] } : observe.readDiff({ worktreePath, citesTerm, base, repoPath, findMergeBase, hasSiblingWorktree });
     const { level, reasons } = runLevel.decideRunLevel({
         ticket: ticketPart, diff: diff.reasons, previous: { level: state.run_level, reasons: state.run_level_reasons },
     });
@@ -90,7 +93,7 @@ async function lightStep({ ticket, taskId, state, dir, worktreePath, base, isRec
     if (state.node === 'verify') {
         state.light.delivery = lightRun.snapshotDelivery(worktreePath, diff.mergeBase, at, state.light.started_at);
         save();
-        return { node: 'verify', commands: [`/verify-leve ${taskId}`], note: conferenceNote({ specPath: state.spec_path, delivery: state.light.delivery }) };
+        return { node: 'verify', commands: [`/verify-leve ${taskId}`], note: conferenceNote({ specPath: state.spec_path, delivery: state.light.delivery, sensitiveTerm: state.light.sensitive_term === true }) };
     }
     // Mensagem da pessoa antes do fechamento: nenhum agente a leria. A Run para, o watcher interpreta a
     // mensagem como a de qualquer Run parada, e só volta aqui se ela mandar seguir.

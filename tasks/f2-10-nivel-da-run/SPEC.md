@@ -26,7 +26,7 @@ Com a flag ligada, a Run comum usa duas sessões em vez de seis: uma **entrega**
 | 5. Fechamento | watcher, sem LLM | Commit, push, PR em draft e recibo, com os scripts que já existem |
 
 - **Sem nó novo.** A Leve usa os nós `implement`, `verify` e `commit`, com outros comandos (como já fazem `implement-step` e `verify-ui`, GRAFO-R09). Retomada, replay e dashboard continuam lendo os mesmos nomes.
-- **É Completo** quando: a pessoa pede; o ticket é recusa de QA; o texto do ticket cita termo sensível; o diff toca caminho `sensitive`, `schema`, `behavior` ou `config`; o diff viola uma regra inviolável do consumidor; ou o nível não pôde ser calculado.
+- **É Completo** quando: a pessoa pede; o ticket é recusa de QA; o ticket cita termo sensível e um arquivo do diff também, no caminho (até 23/12 bastava o ticket citar; a medida do AC-09 mostrou que uma palavra levava ao completo um diff sem risco); o diff toca caminho `sensitive`, `schema`, `behavior` ou `config`; o diff viola uma regra inviolável do consumidor; ou o nível não pôde ser calculado.
 - **Subir de nível** leva a Run ao `plan` com o diff preservado. Leve nunca rebaixa uma Run Completa.
 
 ## Não inclui
