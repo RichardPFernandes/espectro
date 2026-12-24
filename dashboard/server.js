@@ -3,6 +3,7 @@
 // de diretórios memory/runs/ — ver README.md.
 const express = require('express');
 const { WebSocketServer } = require('ws');
+const { isLocalRequest, isForeignEmbed, denyFraming, exitIfExposed, readOnlyMode, READ_METHODS } = require('./local-only');
 const chokidar = require('chokidar');
 const { createCoordination, applyCoordinationDefault } = require('./coordination');
 const { createVersion } = require('./version');
@@ -910,57 +911,8 @@ function createDashboard(options = {}) {
     const server = http.createServer(app);
     const wss = new WebSocketServer({ server, verifyClient: ({ req }) => isLocalRequest(req) });
 
-    // Sem auth, então bloqueia DNS rebinding / páginas de terceiros falando com a porta.
-    function isLocalHost(value) {
-        if (!value) return false;
-        let host = value;
-        try { host = new URL(value.includes('://') ? value : `http://${value}`).hostname; } catch { return false; }
-        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
-    }
-    // Sem aprovador (decisão de 2026-11-06), este filtro é a única fronteira das ações:
-    // - Origin, quando vier, tem de ser local E na MESMA porta do Dashboard. Outra página
-    //   do localhost (ex.: dev server em :5173) não fala com ele (revisão do Checkpoint B,
-    //   MAJOR-1: POST "simples" sem preflight escrevia).
-    // - Escrita com Sec-Fetch-Site diferente de same-origin/none é recusada. GET não, para
-    //   não quebrar abrir o Dashboard por um link (navegação cross-site).
-    const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-    const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-    const readOnlyMode = () => process.env.PRISMA_DASHBOARD_READONLY === '1';
-    function sameDashboardPort(origin, req) {
-        let u;
-        try { u = new URL(origin); } catch { return false; }
-        const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
-        return Number.isInteger(req.socket?.localPort) && port === req.socket.localPort;
-    }
-    function isLocalRequest(req) {
-        if (!isLocalHost(req.headers.host)) return false;
-        // PRI-355: servidor subido pela verificação de UI nunca escreve (nem same-origin).
-        // Allowlist de método: qualquer coisa além de GET/HEAD/OPTIONS é recusada.
-        if (readOnlyMode() && !READ_METHODS.has(req.method)) return false;
-        const origin = req.headers.origin;
-        if (origin && (!isLocalHost(origin) || !sameDashboardPort(origin, req))) return false;
-        const site = req.headers['sec-fetch-site'];
-        if (WRITE_METHODS.has(req.method) && site && site !== 'same-origin' && site !== 'none') return false;
-        return true;
-    }
-
-    // Leitura disparada por outra página (img, iframe, fetch no-cors, janela aberta na API) chega
-    // sem Origin, e há GET com efeito (cota do Claude, git fetch). Abrir a tela por link segue valendo.
-    // Fica fora do isLocalRequest porque o WebSocket já exige Origin local.
-    function isForeignEmbed(req) {
-        const site = req.headers['sec-fetch-site'];
-        const dest = req.headers['sec-fetch-dest'];
-        const opensScreen = dest === 'document' && !/^\/api(\/|$)/i.test(req.path);
-        return (site === 'cross-site' || site === 'same-site') && !!dest && !opensScreen;
-    }
-
     app.disable('x-powered-by');
-    // Dentro de um iframe de terceiro, o clique da pessoa sairia como same-origin e passaria no filtro.
-    app.use((req, res, next) => {
-        res.setHeader('X-Frame-Options', 'DENY');
-        res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
-        next();
-    });
+    app.use(denyFraming);
     // Saúde pra monitoramento: registrado antes do filtro de localhost de propósito.
     // Só contadores — nada de caminho, env ou header.
     const startedAt = Date.now();
@@ -3859,10 +3811,6 @@ function createDashboard(options = {}) {
     };
 }
 
-// Sem autenticação, o painel só sobe em loopback (F4.3): fora dele, o filtro de Host e Origin
-// é contornável por qualquer cliente que não seja navegador.
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
-
 if (require.main === module) {
     // REPO_PATH do ambiente (launcher do consumidor) trava a pasta; sem ele, vale a gravada
     // pela tela "Este computador" no dashboard/.env do Prisma.
@@ -3881,10 +3829,7 @@ if (require.main === module) {
     defaultWatcherManager.exitIfCheckoutRefused({ codeRoot: path.resolve(__dirname, '..'), env: process.env }); // guard do checkout (F1.2)
     const PORT = Number(process.env.PORT) || 3333;
     const HOST = process.env.HOST || '127.0.0.1';
-    if (!LOOPBACK_HOSTS.has(HOST)) {
-        console.error(`[dashboard] HOST=${HOST} recusado: o painel não tem login e só abre nesta máquina. Tire HOST do ambiente e do dashboard/.env, ou use 127.0.0.1.`);
-        process.exit(2);
-    }
+    exitIfExposed(HOST);
     // Reinício pedido pelo painel Versão: mesmo caminho do SIGTERM (para o watcher e sai).
     // Se parar watcher/previews travar, sai assim mesmo: o processo novo espera este PID.
     const dashboard = createDashboard({ repoPathLocked, requestExit: () => {
