@@ -18,9 +18,11 @@ o desenho.
 1. Rode `node "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.js" desenho <arquivo.html>` e olhe a imagem. Ele dá as
    partes da tela, os textos e os botões; não leia o `.html` inteiro. Textos e números do desenho são exemplo.
 2. Leia as regras do projeto (`CLAUDE.md`), a tela que existe hoje e de onde ela tira os dados.
-3. Para cada informação e cada botão do desenho, ache no código quem **grava** o dado ou faz a ação. Três
-   respostas: já existe (diga onde); existe, mas a tela não recebe; ninguém grava. Não achar é diferente de
-   não existir: procure também por quem escreve o arquivo ou a tabela, não só por quem lê.
+3. Diga qual situação o desenho mostra (que parada, que estado, que ação) e ache a mesma no código. Se há mais
+   de uma parecida, vale a que os textos do desenho nomeiam e que acontece hoje, não uma atrás de flag desligada.
+   Depois, para cada informação e cada botão, ache quem **grava** o dado ou faz a ação. Três respostas: já existe
+   (diga onde); dá para calcular do que é gravado (diga de quê); ninguém grava. Antes de escrever "ninguém grava",
+   abra o esquema do estado e o registro de eventos do projeto e procure por quem escreve, não só por quem lê.
 4. Escreva `TICKET.md` na pasta acima da pasta do desenho, com a forma abaixo. Se já houver um lá, de outro
    trabalho, não mexa nele: use `TICKET-<tela>.md`.
    - Todo dado que ninguém grava entra na lista, com o que a tela mostra no lugar. Nunca número inventado,
@@ -64,6 +66,7 @@ Desenho: [<tela>](referencia/<tela>.html), versão <versão do canvas>. Textos e
 
 | No desenho | O que falta | O que a tela mostra no lugar |
 | -- | -- | -- |
+| | <o que falta e onde você procurou> | |
 
 ## Critérios de Aceite
 
@@ -71,7 +74,8 @@ Desenho: [<tela>](referencia/<tela>.html), versão <versão do canvas>. Textos e
 
 ## Restrições
 
-<o que não pode mudar, a flag, o comando de teste e o que fica fora do escopo>
+<o que não pode mudar, a flag, o comando de teste, os testes que limitam a mudança (teto de linhas, registro de
+flags) e o que fica fora do escopo>
 
 ## Processo
 

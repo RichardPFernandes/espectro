@@ -37,6 +37,8 @@ A conferência grava em `.espectro/`, que o git ignora. Nenhuma das skills faz c
 - `entregar` e `conferir`, medidas em 23/12/2026: [0,75× o agente direto](../../roadmap/DADOS.md#medida-das-skills-à-mão-f71), sem perder teste.
 - A `conferir` empatou com a revisão comum em 24/12/2026: 21 e 22 de 24 defeitos plantados. Em mudança de risco, rode
   também uma revisão.
-- A `planejar` ainda não foi medida, nem em custo nem no que deixa passar.
+- `planejar`, medida em 24/12/2026 em três telas contra um pedido simples de um parágrafo: avisou 13 de 14 faltas, como
+  o pedido simples, por USD 1,16 contra 1,31. Errou a parada de uma tela e deu por não gravado um dado que é gravado.
+  O texto mudou depois, por causa disso, e a versão atual não foi medida.
 - Arquivo que o `.gitignore` esconde não aparece na conferência.
 - Mudou o texto de uma skill? A medida deixa de valer para ela.
