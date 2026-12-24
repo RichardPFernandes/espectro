@@ -345,6 +345,15 @@ test('AC-02: parada por mudança de regra acende a saída dela; outra parada diz
     }
 });
 
+test('AC-02: checkpoint da decomposição ou do roteamento não é parada', async () => {
+    const t = boot(), s = t.ctx.runs.get(MAIN).state, one = s.transcripts.find(x => x.nodeId === 'implement'), ts = new Date(Date.parse(one.finishedAt) + 20e3).toISOString();
+    s.events.push({ type: 'checkpoint', node: 'implement', ts, detail: 'decomposição: implement → review (agregação)' });
+    assert.match((await t.open(MAIN, 'implement', null, one.attempt)).fig, /saiu por pronto/);
+    const t2 = boot(), n = stopped(t2, 'implement', 'spec-change-pending-approval'), s2 = t2.ctx.runs.get(MAIN).state;
+    s2.events.push({ type: 'checkpoint', node: 'implement', ts: new Date(Date.parse(s2.events.at(-1).ts) + 20e3).toISOString(), detail: 'routing NOT_STARTED' });
+    assert.match((await t2.open(MAIN, 'implement', null, n)).fig, /saiu por regra mudou/);
+});
+
 test('AC-08: parte reescrita devolve o foco ao mesmo controle', async () => {
     const t = boot();
     await t.open(MAIN, 'implement', 'registros');

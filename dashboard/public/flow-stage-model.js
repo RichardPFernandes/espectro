@@ -47,6 +47,7 @@
   // Tentativas da etapa. outcome: ok | back (voltou) | crash (a sessão caiu) | wait (parou e chamou você) |
   // again (a mesma etapa rodou de novo; o motivo não é gravado) | null (não dá para saber).
   // Parada que é a segunda saída do desenho da etapa, pelo texto que o watcher grava no evento (scripts/lib/node-events.js).
+  // `checkpoint` também marca passagem normal na decomposição: só "Pausado para decisão" é parada.
   const STOP_EXIT = { fetch_ticket: /status: spec-invalid\b/, plan: /\bscore\b/, implement: /status: spec-change-pending-approval\b/ };
   function attempts(r, node) {
     const s = r.state || {}, all = allTranscripts(s), mine = all.filter(t => t.nodeId === node), step = T.steps(s, ORDER).find(x => x.node === node);
@@ -61,7 +62,7 @@
       const went = next && (ORDER.indexOf(next.nodeId) < ORDER.indexOf(node) || (node === 'plan' && next.nodeId === 'plan'));
       // Parada gravada nos eventos entre esta sessão e a seguinte: a transcrição sai como falha, mas o agente não caiu.
       const until = next ? starts.find(x => x > t.end) ?? next.end : Infinity;
-      const stop = arr(s.events).filter(e => { const x = at(e?.ts || e?.at); return ['escalation', 'checkpoint', 'plan_escalation'].includes(e?.type) && covers.has(e.node) && x != null && x >= (start ?? prev ?? t.end) && x <= until; }).at(-1) || null;
+      const stop = arr(s.events).filter(e => { const x = at(e?.ts || e?.at); return (['escalation', 'plan_escalation'].includes(e?.type) || (e?.type === 'checkpoint' && /^Pausado para decisão/.test(e.detail || ''))) && covers.has(e.node) && x != null && x >= (start ?? prev ?? t.end) && x <= until; }).at(-1) || null;
       const asked = !!stop, ruled = asked && !!STOP_EXIT[node]?.test(stop.detail || '');
       const outcome = round ? (round.verdict === 'FAIL' ? 'back' : 'ok') : asked && !(last && station.state === 'done') ? 'wait' : crashed ? 'crash' : went ? 'back'
         : next?.nodeId === node ? 'again' : !last ? 'ok' : station.state === 'waiting' ? 'wait' : station.state === 'done' ? 'ok' : tr.at < station.index ? 'back' : null;
