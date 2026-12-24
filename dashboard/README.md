@@ -48,7 +48,7 @@ Rotas: `GET /api/onboarding/tools`, `GET|PUT /api/onboarding/config`,
 | `PORT`         | `3333`            | Porta HTTP + WebSocket. |
 | `MEMORY_DIR`   | `../memory/runs`  | `memory/runs` do checkout principal (relativo a `dashboard/`). |
 | `WORKTREES_DIR`| `<repo>/.claude/worktrees` | Onde procurar `*/memory/runs`. Deduzido de `MEMORY_DIR`. |
-| `HOST`         | `127.0.0.1`       | Interface de escuta. Não exponha fora do loopback: não há auth. |
+| `HOST`         | `127.0.0.1`       | Interface de escuta. Só aceita `127.0.0.1`, `localhost` ou `::1`; com outro valor o painel não sobe (sai com 2), porque não há auth. |
 | `REDMINE_URL`, `REDMINE_API_KEY` | `.env` do repo | Proxy do ticket (seção "Ticket Redmine"). |
 | `BITBUCKET_API_TOKEN` | `.env` do repo | Proxy do status do PR (Bearer, igual `scripts/bitbucket-open-pr.sh`). |
 | `BITBUCKET_WORKSPACE`, `BITBUCKET_REPO_SLUG` | `.env` do repo | Só usados quando o PR gravado não tem URL; normalmente workspace e repositório saem da própria URL do PR. |

@@ -29,7 +29,7 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 
 | ID | Comportamento | Porquê |
 | -- | -- | -- |
-| DASHBOARD-R01 | O servidor escuta em `127.0.0.1` (padrão; `HOST` muda) e recusa com 403 `Host` ou `Origin` que não seja local. | Página de terceiro aberta no navegador não pode ler nem acionar o painel. |
+| DASHBOARD-R01 | O servidor só sobe em loopback (`127.0.0.1`, `localhost` ou `::1`; outro `HOST` sai com 2). Recusa com 403 `Host` ou `Origin` que não seja local, escrita vinda de outro site e leitura embutida em outra página, e não abre em iframe. Exceção: `GET /api/status`, só contadores, responde sem o filtro. | O painel não tem login: outra máquina ou página de terceiro não pode ler nem acionar. |
 | DASHBOARD-R02 | Mensagem ao agente entra em `human-input.md`; o watcher lê antes do próximo despacho. A mensagem não muda o status da Run. | Várias mensagens antes do watcher passar não podem se perder. |
 | DASHBOARD-R03 | Aprovar ou recusar pelo painel publica a palavra-chave no ticket e manda a versão do estado que a tela leu. | A decisão vale pelo mesmo caminho de quem responde no ticket. |
 | DASHBOARD-R04 | Com `PRISMA_RUN_FLOW=on`, abrir uma Run mostra as telas Run, Decisão e portões; desligada, ou se a pergunta à API falhar, continua o detalhe de antes. O detalhe antigo segue a um clique. | A tela nova entra sem tirar nada de quem usa a antiga. |

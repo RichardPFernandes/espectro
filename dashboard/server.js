@@ -944,7 +944,22 @@ function createDashboard(options = {}) {
         return true;
     }
 
+    // Leitura disparada de dentro de outra página (img, iframe, fetch no-cors) chega sem Origin,
+    // e há GET com efeito (cota do Claude, git fetch). Abrir por link (document) segue valendo.
+    // Fica fora do isLocalRequest porque o WebSocket já exige Origin local.
+    function isForeignEmbed(req) {
+        const site = req.headers['sec-fetch-site'];
+        const dest = req.headers['sec-fetch-dest'];
+        return (site === 'cross-site' || site === 'same-site') && !!dest && dest !== 'document';
+    }
+
     app.disable('x-powered-by');
+    // Dentro de um iframe de terceiro, o clique da pessoa sairia como same-origin e passaria no filtro.
+    app.use((req, res, next) => {
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+        next();
+    });
     // Saúde pra monitoramento: registrado antes do filtro de localhost de propósito.
     // Só contadores — nada de caminho, env ou header.
     const startedAt = Date.now();
@@ -956,7 +971,7 @@ function createDashboard(options = {}) {
         runs_tracked: collectCandidates().size,
     }));
     app.use((req, res, next) => {
-        if (isLocalRequest(req)) return next();
+        if (isLocalRequest(req) && !isForeignEmbed(req)) return next();
         res.status(403).json({ error: readOnlyMode() && !READ_METHODS.has(req.method) ? 'somente leitura' : 'somente localhost' });
     });
     // PRI-355 (somente leitura): GETs com efeito colateral viram respostas neutras. Sem isto a tela
@@ -3843,6 +3858,10 @@ function createDashboard(options = {}) {
     };
 }
 
+// Sem autenticação, o painel só sobe em loopback (F4.3): fora dele, o filtro de Host e Origin
+// é contornável por qualquer cliente que não seja navegador.
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+
 if (require.main === module) {
     // REPO_PATH do ambiente (launcher do consumidor) trava a pasta; sem ele, vale a gravada
     // pela tela "Este computador" no dashboard/.env do Prisma.
@@ -3861,6 +3880,10 @@ if (require.main === module) {
     defaultWatcherManager.exitIfCheckoutRefused({ codeRoot: path.resolve(__dirname, '..'), env: process.env }); // guard do checkout (F1.2)
     const PORT = Number(process.env.PORT) || 3333;
     const HOST = process.env.HOST || '127.0.0.1';
+    if (!LOOPBACK_HOSTS.has(HOST)) {
+        console.error(`[dashboard] HOST=${HOST} recusado: o painel não tem login e só abre nesta máquina. Tire HOST do ambiente e do dashboard/.env, ou use 127.0.0.1.`);
+        process.exit(2);
+    }
     // Reinício pedido pelo painel Versão: mesmo caminho do SIGTERM (para o watcher e sai).
     // Se parar watcher/previews travar, sai assim mesmo: o processo novo espera este PID.
     const dashboard = createDashboard({ repoPathLocked, requestExit: () => {
