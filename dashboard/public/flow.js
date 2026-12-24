@@ -90,8 +90,8 @@
       const edge = t.gates.filter(g => g.after === i && g.state !== 'skipped');
       const during = t.gates.filter(g => g.during === i || (g.after == null && g.during == null && g.state === 'stopped' && t.at === i));
       const link = i === 6 ? '' : `<span class="fl-seg ${s.state === 'done' || s.state === 'skipped' ? (['next'].includes(t.stations[i + 1].state) && !edge.some(g => g.state === 'passed') ? 'half' : 'done') : s.state === 'now' ? 'now' : ''}" aria-hidden="true"></span>`;
-      return `<li class="${s.state}">${link}<span class="fl-circle" aria-hidden="true">${icon(s.state === 'done' ? 'check' : s.state === 'waiting' ? 'pause' : s.node)}</span>
-        <span class="fl-st">${esc(s.label)}</span><span class="mono fl-st-line">${esc(stationLine(r, s))}</span>
+      return `<li class="${s.state}">${link}<button type="button" class="fl-station" data-fl="stage" data-stage="${s.node}" aria-haspopup="dialog" title="Ver o que aconteceu em ${esc(s.label)}"><span class="fl-circle" aria-hidden="true">${icon(s.state === 'done' ? 'check' : s.state === 'waiting' ? 'pause' : s.node)}</span>
+        <span class="fl-st">${esc(s.label)}</span><span class="mono fl-st-line">${esc(stationLine(r, s))}</span></button>
         ${during.length ? `<span class="fl-during">${during.map(g => `${gateBtn(g)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</span>` : ''}
         ${edge.length ? `<span class="fl-edge">${edge.map(g => `${gateBtn(g)}<span class="mono">${g.code}</span><small>${g.state === 'armed' ? '' : GATE_WORD[g.state]}</small>${dia(g)}</button>`).join('')}</span>` : ''}</li>`;
     };
@@ -100,7 +100,7 @@
       <div class="fl-any"><span class="fl-dim">Em qualquer etapa</span>${anywhere.map(g => `${gateBtn(g)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</div>`;
   }
 
-  const trailHead = (title, line = '') => `<div class="fl-trail-h"><div><p class="fl-dim">Trilha da run · clique num gate para ver o que ele confere</p><h2 id="fl-say" tabindex="-1">${esc(title)}</h2>${line}</div>
+  const trailHead = (title, line = '') => `<div class="fl-trail-h"><div><p class="fl-dim">Trilha da run · clique numa etapa para ver o que aconteceu nela, ou num gate para ver o que ele confere</p><h2 id="fl-say" tabindex="-1">${esc(title)}</h2>${line}</div>
       <ul class="fl-legend" aria-label="Legenda"><li>${dia({ state: 'passed' })}passou</li><li>${dia({ state: 'armed' })}armado</li><li>${dia({ state: 'stopped' })}parou aqui</li><li>${icon('lock', 11)}não desliga</li></ul></div>`;
   // O que vem depois, pelo caminho do grafo: a próxima etapa e o portão que pode parar antes dela.
   function nextHtml(r) {
@@ -529,10 +529,11 @@
   // ------------------------------------------------------------------ pintura
   // renderDetail() roda a cada mudança de qualquer run: só reescreve se o HTML mudou e devolve
   // foco, cursor e rolagem a quem estava digitando ou lendo.
-  const focusKey = el => ['pick', 'gate', 'to', 'id', 'tab', 'step', 'text'].map(k => el.dataset?.[k] || '').join('|');
+  const focusKey = el => ['pick', 'gate', 'stage', 'to', 'id', 'tab', 'step', 'text'].map(k => el.dataset?.[k] || '').join('|');
   function paint() {
     const r = runs.get(st.taskId), host = $('detail');
     if (!r || !document.body.classList.contains('flow-open')) return;
+    window.FlowStage?.paint();
     const screen = { run: runHtml, decide: decideHtml, gates: gatesHtml }[st.screen](r);
     const html = `<div class="fl" data-screen="${st.screen}" data-task="${esc(r.taskId)}"><div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden><span>${esc(StateVersion.MESSAGE)}</span><button type="button" class="ghost-btn" id="staleReload">Atualizar</button></div>
       <div class="fl-main"${st.modal ? ' inert' : ''}>${headHtml(r, st.screen)}${switchHtml(r, st.screen)}${screen}</div>
@@ -564,10 +565,12 @@
   // Chamado por renderDetail() com a run aberta. false = o detalhe antigo desenha.
   function render(r) {
     if (!on || st.classic) {
+      window.FlowStage?.close(false);
       document.body.classList.remove('flow-open'); closeLogStream(); st.html = '';
       if (on) queueMicrotask(() => $('detail').querySelector('.rd-actions')?.insertAdjacentHTML('afterbegin', '<button type="button" class="ghost" data-fl="modern">Tela nova</button>'));
       return false;
     }
+    if (st.taskId !== r.taskId) window.FlowStage?.close(false);
     if (st.taskId !== r.taskId) Object.assign(st, { taskId: r.taskId, screen: st.next || 'run', gate: null, modal: null, error: '', html: '' });
     else if (st.next) st.screen = st.next;
     st.next = null;
@@ -580,9 +583,11 @@
   function enter(tab) { st.classic = false; st.modal = null; st.next = tab === 'chat' ? 'decide' : 'run'; }
   function leave() {
     if (!document.body.classList.contains('flow-open') && !st.classic) return;
+    window.FlowStage?.close(false);
     document.body.classList.remove('flow-open'); closeLogStream(); Object.assign(st, { taskId: null, html: '', modal: null, classic: false, error: '' });
   }
   function go(screen, id = st.taskId) {
+    window.FlowStage?.close(false);
     st.error = ''; st.modal = null; st.next = screen;
     if (id === selected) renderDetail(); else select(id, { quiet: true, open: true });
     $(screen === 'decide' ? 'fl-q' : 'fl-say')?.focus({ preventScroll: true });
@@ -602,6 +607,7 @@
     else if (act === 'go') b.dataset.to === 'decide' ? goDecide() : go(b.dataset.to);
     else if (act === 'decide') goDecide(b.dataset.id);
     else if (act === 'open') go('run', b.dataset.id);
+    else if (act === 'stage') window.FlowStage?.open(st.taskId, b.dataset.stage);
     else if (act === 'gate') { st.gate = b.dataset.gate; st.screen === 'gates' ? paint() : go('gates'); }
     else if (act === 'tab') { st.tab = b.dataset.tab; paint(); }
     else if (act === 'step') showStep(b.dataset.step);
@@ -678,6 +684,8 @@
     return on;
   }
 
+  // O modal das etapas usa os mesmos critérios já lidos pela tela.
+  window.FlowStage?.attach({ acs: id => { const r = runs.get(id); if (r) loadAcs(r); return st.acs.get(id); }, reloadAcs: id => { st.acs.delete(id); const r = runs.get(id); if (r) loadAcs(r); } });
   window.RunFlow = { render, enter, leave, probe, isOn: () => on, runHtml, decideHtml, gatesHtml };
   probe();
 })();

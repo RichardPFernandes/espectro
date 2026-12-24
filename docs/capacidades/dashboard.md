@@ -42,6 +42,7 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 | DASHBOARD-R11 | A tela de portões só lê: mostra o valor em vigor e a configuração que o muda. | O watcher ainda não lê portão editado no painel. |
 | DASHBOARD-R12 | O terminal da tela Run mostra a transcrição da última etapa quando a Run parou ou terminou, e o log quando ela anda. Saída de comando vem fechada, com o resumo na linha e só a falha à vista: vermelho para teste ou build, âmbar para comando bloqueado ou com erro; tentativa que caiu antes de trabalhar vira uma opção só. | O agente só escreve no log ao fim da etapa; os comandos e os testes estão na transcrição. |
 | DASHBOARD-R13 | A moldura nova (menu, marca, rodapé e cores) vale em todas as telas, sem ligar nada. O controle, a saúde e os avisos do watcher abrem pelo rodapé. `PRISMA_NEW_SHELL=off` volta à antiga, a não ser com `PRISMA_RUN_FLOW=on`. | Duas molduras ao mesmo tempo confundem, e a volta tem que ser só mudar uma variável. |
+| DASHBOARD-R14 | Com `PRISMA_RUN_FLOW=on`, clicar numa etapa da trilha abre uma janela que diz como ela funciona, em que situação está, o que recebeu, o que fez e o que prova o resultado, por tentativa. Etapa que rodou na sessão de outra leva até ela, sem repetir o custo. A pirâmide conta cada teste uma vez e mostra "sem marca" o que não diz o nível; a nota do plano por item só aparece quando a conta refeita bate com a gravada. | Entender uma etapa sem abrir arquivo nem terminal, e sem número que o Espectro não gravou. |
 
 ## Invariantes
 
@@ -53,7 +54,7 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 ## Flags
 
 `PRISMA_DASHBOARD_READONLY` (desligada) bloqueia as escritas. `PRISMA_RUN_FLOW` (desligada) liga as
-telas Run, Decisão e portões e a rota dos critérios de aceite. `PRISMA_NEW_SHELL` (ligada) é a moldura nova. Prazos em [`docs/flags.md`](../flags.md).
+telas Run, Decisão e portões, a janela das etapas e as rotas de critérios, plano e versões da spec. `PRISMA_NEW_SHELL` (ligada) é a moldura nova. Prazos em [`docs/flags.md`](../flags.md).
 
 ## Por onde começar
 

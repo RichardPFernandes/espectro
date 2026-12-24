@@ -266,10 +266,17 @@ Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do deta
   últimos 7 dias (tempo corrido, do momento da parada até a resposta gravada). Só leitura: o
   watcher ainda não lê gate editado por aqui.
 
+Clicar numa etapa da trilha abre a janela dela: como funciona, o que recebeu, o que fez e as provas,
+em abas, com a escolha da tentativa. `←` e `→` trocam de etapa, `1` a `9` trocam de aba e `Esc` fecha.
+Só lê: transcrição, `state.json`, provas do `/test`, plano e versões da spec. Com a etapa rodando, a
+conversa e o custo aparecem quando ela terminar. Runs de exemplo para abrir no navegador:
+`node dashboard/flow-stage.fixture.js <pasta vazia>`.
+
 **Detalhe completo** abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
 QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem medição". As contas ficam
 em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`; as linhas do
-terminal, em `public/flow-term.js`.
+terminal, em `public/flow-term.js`; a janela das etapas, em `public/flow-stage.js`,
+`public/flow-stage-model.js` e `public/screens/flow-stage.css`.
 
 ### Menu e rodapé
 
@@ -640,7 +647,9 @@ Por baixo, é `scripts/watcher-manager.js`:
 | GET  | `/api/runs/:taskId` | Resumo + `state` + `context` (context.md completo). |
 | GET  | `/api/runs/:taskId/transcript/:nodeId` | Transcrição do nó (aba **Transcrições**): `:nodeId` = `verify` (última tentativa, ou `?attempt=N`) ou `verify-2`. `{ taskId, nodeId, attempt, attempts[], path, sizeBytes, metadata, conversation: [{ role, content, timestamp }] }`, lê `.json` ou `.json.gz`, redigido. Lista de `state.transcripts[]` (fallback `transcripts/index.json`). 404 sem transcrição/run, 400 `nodeId` ou `path` inválido. |
 | GET  | `/api/run-flow` | `{ enabled, shell }`: se `PRISMA_RUN_FLOW=on` e se a moldura nova vale (`PRISMA_NEW_SHELL` diferente de `off`). Sempre 200. |
-| GET  | `/api/runs/:taskId/acceptance` | Critérios ativos da spec com o resultado do `/test`: `{ taskId, stale, generatedAt, acs: [{ id, text, status, justification, evidence: [{ description, type, result }] }] }`, redigido. `status: null` = sem prova ainda. 404 com `PRISMA_RUN_FLOW` desligada. |
+| GET  | `/api/runs/:taskId/acceptance` | Critérios ativos da spec com o resultado do `/test`: `{ taskId, stale, generatedAt, unreadable, verification, acs: [{ id, text, status, justification, evidence: [{ description, type, result, test, artifact, level }] }] }`, redigido. `status: null` = sem prova ainda; `level` (`unit`, `integration`, `e2e`) é `null` quando a prova não diz. 404 com `PRISMA_RUN_FLOW` desligada. |
+| GET  | `/api/runs/:taskId/plan` | Plano atual em passos e a nota: `{ taskId, file, steps: [{ title, text, files, acs, check }], total, samePlan, threshold, items, feedback, replans, accepted }`, redigido. `items` só vem quando a conta refeita é do mesmo plano e dá o total gravado. 404 com `PRISMA_RUN_FLOW` desligada. |
+| GET  | `/api/runs/:taskId/spec-versions` | Versões da spec, do changelog dela: `{ taskId, current, versions: [{ version, at, by, approvedBy, reason, summary, thisRun, acs }] }`, redigido. Sem changelog, lista vazia; ilegível, 500 com o motivo. 404 com `PRISMA_RUN_FLOW` desligada. |
 | GET  | `/api/runs/:taskId/log?lines=N` | Últimas N linhas do context.md (padrão 100, máx 5000). |
 | POST | `/api/runs/:taskId/message` | `{ "message": "..." }`, appenda em human-input.md. |
 | POST | `/api/runs/:taskId/retry-qa-rejection` | Botão "🔄 Corrigir recusa QA". Só com o ticket em Recusa QA (`demand.status` do arquivado ou `state.ticket_status`; senão 400). Busca a última nota nos journals (falha => "(sem nota registrada)", segue), move o ticket pra "Em Desenvolvimento" (PUT + releitura; não aplicou => 502 e nada local é escrito), appenda o bloco "## Recusa QA — Correção Solicitada" no context.md, grava `qa_rejection`/`qa_retry_count`/`node=implement`/`status=in_progress` e `retry-signal.json`. O watcher consome o sinal: recria o worktree se preciso, traz o run de volta pra `<worktree>/memory/runs/` (mesmo task-id) e despacha o implement. `200 { ok, note, qa_retry_count, ticket_status }`; 409 nó rodando / retry já pedido. O resumo traz `ticketStatus`, `qaRejected`, `qaRetryCount`, `qaRetryPending`. |

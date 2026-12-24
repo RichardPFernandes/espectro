@@ -62,3 +62,46 @@ test('sem a matriz do /test, status null: a tela diz "sem prova ainda"', async (
     assert.equal(body.generatedAt, null);
     assert.equal((await fetch(`${on.base}/api/runs/nao-existe/acceptance`)).status, 404);
 });
+
+// ---------------------------------------------------------------- modal das etapas
+const { writeRuns } = require('./flow-stage.fixture');
+test('modal: plano, versões e provas respondem só com a flag, sem caminho da máquina e sem gravar nada', async t => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-stage-'));
+    const { runs } = writeRuns(repo);
+    const boot = flag => new Promise(r => { const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: flag } }); dash.server.listen(0, '127.0.0.1', async () => { await dash.ready; r({ dash, base: `http://localhost:${dash.server.address().port}` }); }); });
+    const closed = await boot(''), open = await boot('on');
+    t.after(() => { closed.dash.close(); open.dash.close(); fs.rmSync(repo, { recursive: true, force: true }); });
+    const snapshot = () => fs.readdirSync(repo, { recursive: true }).map(f => [f, fs.statSync(path.join(repo, f)).mtimeMs]).sort();
+    const before = snapshot(), url = tail => `/api/runs/4300-filtro/${tail}`, read = async (tail, id = '4300-filtro') => (await fetch(`${open.base}/api/runs/${id}/${tail}`)).json();
+    for (const tail of ['plan', 'spec-versions', 'acceptance']) {
+        assert.equal((await fetch(closed.base + url(tail))).status, 404, tail);
+        const res = await fetch(open.base + url(tail));
+        assert.equal(res.status, 200, tail);
+        assert.doesNotMatch(await res.text(), /\/home\/|\/tmp\//, tail);
+    }
+    const plan = await read('plan');
+    assert.deepEqual([plan.steps.length, plan.total, plan.items.length, plan.samePlan], [3, 100, 5, true]);
+    assert.deepEqual(plan.steps[2].files, ['src/orders/url-state.ts', 'src/orders/OrdersList.tsx']);
+    assert.equal((await read('plan', '4301-plano-fraco')).items, null); // a nota é de outro texto
+    const spec = await read('spec-versions');
+    assert.deepEqual(spec.versions.map(v => v.acs), [{ 'AC-01': 'entrou', 'AC-02': 'entrou' }, { 'AC-01': 'igual', 'AC-02': 'mudou', 'AC-03': 'entrou' }]);
+    assert.deepEqual((await read('spec-versions', '4303-comecou')).versions, []); // sem histórico não é erro
+    const ac = (await read('acceptance')).acs;
+    assert.deepEqual([ac[0].evidence[1].test, ac[0].evidence[1].artifact, ac[0].evidence[1].level], ['GET /orders?status=enviado devolve só os enviados', 'reports/junit/api.xml', null]);
+    assert.deepEqual(snapshot(), before);
+});
+
+test('modal: arquivo ilegível vira motivo na tela, não "sem dado"', async t => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-stage-bad-'));
+    const { runs } = writeRuns(repo);
+    fs.writeFileSync(path.join(repo, 'memory', 'spec', '4300-spec-changelog.json'), '{ quebrado');
+    fs.writeFileSync(path.join(runs, '4300-filtro', 'acceptance-evidence.json'), '{ quebrado');
+    const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: 'on' } });
+    await new Promise(r => dash.server.listen(0, '127.0.0.1', r)); await dash.ready;
+    t.after(() => { dash.close(); fs.rmSync(repo, { recursive: true, force: true }); });
+    const get = tail => fetch(`http://localhost:${dash.server.address().port}/api/runs/4300-filtro/${tail}`);
+    const res = await get('spec-versions');
+    assert.equal(res.status, 500);
+    assert.match((await res.json()).error, /ilegível/);
+    assert.equal((await (await get('acceptance')).json()).unreadable, true);
+});

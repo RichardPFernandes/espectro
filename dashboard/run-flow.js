@@ -2,9 +2,27 @@
 // Rotas das telas Run, Decisão e Gates (public/flow.js), só leitura, atrás de PRISMA_RUN_FLOW=on
 // (padrão desligada). O server.js injeta os leitores dele e o ac-registry.
 const path = require('path');
+const fs = require('fs');
+const planScorer = require('../scripts/lib/plan-scorer');
+const { declaredPaths, declaredAcIds } = require('../scripts/lib/plan-paths');
 
 // AC retirado por SPEC_CHANGE fica na spec com a marca "(removido em …)" (REMOVED_MARK, scripts/lib/spec-authority.js).
 const REMOVED = /\((removid|cancelad|descontinuad)[oa]\s+em\b/i;
+
+// Caminho absoluto da máquina não sai na resposta: ficam os dois últimos trechos.
+const ABSOLUTE = /(?<![\w.:/-])(?:\/(?:Users|home|root|private|tmp|var|opt|mnt|srv|Volumes|workspace)\/|[A-Za-z]:[\\/])[^\s`'"()<>,;]*/g;
+const noAbs = text => String(text ?? '').replace(ABSOLUTE, p => `…/${p.split(/[\\/]/).filter(Boolean).slice(-2).join('/')}`);
+const LEVELS = ['unit', 'integration', 'e2e'];
+
+// O que o /verify conferiu por critério, sem o hash da spec.
+function verificationOf(v) {
+    if (!v || typeof v !== 'object') return null;
+    const results = v.results && typeof v.results === 'object' ? v.results : {};
+    return {
+        verifiedAt: v.verified_at || null, verdict: v.verdict || null,
+        results: Object.fromEntries(Object.entries(results).map(([id, r]) => [id, { verdict: r?.verdict || null, problems: (Array.isArray(r?.problems) ? r.problems : []).map(noAbs) }])),
+    };
+}
 
 // Texto dos critérios ativos da spec + matriz do /test (acceptance-evidence.json). Sem matriz,
 // status null: a tela diz "sem prova ainda".
@@ -14,15 +32,70 @@ function acceptance(taskId, parsed, matrix) {
         taskId,
         stale: matrix?.validity?.status === 'STALE',
         generatedAt: matrix?.generated_at || null,
+        verification: verificationOf(matrix?.verification),
         acs: parsed.acIds.map((id, i) => ({ id, text: parsed.criteria[i] })).filter(a => !REMOVED.test(a.text)).map(a => ({
             ...a, status: coverage[a.id]?.status || null, justification: coverage[a.id]?.justification || null,
             evidence: (Array.isArray(coverage[a.id]?.evidence) ? coverage[a.id].evidence : [])
-                .map(e => ({ description: e?.description || '', type: e?.type || null, result: e?.result || null })),
+                .map(e => ({ description: noAbs(e?.description), type: e?.type || null, result: e?.result || null,
+                    test: e?.test ? noAbs(e.test) : null, artifact: e?.artifact ? noAbs(e.artifact) : null, level: LEVELS.includes(e?.level) ? e.level : null })),
         })),
     };
 }
 
-function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry }) {
+// O plano que o portão avaliou: plan.md; em run antiga, handoff.md ou context.md. Mesma escolha de
+// readPlanArtifacts (scripts/readmine-watcher.js), para a assinatura bater.
+function readPlan(dir) {
+    // Só arquivo ausente vira vazio: erro de leitura chega à tela como erro.
+    const read = f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw e; } };
+    const files = ['plan.md', 'handoff.md', 'context.md'].map(file => ({ file, text: read(file) }));
+    return files.find(f => planScorer.extractSteps(f.text).steps.length) || files[1];
+}
+const META = /^\s*[-*]?\s*(?:arquivos?|crit[ée]rios?|acs?|verifica[çc][ãa]o|valida[çc][ãa]o)\s*:/i;
+function planStep(step) {
+    const lines = step.split('\n'), { paths } = declaredPaths(step);
+    const check = lines.find(l => /^\s*[-*]?\s*verifica[çc][ãa]o\s*:/i.test(l));
+    return {
+        title: noAbs(lines[0]), text: noAbs(lines.slice(1).filter(l => !META.test(l)).map(l => l.replace(/^\s*[-*]\s+/, '')).join('\n')),
+        files: Array.isArray(paths) ? paths : [], acs: [...declaredAcIds(step)],
+        check: check ? noAbs(check.replace(/^[^:]*:\s*/, '')) : null,
+    };
+}
+// A nota por item não é gravada: só aparece quando a conta refeita é do mesmo plano e dá o mesmo total.
+function plan(taskId, state, dir, spec) {
+    const { file, text } = readPlan(dir), { steps } = planScorer.extractSteps(text);
+    const total = typeof state?.planScore === 'number' ? state.planScore : null;
+    const samePlan = !!state?.planSignature && planScorer.planSignature(text) === state.planSignature;
+    const again = total != null && samePlan && spec ? planScorer.scorePlan(text, spec, { threshold: state.planScoreThreshold }) : null;
+    return {
+        taskId, file: steps.length ? file : null, steps: steps.map(planStep), total, samePlan,
+        threshold: typeof state?.planScoreThreshold === 'number' ? state.planScoreThreshold : null,
+        items: again && again.score === total ? again.criteria : null,
+        feedback: (Array.isArray(state?.planFeedback) ? state.planFeedback : []).map(noAbs),
+        replans: Number.isInteger(state?.planAttempts) ? state.planAttempts : null,
+        accepted: !!state?.planAccepted?.signature && state.planAccepted.signature === state.planSignature,
+    };
+}
+
+// Versões da spec, do changelog que mora ao lado dela. O critério muda quando o hash dele muda.
+function specVersions(taskId, state, log) {
+    const list = (Array.isArray(log?.versions) ? log.versions : []).filter(v => v && Number.isInteger(v.version)).sort((a, b) => a.version - b.version);
+    return {
+        taskId, current: Number.isInteger(state?.spec?.version) ? state.spec.version : null,
+        versions: list.map((v, i) => {
+            const now = v.fingerprint?.acs, before = list[i - 1]?.fingerprint?.acs;
+            const removed = new Set(Array.isArray(v.fingerprint?.removed) ? v.fingerprint.removed : []);
+            return {
+                version: v.version, at: v.created_at || null, by: v.created_by || null, approvedBy: v.approved_by || null,
+                reason: v.reason === 'initial' ? null : noAbs(v.reason), summary: v.diff_summary ? noAbs(v.diff_summary) : null, thisRun: v.run_id === taskId,
+                // Sem a versão anterior para comparar, só a primeira versão sabe dizer que o critério entrou.
+                acs: now && typeof now === 'object' ? Object.fromEntries(Object.keys(now).map(id => [id, removed.has(id) ? 'saiu'
+                    : i === 0 ? (v.version === 1 ? 'entrou' : null) : !before ? null : !(id in before) ? 'entrou' : before[id] === now[id] ? 'igual' : 'mudou'])) : null,
+            };
+        }),
+    };
+}
+
+function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf }) {
     const on = () => env.PRISMA_RUN_FLOW === 'on';
     // A página pergunta a cada carga: desligada, responde 200 `{enabled:false}` (um 4xx reprovaria o /verify-ui).
     app.get('/api/run-flow', (req, res) => res.json({ enabled: on(), shell: env.PRISMA_NEW_SHELL !== 'off' }));
@@ -32,8 +105,28 @@ function register(app, { env, withRun, readSpec, readRunState, readJson, redactD
         if (!run) return;
         const spec = run.pretask ? null : readSpec(run, readRunState(run));
         const parsed = spec ? acRegistry.extractACs(spec, run.taskId) : { acIds: [], criteria: [] };
-        res.json(redactDeep(acceptance(run.taskId, parsed, run.pretask ? null : readJson(path.join(run.dir, 'acceptance-evidence.json')))));
+        const file = run.pretask ? null : path.join(run.dir, 'acceptance-evidence.json'), matrix = file ? readJson(file) : null;
+        // Matriz ilegível não é "sem prova": o modal diz que não deu para ler.
+        res.json(redactDeep({ ...acceptance(run.taskId, parsed, matrix), unreadable: !!file && !matrix && fs.existsSync(file) }));
+    });
+    // Modal das etapas (public/flow-stage.js): só arquivo da própria run e o changelog da spec dela.
+    const stageRoute = (name, build) => app.get(`/api/runs/:taskId/${name}`, (req, res) => {
+        if (!on()) return res.status(404).json({ error: 'not found' });
+        const run = withRun(req, res);
+        if (!run) return;
+        if (run.pretask) return res.status(404).json({ error: 'ticket ainda sem run' });
+        let body;
+        try { body = build(run, readRunState(run)); } catch (e) { return res.status(500).json({ error: noAbs(e.message) }); }
+        res.json(redactDeep(body));
+    });
+    stageRoute('plan', (run, state) => plan(run.taskId, state, run.dir, readSpec(run, state)));
+    stageRoute('spec-versions', (run, state) => {
+        const ids = [ticketIdOf(run.taskId, state), run.taskId].filter(id => id != null && /^[\w.-]+$/.test(String(id)));
+        const file = ids.map(id => path.join(run.root.dir, '..', 'spec', `${id}-spec-changelog.json`)).find(f => fs.existsSync(f));
+        const log = file ? readJson(file) : null;
+        if (file && !log) throw new Error('o histórico de versões da spec está ilegível');
+        return specVersions(run.taskId, state, log);
     });
 }
 
-module.exports = { register, acceptance };
+module.exports = { register, acceptance, plan, specVersions, noAbs };
