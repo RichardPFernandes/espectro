@@ -11,7 +11,8 @@ mesmas que o executor do Espectro 2 deve chamar (Fase 7 do [roadmap](../../roadm
 
 ## Usar
 
-1. Num repositório git, escreva a tarefa em `SPEC.md`, com critérios `AC-01: …`.
+1. Num repositório git, com `git status` limpo, escreva a tarefa em `SPEC.md`, com os critérios em itens de lista:
+   `- AC-01: …`. O que já estava mudado entraria na entrega.
 2. Abra `claude --plugin-dir <este repositório>/plugins/espectro` e rode `/espectro:entregar`.
 3. `/clear` e `/espectro:conferir`. Se reprovar, volte à primeira sessão (`/resume`) e rode `/espectro:entregar corrigir`.
 
@@ -21,4 +22,5 @@ A conferência grava em `.espectro/`, que o git ignora. Nenhuma das duas faz com
 
 - Medidas em 23/12/2026: [0,75× o agente direto](../../roadmap/DADOS.md#medida-das-skills-à-mão-f71), sem perder teste.
 - Ainda não se sabe se a `conferir` pega tantos erros quanto a revisão comum. Em mudança de risco, rode também uma revisão.
+- Arquivo que o `.gitignore` esconde não aparece na conferência.
 - Mudou o texto de uma skill? A medida deixa de valer para ela.

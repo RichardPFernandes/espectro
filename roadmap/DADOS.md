@@ -230,3 +230,4 @@ Limites desta medida:
   sobre caminhos de falha, ainda sem medida. Esse teste usou os mesmos três tickets, então o passo foi informado por eles.
 - O tempo do Richard não foi medido: um roteiro digitou os comandos. O agente direto não rodou de novo.
 - Duas repetições mostram diferença grande, não pequena, e os três tickets são do próprio Espectro.
+- Depois da medida, a revisão do PR corrigiu casos de borda no script da conferência. O texto das skills é o medido.

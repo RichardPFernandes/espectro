@@ -26,7 +26,13 @@ function baseDaEntrega() {
         const base = tenta(() => git(RAIZ, 'merge-base', 'HEAD', ref).trim());
         if (base) return base;
     }
-    return git(RAIZ, 'rev-parse', 'HEAD').trim();
+    // Sem remoto: a branch principal local, se a entrega já foi commitada em outra branch.
+    const head = tenta(() => git(RAIZ, 'rev-parse', 'HEAD').trim()) || sair(2, 'O repositório ainda não tem commit: não há com o que comparar.');
+    for (const ref of ['refs/heads/main', 'refs/heads/master']) {
+        const base = tenta(() => git(RAIZ, 'merge-base', 'HEAD', ref).trim());
+        if (base && base !== head) return base;
+    }
+    return head;
 }
 
 function arquivosDaEntrega(base, spec) {
@@ -42,24 +48,32 @@ function impressao(arquivos) {
     }).join(''));
 }
 
-const criterios = texto => [...new Set([...texto.replace(/<!--[\s\S]*?-->/g, '').matchAll(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?[*_`]*(AC-\d+)[*_`]*\s*[:—–-]/gm)].map(m => m[1]))];
+const semComentario = texto => texto.replace(/<!--[\s\S]*?-->/g, '');
+const criterios = texto => [...new Set([...semComentario(texto).matchAll(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?[*_`]*(AC-\d+)[*_`]*\s*[:—–-]/gm)].map(m => m[1]))];
 
 function abrir(arg) {
     const abs = path.resolve(arg || path.join(RAIZ, 'SPEC.md'));
     if (!fs.existsSync(abs)) sair(2, `Spec não encontrada: ${abs}`);
     const texto = fs.readFileSync(abs, 'utf8');
     const acs = criterios(texto);
-    if (!acs.length) sair(2, 'A spec não tem critério numerado (AC-01: …). Sem isso não há o que conferir.');
+    if (!acs.length) sair(2, 'A spec não tem critério numerado, em item de lista (- AC-01: …). Sem isso não há o que conferir.');
+    // Critério escrito de outra forma não pode sumir calado: a entrega passaria sem ele.
+    const soltos = [...new Set(semComentario(texto).match(/\bAC-\d+\b/g))].filter(id => !acs.includes(id));
+    if (soltos.length) sair(2, `A spec cita ${soltos.join(', ')}, que não está escrito como critério (- AC-01: …). Acerte a forma, ou tire a citação se for de outra tarefa.`);
     const spec = path.relative(RAIZ, fs.realpathSync(abs));
     const base = baseDaEntrega();
     const arquivos = arquivosDaEntrega(base, spec);
     if (!arquivos.length) sair(2, `Nada mudou desde ${base.slice(0, 10)}: não há entrega para conferir.`);
-    fs.rmSync(PASTA, { recursive: true, force: true });
+    // Só apaga a pasta que ele mesmo criou.
+    if (spec.startsWith('.espectro/')) sair(2, 'A spec está em .espectro/, que a conferência limpa ao abrir. Ponha em outro lugar.');
+    if (fs.existsSync(PASTA) && !fs.existsSync(ARQ.conferencia)) sair(2, 'Já existe uma .espectro/ que não é de uma conferência. Mova o conteúdo dela antes.');
+    for (const arq of Object.values(ARQ)) fs.rmSync(arq, { recursive: true, force: true });
     fs.mkdirSync(ARQ.relatorios, { recursive: true });
     fs.writeFileSync(path.join(PASTA, '.gitignore'), '*\n');
     fs.writeFileSync(ARQ.conferencia, JSON.stringify({ aberta_em: new Date().toISOString(), spec: abs, spec_sha: sha(texto), acs, base, arquivos, impressao: impressao(arquivos) }, null, 2));
     const novos = new Set(git(RAIZ, 'ls-files', '-o', '--exclude-standard', '-z').split('\0'));
     console.log(`Critérios: ${acs.join(', ')}\nComparar com: git diff ${base}\nArquivos da entrega:\n${arquivos.map(f => `  ${f}${novos.has(f) ? ' (novo)' : ''}`).join('\n')}`);
+    if (tenta(() => git(RAIZ, 'diff', '--name-only', base, '--', spec).trim())) console.log('ATENÇÃO: a spec também mudou desde esse commit. Confira se algum critério foi afrouxado.');
 }
 
 // Leitor de JUnit do Espectro (scripts/lib/acceptance-evidence.js, com a correção do PR 249).
@@ -73,6 +87,12 @@ function lerJUnit(xml) {
         saida: /<(failure|error)\b/.test(m[3] || '') ? 'FAIL' : /<skipped\b/.test(m[3] || '') ? 'PULADO' : 'PASS',
     }));
 }
+/** Falhas que o relatório conta e não diz de quem são: no node, o teste pai que falha com subteste passando. */
+function falhasSemNome(xml, casos) {
+    const contadas = [...xml.matchAll(/^\s*<!-- (?:fail|cancelled) (\d+) -->\s*$/gm)].reduce((n, m) => n + Number(m[1]), 0);
+    return Math.max(0, contadas - casos.filter(x => x.saida === 'FAIL').length);
+}
+const inteiro = xml => /(<\/testsuites?>|<testsuites?\b[^>]*\/>)\s*(<!--[\s\S]*?-->\s*)*$/.test(xml);
 const casa = (c, alvo) => c.nome === alvo || (alvo.includes('#') && (() => {
     const [cls, ...resto] = alvo.split('#'); const nome = resto.join('#');
     return (c.classe === cls || c.classe.split('.').pop() === cls) && (c.nome === nome || c.nome.startsWith(`${nome}(`) || c.nome.startsWith(`${nome}[`));
@@ -83,10 +103,25 @@ function fechar(rejeicoes) {
     if (fs.existsSync(ARQ.resultado)) sair(2, 'Esta conferência já foi fechada.');
     const c = JSON.parse(fs.readFileSync(ARQ.conferencia, 'utf8'));
     const forma = []; const falhas = rejeicoes.map(r => `Reprovado: ${r}`);
-    const matriz = tenta(() => JSON.parse(fs.readFileSync(ARQ.matriz, 'utf8')));
-    if (!matriz || typeof matriz !== 'object' || Array.isArray(matriz)) sair(3, 'FORMA: .espectro/matriz.json não existe ou não é um objeto JSON.');
-    const xmls = fs.readdirSync(ARQ.relatorios, { recursive: true }).filter(f => /\.xml$/i.test(f));
-    const casos = xmls.flatMap(f => lerJUnit(fs.readFileSync(path.join(ARQ.relatorios, f), 'utf8')));
+    // Quem corrige a forma roda `fechar` de novo: a rejeição não pode se perder no caminho.
+    const repetir = rejeicoes.length ? `\nAo rodar de novo, repita: ${rejeicoes.map(x => `--falha="${x}"`).join(' ')}` : '';
+    const bruta = tenta(() => fs.readFileSync(ARQ.matriz, 'utf8')) || '';
+    const matriz = tenta(() => JSON.parse(bruta));
+    if (!matriz || typeof matriz !== 'object' || Array.isArray(matriz)) sair(3, 'FORMA: .espectro/matriz.json não existe ou não é um objeto JSON.' + repetir);
+    const chaves = [...bruta.matchAll(/"(AC-\d+)"\s*:/g)].map(m => m[1]);
+    for (const id of new Set(chaves.filter((id, i) => chaves.indexOf(id) !== i))) forma.push(`${id} aparece mais de uma vez na matriz`);
+    const casos = [];
+    for (const f of fs.readdirSync(ARQ.relatorios, { recursive: true }).sort()) {
+        const abs = path.join(ARQ.relatorios, f);
+        if (!fs.statSync(abs).isFile()) continue;
+        if (!/\.xml$/i.test(f)) { forma.push(`relatorios/${f} não é .xml e não seria lido: grave em JUnit XML ou tire dali`); continue; }
+        const xml = fs.readFileSync(abs, 'utf8');
+        if (!inteiro(xml)) { forma.push(`relatorios/${f} está incompleto: rode o teste de novo`); continue; }
+        const lidos = lerJUnit(xml);
+        casos.push(...lidos);
+        const semNome = falhasSemNome(xml, lidos);
+        if (semNome) falhas.push(`relatorios/${f} conta ${semNome} falha(s) sem dizer o teste (no node, um teste pai que falhou).`);
+    }
     if (!casos.length && Object.values(matriz).some(m => m?.resultado === 'PASS')) forma.push('nenhum teste lido em .espectro/relatorios/*.xml');
 
     for (const id of Object.keys(matriz)) if (!c.acs.includes(id)) forma.push(`${id} não está na spec`);
@@ -107,7 +142,7 @@ function fechar(rejeicoes) {
             provados++;
         } else forma.push(`${id}: resultado "${m.resultado}" não existe (PASS, FAIL ou NAO_AUTOMATIZADO)`);
     }
-    if (forma.length) sair(3, `FORMA:\n- ${forma.join('\n- ')}`);
+    if (forma.length) sair(3, `FORMA:\n- ${forma.join('\n- ')}${repetir}`);
 
     const quebrados = [...new Set(casos.filter(x => x.saida === 'FAIL').map(x => x.nome))];
     if (quebrados.length) falhas.push(`Teste falhou na conferência: ${quebrados.join('; ')}`);

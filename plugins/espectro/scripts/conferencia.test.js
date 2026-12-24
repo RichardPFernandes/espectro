@@ -88,6 +88,72 @@ for (const [nome, casos, matriz] of [
     });
 }
 
+test('critério escrito de outra forma não some calado', t => {
+    for (const linha of ['- AC-03 sem dois-pontos', '### AC-03: título', 'AC-03: linha solta', '| AC-03 | tabela |', '- AC-03 (tela): x']) {
+        const { code, texto } = repo(t, { spec: `${SPEC}\n${linha}\n` }).roda('abrir');
+        assert.strictEqual(code, 2, linha);
+        assert.match(texto, /AC-03/);
+    }
+    assert.strictEqual(repo(t, { spec: `${SPEC}\nO AC-01 vale para tudo.\n<!-- AC-09 -->\n` }).roda('abrir').code, 0);
+});
+
+test('.espectro/ de outra origem, ou com a spec dentro, não é apagada', t => {
+    const r = repo(t);
+    r.grava('.espectro/notas.md', 'minhas');
+    assert.strictEqual(r.roda('abrir').code, 2);
+    assert.strictEqual(fs.readFileSync(path.join(r.dir, '.espectro/notas.md'), 'utf8'), 'minhas');
+    const s = repo(t);
+    s.grava('.espectro/spec.md', SPEC);
+    assert.strictEqual(s.roda('abrir', '.espectro/spec.md').code, 2);
+    assert.ok(fs.existsSync(path.join(s.dir, '.espectro/spec.md')));
+});
+
+test('sem remoto, compara com a branch principal; sem commit, recusa; spec mudada é avisada', t => {
+    const r = repo(t);
+    r.git('add', 'a.js', 'SPEC.md');
+    r.git('checkout', '-q', '-b', 'feat');
+    r.git('commit', '-q', '-m', 'entrega');
+    const { code, texto } = r.roda('abrir');
+    assert.strictEqual(code, 0, texto);
+    assert.match(texto, /^ {2}a\.js$/m);
+    assert.match(texto, /ATENÇÃO: a spec também mudou/);
+    const vazio = fs.mkdtempSync(path.join(os.tmpdir(), 'conferencia-'));
+    t.after(() => fs.rmSync(vazio, { recursive: true, force: true }));
+    execFileSync('git', ['init', '-q'], { cwd: vazio });
+    fs.writeFileSync(path.join(vazio, 'SPEC.md'), SPEC);
+    assert.strictEqual(spawnSync(process.execPath, [SCRIPT, 'abrir'], { cwd: vazio }).status, 2);
+});
+
+test('teste pai que falha com subteste passando reprova, com o relatório real do node', t => {
+    const r = repo(t);
+    r.grava('a.test.js', "require('node:test').test('pai', async t => { await t.test('soma', () => {}); throw new Error('x'); });\n");
+    r.roda('abrir');
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    spawnSync(process.execPath, ['--test', '--test-reporter=junit', '--test-reporter-destination=.espectro/relatorios/r.xml', 'a.test.js'], { cwd: r.dir, env });
+    r.matriz({ 'AC-01': { resultado: 'PASS', testes: ['soma'] }, 'AC-02': MANUAL });
+    const { code, texto } = r.roda('fechar');
+    assert.strictEqual(code, 1, texto);
+    assert.match(texto, /sem dizer o teste/);
+});
+
+test('FORMA: relatório cortado, relatório que não é XML e AC repetido', t => {
+    const r = repo(t);
+    r.roda('abrir');
+    r.matriz({ 'AC-01': { resultado: 'PASS', testes: ['soma'] }, 'AC-02': MANUAL });
+    r.grava('.espectro/relatorios/r.xml', `<testsuites>${passou('soma')}<testcase name="v" classname="test"><failure>x`);
+    assert.match(r.roda('fechar').texto, /incompleto/);
+    r.relatorio(passou('soma'));
+    r.grava('.espectro/relatorios/b.junit', falhou('v'));
+    assert.strictEqual(r.roda('fechar').code, 3);
+    fs.rmSync(path.join(r.dir, '.espectro/relatorios/b.junit'));
+    r.grava('.espectro/matriz.json', `{"AC-01":{"resultado":"FAIL","motivo":"x"},"AC-01":{"resultado":"PASS","testes":["soma"]},"AC-02":${JSON.stringify(MANUAL)}}`);
+    const { code, texto } = r.roda('fechar', '--falha=restrição quebrada');
+    assert.strictEqual(code, 3);
+    assert.match(texto, /mais de uma vez/);
+    assert.match(texto, /repita: --falha="restrição quebrada"/);
+});
+
 const OK = { 'AC-01': { resultado: 'PASS', testes: ['soma'] }, 'AC-02': MANUAL };
 for (const [nome, esperado, preparar, args = []] of [
     ['teste que falha, mesmo fora dos critérios', /Teste falhou na conferência: vizinho/, r => { r.relatorio(passou('soma') + falhou('vizinho')); r.matriz(OK); }],
