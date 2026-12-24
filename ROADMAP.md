@@ -29,7 +29,7 @@
 | [4. Segunda rodada de custo e fila única](roadmap/fase-4-custo-e-fila-unica/FASE.md) | Antes/depois por flag, modelo por fase no consumidor se aprovado, fila "Aguardando você" com aviso | 5 | 26/04 a 28/05/2027 | Fase 3 | substituída pela Fase 7 (D17) |
 | [5. Custo no caso real e prova de valor](roadmap/fase-5-caso-real-e-prova-de-valor/FASE.md) | Roteamento que vale para Java, Espectro × agente direto | 5 | 31/05 a 02/07/2027 | Fase 4 | substituída pela Fase 7 (D17) |
 | [6. Fila condicional](roadmap/fase-6-fila-condicional/FASE.md) | Itens que só entram com gatilho | sem agenda | — | gatilho de cada item | não iniciada |
-| [7. Espectro 2: executor fino](roadmap/fase-7-espectro-2/FASE.md) | Uma sessão entrega e outra confere, script no lugar do modelo onde não há julgamento, entrar na sessão, Sense como primeiro projeto real; meta de 1,3× o agente direto | sem agenda | núcleo no 1º semestre de 2027, Sense no 2º | F2.10, F1.3 | não iniciada |
+| [7. Espectro 2: executor fino](roadmap/fase-7-espectro-2/FASE.md) | Uma sessão entrega e outra confere, script no lugar do modelo onde não há julgamento, entrar na sessão, Sense como primeiro projeto real; meta de 1,3× o agente direto; ao lado, o redesign do painel em cinco fatias (D18) | sem agenda | núcleo no 1º semestre de 2027, Sense no 2º | F2.10, F1.3; o redesign (F7.5 a F7.9) segue ao lado, por exceção (D18) | em andamento |
 
 ## Antes da Fase 1 (horas, não dias)
 
