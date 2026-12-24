@@ -215,7 +215,8 @@
       if (g.id === 'merge' && state !== 'stopped') state = pr === 'merged' ? 'passed' : pr === 'handed_back' ? 'skipped' : 'armed';
       return { ...g, state };
     });
-    return { stations, gates, at: cur, stopped, light };
+    // stopped sai da lista com o estado, como os outros portões: a tela Gates mostra os dois.
+    return { stations, gates, at: cur, stopped: gates.find(g => g.id === stopped?.id) || null, light };
   }
 
   // Próximo portão à frente da run (só os que têm lugar fixo na trilha).

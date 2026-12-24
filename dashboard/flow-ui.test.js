@@ -204,3 +204,22 @@ test('correção por IA cancelada devolve a pergunta', async () => {
     t.F.render(build);
     assert.match(t.detail.innerHTML, /1 erro de compilação que não veio desta run/);
 });
+
+test('Gates: o gate em que a run parou abre com o estado dele, em toda parada e em run concluída', async () => {
+    const waiting = ['spec-invalid', 'spec-draft', 'spec-pending-approval', 'plan-escalation', 'pre-build-failed', 'spec-change-pending-approval', 'spec-change-rejected', 'churn-escalation',
+        'spec-drift', 'authorization-pending', 'blocked', 'escalated', 'needs_human_review', 'session_limit', 'interrupted', 'state_corrupted']
+        .map(status => ({ ...change, taskId: status, status: 'needs_human_review', state: { status, history: ['fetch_ticket', 'plan'], events: [] } }));
+    const done = (id, status, over = {}) => ({ ...running, taskId: id, status: 'committed', kind: 'completed', node: 'commit', ...over, state: { status, history: ['fetch_ticket', 'plan'], events: [] } });
+    const finished = [done('pr-aberto', 'committed', { kind: 'has_pr', pr_url: 'https://x/1' }), done('mesclado', 'fully_merged'), done('devolvido', 'handed_back_qa'), done('sem-pr', 'committed')];
+    for (const r of [...waiting, ...finished]) {
+        const t = await boot({ list: [r] });
+        t.open(r, 'summary');
+        t.click({ fl: 'gate', gate: '' }); // tela Gates sem gate escolhido
+        for (const gate of [null, 'spec', 'plan', 'build', 'spec-change', 'churn', 'drift', 'sql', 'agent', 'session', 'merge']) {
+            if (gate) t.click({ fl: 'gate', gate });
+            const html = t.F.gatesHtml(r);
+            assert.doesNotMatch(html, /undefined/, `${r.taskId} · ${gate || 'ao abrir'}`);
+            if (!gate && (waiting.includes(r) || r.taskId === 'pr-aberto')) assert.match(html, /Nesta run: parou aqui/, r.taskId);
+        }
+    }
+});
