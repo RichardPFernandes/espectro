@@ -89,9 +89,14 @@ function plan(taskId, state, dir, spec) {
 // Versões da spec, do changelog que mora ao lado dela. O critério muda quando o hash dele muda.
 function specVersions(taskId, state, log) {
     const list = (Array.isArray(log?.versions) ? log.versions : []).filter(v => v && Number.isInteger(v.version)).sort((a, b) => a.version - b.version);
+    // Sem o changelog, a run ainda sabe por quais versões passou: ficam a data e o resumo, sem o que mudou em cada critério.
+    if (!list.length) for (const e of Array.isArray(state?.events) ? state.events : []) {
+        const m = e?.type === 'spec_version_init' ? /\bv(\d+)/.exec(e.detail || '') : e?.type === 'spec_version_bumped' ? /→ v(\d+) \((.*?) aprovada; (.*)\) · hash/.exec(e.detail || '') : null;
+        if (m && !list.some(v => v.version === +m[1])) list.push({ version: +m[1], created_at: e.at || e.ts, reason: m[2] || 'initial', diff_summary: m[3], run_id: taskId });
+    }
     const rebased = Array.isArray(log?.rebaselines) ? log.rebaselines : [];
     return {
-        taskId, current: Number.isInteger(state?.spec?.version) ? state.spec.version : null,
+        taskId, partial: !Array.isArray(log?.versions) || !log.versions.length, current: Number.isInteger(state?.spec?.version) ? state.spec.version : null,
         versions: list.map((v, i) => {
             // Correção no texto sem versão nova (rebaseline) conta para a versão que estava valendo.
             const last = list[i - 1], now = v.fingerprint?.acs, before = (rebased.filter(r => r?.version === last?.version && r.fingerprint?.acs).at(-1) || last)?.fingerprint?.acs;

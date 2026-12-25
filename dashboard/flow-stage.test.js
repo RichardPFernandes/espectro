@@ -366,3 +366,44 @@ test('AC-08: parte reescrita devolve o foco ao mesmo controle', async () => {
     t.F.paint();
     assert.equal(back, 1);
 });
+
+// ---------------------------------------------------------------- o que uma run de verdade mostrou (4305-semana)
+const WEEK = '4305-semana';
+test('AC-02: sessão que abriu PR não caiu, e cada tentativa do Merge mostra o PR dela', async () => {
+    const t = boot();
+    assert.deepEqual(S.attempts(runOf(WEEK), 'commit').map(a => [a.outcome, a.prs.map(p => p.id)]), [['ok', [11, 8]], ['ok', [12]], ['crash', []]]);
+    const h = await t.open(WEEK, 'commit', null, 1);
+    assert.match(h.head, /Abriu o PR na 1ª tentativa/);
+    assert.match(h.body, /#11[\s\S]*mesclado/);
+    assert.doesNotMatch(h.body + h.head, /#13|recusado|Caiu/);
+    const now = await t.open(WEEK, 'commit', null, 3);
+    assert.match(now.head, /PR recusado/);
+    assert.doesNotMatch(now.fig, /saiu por/); // fechado sem merge não quer dizer que o QA recusou
+    assert.doesNotMatch(now.head + now.fig + now.body, /Esperando você|espera você<\/b>|espera o seu merge/);
+});
+test('AC-05: tentativa antiga avisa que o resultado é o atual; versões, custo e código só com o que foi gravado', async () => {
+    const t = boot();
+    assert.match((await t.open(WEEK, 'plan', null, 1)).body, /Este é o plano atual/);
+    assert.doesNotMatch(t.html().body, /sm-ring/);
+    assert.match((await t.open(WEEK, 'verify', null, 1)).body, /Resultado da última vez que a etapa rodou/);
+    assert.match((await t.open(WEEK, 'test')).body, /Custo de 1 das 2 tentativas/);
+    assert.match((await t.open(WEEK, 'implement', 'mudancas')).body, /Nenhum arquivo do projeto mudou/);
+    const h = await t.open(WEEK, 'fetch_ticket', 'versoes');
+    assert.match(h.tabs, /Versões<span class="num">2</);
+    assert.match(h.body, /estas são as versões que a run registrou/);
+    assert.match(h.body, /AC-04 novo/);
+    assert.doesNotMatch((await t.open('4303-comecou', 'fetch_ticket', 'versoes')).tabs, /Versões<span/);
+});
+test('texto longo: critério com título e passos recolhidos, hora com o dia, código do plano sem crase', async () => {
+    const t = boot();
+    let h = await t.open(WEEK, 'verify', 'evidencias');
+    assert.match(h.body, /<b>Título agrupado com IMEI duplicado mostra aviso<\/b>/);
+    assert.doesNotMatch(h.body, /Dado que o operador/);
+    await t.click({ sm: 'more', id: 'verify|ac-ev|AC-01' });
+    assert.match(t.html().body, /<dt>Quando<\/dt>/);
+    h = await t.open(WEEK, 'commit');
+    assert.match(h.body, /<time>\d\d\/\d\d \d\d:\d\d<\/time>/);
+    assert.match((await t.open(WEEK, 'plan', 'plano')).body, /<code class="mono">status<\/code>/);
+    assert.deepEqual(S.criterion('Filtrar por status'), { title: 'Filtrar por status', steps: [], rest: '' });
+    assert.deepEqual(S.criterion('Dado A, Quando B, Então C').title, 'Dado A, Quando B, Então C');
+});
