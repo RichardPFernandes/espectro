@@ -47,6 +47,15 @@ não é refeito aqui.
    (nomeado ou comentado com o ID, ex.: `// AC-02`), o tipo (`automated-test` = novo,
    `regression-test` = teste existente que protege comportamento mantido,
    `integration-test` = com banco/serviço real), ou por que o AC não é automatizável.
+   Com `PRISMA_TEST_LEVEL=on` no ambiente (`echo "$PRISMA_TEST_LEVEL"`), peça também o
+   **nível** de cada teste, passando estas definições. Vazia ou com outro valor, não peça:
+   - `unit`: roda só o código testado, com o resto simulado. Sem banco, rede, outro
+     processo ou navegador. Arquivo temporário não muda o nível.
+   - `integration`: usa ao menos uma peça real além do código testado (banco, rota HTTP da
+     aplicação em teste, outro processo, git).
+   - `e2e`: entra pela tela ou pela API do sistema no ar, como o usuário, e passa por todas
+     as partes reais.
+   O nível é do método, pelo que ele faz, não pelo nome do arquivo.
 3. **Rode os testes da toolchain configurada no consumidor** (TEST_COMMAND e,
    quando pertinente, TEST_SCOPED_COMMAND), com as flags reais que habilitam seus
    testes. Guarde a saída e relatórios no run em evidence/. Não assuma Maven,
@@ -92,6 +101,11 @@ não é refeito aqui.
 
    - **Tipos**: `automated-test`, `regression-test`, `integration-test`, `build`,
      `static-analysis`, `manual`, `not-applicable`.
+   - **Nível**: só com `PRISMA_TEST_LEVEL=on`, cada teste leva `"level"`, ao lado de `type`
+     (que não muda), com `unit`, `integration` ou `e2e`. Se o subagente não disse, leia o
+     teste e classifique pelas definições do passo 2; na dúvida, omita o campo. O mesmo
+     teste em dois ACs leva o mesmo nível. O nível não muda resultado nem status: `finalize`
+     avisa e tira a marca que não se sustenta, e isso não é falha.
    - **Resultado**: `PASS` (evidência confirma o AC), `FAIL` (contradiz/falha),
      `NOT_AUTOMATED` (não automatizável — não é FAIL, mas exige `justification`),
      `BLOCKED` (não avaliado por dependência externa — exige `justification`).

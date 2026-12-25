@@ -361,3 +361,94 @@ test('scan lista os testcases executados (para o /test montar test/artifact sem 
     assert.match(r.out, /PASS +ResumoServiceTest#filtraRemessa /);
     assert.match(r.out, /PASS +ResumoServiceTest\$FiltroUnidadeTests#mantemFiltro /);
 });
+
+// ── Nível do teste (PRISMA_TEST_LEVEL) ──────────────────────────────────────────
+
+const finalizeWith = (flag, dir) => {
+    const env = { ...process.env, PRISMA_TEST_LEVEL: flag };
+    if (flag === undefined) delete env.PRISMA_TEST_LEVEL;
+    const r = require('child_process').spawnSync('node', [path.join(__dirname, 'acceptance-evidence.js'), 'finalize', dir], { encoding: 'utf8', env });
+    return { code: r.status, out: r.stdout, err: r.stderr, matrix: readJson(path.join(dir, ae.FILE)) };
+};
+const levelsOf = m => Object.fromEntries(Object.entries(m.coverage).map(([id, c]) => [id, c.evidence.map(e => e.level)]));
+
+test('level: schema aceita só unit, integration e e2e, e o campo é opcional', () => {
+    const schema = readJson(ae.SCHEMA_PATH).definitions.evidence;
+    assert.deepStrictEqual(schema.properties.level.enum, ae.LEVELS);
+    assert.ok(!schema.required.includes('level'));
+    assert.deepStrictEqual(ae.validateSchema(matrix()), []);
+    for (const level of ae.LEVELS) assert.deepStrictEqual(ae.validateSchema(matrix({ 'AC-01': { status: 'PASS', evidence: [ev('ResumoServiceTest#filtraRemessa', { level })] } })), []);
+});
+
+test('level: com a flag ligada, o finalize preserva marca que se sustenta, inclusive integration-test com e2e', () => {
+    const { dir } = seedRun({ acceptance: { coverage: coverage({
+        'AC-01': { status: 'PASS', evidence: [ev('ResumoServiceTest#filtraRemessa', { level: 'unit' }), ev('ResumoServiceTest#filtraRemessaSemDevolucao', { level: 'integration' })] },
+        'AC-02': { status: 'PASS', evidence: [ev('FiltroUnidadeTests#mantemFiltro', { type: 'integration-test', level: 'e2e' })] },
+    }) } });
+    const r = finalizeWith('on', dir);
+    assert.strictEqual(r.code, 0, r.err);
+    assert.deepStrictEqual(levelsOf(r.matrix), { 'AC-01': ['unit', 'integration'], 'AC-02': ['e2e'], 'AC-03': [undefined] });
+    assert.doesNotMatch(r.err, /sem marca/);
+});
+
+test('level: o finalize tira a marca que não se sustenta, diz qual teste e por quê, e nada mais muda', () => {
+    const A = 'ResumoServiceTest#filtraRemessa', B = 'ResumoServiceTest#filtraRemessaSemDevolucao', C = 'FiltroUnidadeTests#mantemFiltro';
+    const cases = [
+        ['valor fora da lista', { 'AC-01': [ev(A, { level: 'banana' })], 'AC-02': [ev(C, { level: null })] }, [/AC-01 ResumoServiceTest#filtraRemessa \(nível "banana" fora/, /AC-02 .*nível null fora/]],
+        ['não é teste', { 'AC-01': [ev(A), { description: 'mvn compile', type: 'build', artifact: 'build.log', result: 'PASS', level: 'unit' }] }, [/AC-01 mvn compile \(build não é teste/]],
+        ['unit em integration-test', { 'AC-01': [ev(A, { type: 'integration-test', level: 'unit' })] }, [/AC-01 .*o tipo em AC-01 é integration-test/]],
+        ['unit, e o tipo integração só no outro critério', { 'AC-01': [ev(A, { level: 'unit' })], 'AC-02': [ev(A, { type: 'integration-test' })] }, [/AC-01 .*o tipo em AC-02 é integration-test/]],
+        ['mesmo teste escrito com e sem o pacote', { 'AC-01': [ev(A, { level: 'unit' })], 'AC-02': [ev('br.com.mosistemas.ResumoServiceTest#filtraRemessa', { test: 'br.com.mosistemas.ResumoServiceTest#filtraRemessa', level: 'e2e' })] }, [/AC-01 .*níveis diferentes/, /AC-02 .*níveis diferentes/]],
+        ['mesmo teste escrito com e sem a classe de fora', { 'AC-01': [ev(C, { level: 'unit' })], 'AC-02': [ev(C, { test: 'ResumoServiceTest$FiltroUnidadeTests#mantemFiltro', level: 'integration' })] }, [/AC-01 .*níveis diferentes/, /AC-02 .*níveis diferentes/]],
+        ['objeto no lugar do texto', { 'AC-01': [ev(A, { level: { toString: 1 } })] }, [/AC-01 .*fora de/]],
+        ['níveis diferentes em dois critérios', { 'AC-01': [ev(B, { level: 'unit' })], 'AC-02': [ev('prova o filtro', { test: B, level: 'e2e' })] }, [/AC-01 .*níveis diferentes/, /AC-02 .*níveis diferentes/]],
+    ];
+    for (const [name, evidence, warnings] of cases) {
+        const over = Object.fromEntries(Object.entries(evidence).map(([id, e]) => [id, { status: 'PASS', evidence: e }]));
+        const strip = JSON.parse(JSON.stringify(over));
+        for (const c of Object.values(strip)) for (const e of c.evidence) delete e.level;
+        const marked = seedRun({ acceptance: { coverage: coverage(over) } }), plain = seedRun({ acceptance: { coverage: coverage(strip) } });
+        for (const { root } of [marked, plain]) fs.writeFileSync(path.join(root, 'build.log'), 'BUILD SUCCESS\n');
+        const r = finalizeWith('on', marked.dir), p = finalizeWith('on', plain.dir);
+        assert.strictEqual(r.code, 0, `${name}: ${r.err}`);
+        for (const w of warnings) assert.match(r.err, w, name);
+        assert.strictEqual(r.err.match(/sem marca de nível/g).length, warnings.length, name);
+        // Mesma cobertura, resumo, saída e veredito de uma matriz que nunca teve marca.
+        assert.deepStrictEqual([r.matrix.coverage, r.matrix.summary, r.code, r.out], [p.matrix.coverage, p.matrix.summary, p.code, p.out], name);
+        assert.strictEqual(verify(marked.dir).code, 0, name);
+        assert.strictEqual(verify(plain.dir).code, 0, name);
+    }
+});
+
+test('level: flag ausente, off ou com outro valor tira a marca em silêncio', () => {
+    for (const flag of [undefined, '', 'off', '1', 'ON']) {
+        const { dir } = seedRun({ acceptance: { coverage: coverage({ 'AC-01': { status: 'PASS', evidence: [ev('ResumoServiceTest#filtraRemessa', { level: 'unit' })] }, 'AC-02': { status: 'PASS', evidence: [ev('FiltroUnidadeTests#mantemFiltro', { level: 'banana' })] } }) } });
+        const r = finalizeWith(flag, dir);
+        assert.strictEqual(r.code, 0, r.err);
+        assert.strictEqual(r.err, '');
+        assert.doesNotMatch(JSON.stringify(r.matrix), /"level"/);
+    }
+});
+
+test('level: matriz malformada não derruba a limpeza', () => {
+    for (const cov of [null, undefined, [], { 'AC-01': null }, { 'AC-01': { evidence: [null, 'x', { level: 'unit' }] } }]) assert.ok(Array.isArray(ae.dropUnsoundLevels(cov, { enabled: true })));
+});
+
+test('level: assinatura e índice do parametrizado são o mesmo teste; outro método ou outra assinatura, não', () => {
+    const dropped = (a, b) => ae.dropUnsoundLevels({ 'AC-01': { evidence: [ev(a, { test: a, level: 'unit' })] }, 'AC-02': { evidence: [ev(b, { test: b, level: 'e2e' })] } }, { enabled: true }).length;
+    for (const [a, b] of [['br.T#a(String)[1]', 'T#a'], ['T#a(String)', 'T#a'], ['T#a(String)[1]', 'T#a(String)']]) assert.deepStrictEqual([dropped(a, b), dropped(b, a)], [2, 2], `${a} e ${b}`);
+    for (const [a, b] of [['T#a', 'T#b'], ['T#a', 'T#ab'], ['T#a', 'U#a'], ['T#a(String)', 'T#a(int)'], ['T#a', 'T']]) assert.strictEqual(dropped(a, b), 0, `${a} e ${b}`);
+});
+
+// O comando é texto para o agente: cada frase abaixo sustenta um critério, e tirar uma muda o comportamento.
+test('level: o /test pede o nível só com a flag ligada, com as definições, e diz como gravar', () => {
+    const md = fs.readFileSync(path.join(__dirname, '..', '..', '.claude', 'commands', 'test.md'), 'utf8').replace(/\s+/g, ' ');
+    for (const phrase of [
+        'Com `PRISMA_TEST_LEVEL=on` no ambiente (`echo "$PRISMA_TEST_LEVEL"`), peça também o **nível** de cada teste, passando estas definições. Vazia ou com outro valor, não peça:',
+        '`unit`: roda só o código testado, com o resto simulado. Sem banco, rede, outro processo ou navegador. Arquivo temporário não muda o nível.',
+        '`integration`: usa ao menos uma peça real além do código testado (banco, rota HTTP da aplicação em teste, outro processo, git).',
+        '`e2e`: entra pela tela ou pela API do sistema no ar, como o usuário, e passa por todas as partes reais.',
+        'só com `PRISMA_TEST_LEVEL=on`, cada teste leva `"level"`, ao lado de `type`',
+        'Se o subagente não disse, leia o teste e classifique pelas definições do passo 2; na dúvida, omita o campo.',
+    ]) assert.ok(md.includes(phrase), phrase);
+});
