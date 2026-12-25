@@ -15,7 +15,7 @@ body.runs-new[data-view="runs"]:not(.run-open) #runsScreen { display: flex; flex
 .fl .rn-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; color: var(--fl-text2); font-size: 12px; }
 .rn-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .rn-legend i { width: 14px; height: 8px; border-radius: 2px; }
-.rn-day { --rn-work: #2F5E46; }
+.rn-day { --rn-work: #2F5E46; --rn-name: 220px; }
 :root[data-theme="light"] .rn-day { --rn-work: #7DBB9A; }
 .rn-day :is(.rn-legend i, .rn-seg).k-work { background: var(--rn-work); }
 .rn-day :is(.rn-legend i, .rn-seg).k-run { background: var(--fl-vi); }
@@ -23,9 +23,9 @@ body.runs-new[data-view="runs"]:not(.run-open) #runsScreen { display: flex; flex
 .rn-day :is(.rn-legend i, .rn-seg).k-fail { background: var(--fl-red); }
 .rn-day :is(.rn-legend i, .rn-seg):is(.k-gap, .k-rough) { background: var(--fl-edge2); }
 .rn-day-b { padding: 0 20px; }
-.rn-hours { position: relative; height: 18px; margin-left: 220px; color: var(--fl-text3); font-size: 11px; line-height: 16px; }
+.rn-hours { position: relative; height: 18px; margin-left: var(--rn-name); color: var(--fl-text3); font-size: 11px; line-height: 16px; }
 .rn-hours span { position: absolute; top: 0; }
-.fl .rn-days li { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 23px; border-top: 1px solid var(--fl-raise); }
+.fl .rn-days li { display: grid; grid-template-columns: var(--rn-name) minmax(0, 1fr); height: 23px; border-top: 1px solid var(--fl-raise); }
 .fl .rn-day-n { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 12px; color: var(--fl-text3); font-size: 12px; }
 .rn-day-n .mono { flex: none; color: var(--fl-text2); }
 .fl .rn-day-n:hover { color: var(--fl-text); }
@@ -108,7 +108,8 @@ td .rn-stage { display: flex; align-items: center; gap: 10px; }
 body.runs-new .arch-dialog { grid-template-columns: minmax(0, 1fr); }
 body.runs-new .arch-dialog h2 { overflow-wrap: anywhere; }
 
-@media (max-width: 1100px) { .rn-table .rn-time, .rn-table td:nth-child(5) { display: none; } th.rn-stage { width: 34%; } }
+/* As cinco colunas ficam: saem os quadradinhos, que repetem a etapa escrita ao lado. */
+@media (max-width: 1100px) { .rn-blocks { display: none; } th.rn-stage { width: 22%; } th.rn-cost { width: 88px; } th.rn-time { width: 88px; } th.rn-changed { width: 112px; } }
 @media (max-width: 960px) { .rn-note-end { display: none; } .rn-table .rn-changed, .rn-table td:nth-child(6) { display: none; } }
 @media (max-width: 720px) {
   th.rn-stage { width: 42%; } .rn-name .mono { min-width: 0; }

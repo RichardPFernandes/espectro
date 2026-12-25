@@ -113,6 +113,14 @@
     }
     // PR, recusa do QA e etapa que falhou não são portão do Espectro: a espera começa na hora da fila.
     if (item && !out.some(p => p.kind === 'wait' && p.open)) add('wait', item.since, now, `Esperando você${ASKS[item.kind] === 'esperando você' ? '' : `: ${ASKS[item.kind]}`}`, { open: true });
+    // Etapa que começou e não tem fim gravado: cinza até o próximo fato conhecido, ou até a última gravação da run.
+    const opened = F.prHistory(s).map(p => ms(p.openedAt)), saved = ms(r.updatedAt) ?? now;
+    events.forEach(({ e, t }, i) => {
+      if (e.type !== 'node_start' || !LABEL[e.node] || out.some(p => p.from <= t && p.to > t)) return;
+      if (events.slice(i + 1).find(x => x.e.node === e.node && ['node_end', 'node_error', 'node_start'].includes(x.e.type))?.e.type.match(/end|error/)) return;
+      const facts = [...out.flatMap(p => [p.from, p.to]), ...events.filter(x => LABEL[x.e.node]).map(x => x.t), ...(e.node === 'commit' ? opened : [])].filter(x => x > t);
+      add('gap', t, Math.min(now, ...facts, Math.max(t, saved)), `${LABEL[e.node]}, sem fim gravado`);
+    });
     return out;
   }
   // Junta os trechos sem sobrepor. Tentativa sem começo fica como marca no fim dela.
@@ -126,6 +134,16 @@
     return [...out, ...marks.map(m => ({ ...m, mark: true }))].sort((a, b) => a.from - b.from || a.to - b.to);
   }
   const floorHour = t => { const d = new Date(t); d.setMinutes(0, 0, 0); return d.getTime(); };
+  function ticksOf(from, to) {
+    const hours = Math.ceil((to - from) / HOUR), step = [1, 2, 3, 4, 6].find(n => hours / n <= 8) || 6, ticks = [];
+    for (let t = from; t <= to; t += step * HOUR) ticks.push(t);
+    return ticks;
+  }
+  // Em janela estreita, a escala cresce até sobrar a fração `share` da barra depois do agora, para o texto caber.
+  function withRoom(d, now, share) {
+    const to = Math.max(d.to, now + ((now - d.from) * share) / (1 - share));
+    return { ...d, to, ticks: ticksOf(d.from, to) };
+  }
   // { rows: [{ row, parts }], from, to, ticks } com as runs que andaram desde a meia-noite, ou rows vazio.
   // Só esperar não é andar: a parada de ontem entra quando algo mudou hoje.
   function day(all, now = Date.now()) {
@@ -139,15 +157,13 @@
     if (!out.length) return { rows: [], from: midnight, to: now, ticks: [] };
     // A espera que vem de ontem não estica a escala: ela começa onde houve trabalho.
     const starts = out.flatMap(d => d.parts.filter(p => p.began >= midnight || !['wait', 'gap'].includes(p.kind)).map(p => p.from));
-    const from = Math.max(midnight, floorHour(Math.min(now, ...starts))), to = Math.max(floorHour(now) + HOUR, now + (now - from) * 0.2), hours = Math.ceil((to - from) / HOUR); // sobra lugar para o texto depois do agora
-    const step = [1, 2, 3, 4, 6].find(n => hours / n <= 8) || 6, ticks = [];
-    for (let t = from; t <= to; t += step * HOUR) ticks.push(t);
+    const from = Math.max(midnight, floorHour(Math.min(now, ...starts))), to = Math.max(floorHour(now) + HOUR, now + (now - from) * 0.2); // sobra lugar para o texto depois do agora
     const last = d => Math.max(...d.parts.map(p => p.to));
-    return { from, to, ticks, rows: out.map(d => ({ ...d, parts: d.parts.filter(p => p.to > from || (p.mark && p.to >= from)).map(p => ({ ...p, from: Math.max(p.from, from) })) }))
+    return { from, to, ticks: ticksOf(from, to), rows: out.map(d => ({ ...d, parts: d.parts.filter(p => p.to > from || (p.mark && p.to >= from)).map(p => ({ ...p, from: Math.max(p.from, from) })) }))
       .sort((a, b) => TURN[a.row.bucket] - TURN[b.row.bucket] || (a.row.bucket === 'wait' ? byTurn(a.row, b.row) : last(b) - last(a) || recent(a.row, b.row))) };
   }
 
-  const api = { FILTERS, rows, count, view, nextSort, day, norm };
+  const api = { FILTERS, rows, count, view, nextSort, day, withRoom, norm };
   if (isModule) module.exports = api;
   else root.RunsScreenModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
