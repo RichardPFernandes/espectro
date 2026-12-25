@@ -385,6 +385,8 @@ test('AC-05: tentativa antiga avisa que o resultado é o atual; versões, custo 
     const t = boot();
     assert.match((await t.open(WEEK, 'plan', null, 1)).body, /Este é o plano atual/);
     assert.doesNotMatch(t.html().body, /sm-ring/);
+    // Refeito depois de uma mudança de regra: planAttempts fica em 0, as sessões mostram.
+    assert.match((await t.open(WEEK, 'plan', 'plano', 3)).body, /O plano foi refeito 1 vez\./);
     assert.match((await t.open(WEEK, 'verify', null, 1)).body, /Resultado da última vez que a etapa rodou/);
     assert.match((await t.open(WEEK, 'test')).body, /Custo de 1 das 2 tentativas/);
     assert.match((await t.open(WEEK, 'implement', 'mudancas')).body, /Nenhum arquivo do projeto mudou/);
@@ -401,6 +403,8 @@ test('texto longo: critério com título e passos recolhidos, hora com o dia, c�
     assert.doesNotMatch(h.body, /Dado que o operador/);
     await t.click({ sm: 'more', id: 'verify|ac-ev|AC-01' });
     assert.match(t.html().body, /<dt>Quando<\/dt>/);
+    assert.doesNotMatch(t.html().body, /[-–] *<\/dd>|&amp;quot;/);
+    assert.match(t.html().body, /&quot;IMEI duplicado&quot;/);
     h = await t.open(WEEK, 'commit');
     assert.match(h.body, /<time>\d\d\/\d\d \d\d:\d\d<\/time>/);
     assert.match((await t.open(WEEK, 'plan', 'plano')).body, /<code class="mono">status<\/code>/);

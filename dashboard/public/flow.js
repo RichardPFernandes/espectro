@@ -1,5 +1,5 @@
-// flow.js — telas Run, Decisão e Gates (canvas "Espectro — Redesign", aprovadas em 24/12/2026),
-// no lugar do detalhe da run. Só entram com PRISMA_RUN_FLOW=on (GET /api/run-flow).
+// flow.js — telas Run e Decisão, no lugar do detalhe da run, e Gates, no menu lateral (canvas "Espectro — Redesign", aprovadas em 24/12/2026).
+// Só entram com PRISMA_RUN_FLOW=on (GET /api/run-flow).
 // Contas e textos de cada parada em flow-model.js; aqui só HTML, eventos e chamadas à API. As
 // respostas usam as rotas que o detalhe antigo já usa: nenhuma escrita nova.
 // Script clássico, carregado por último; usa os globais do script principal.
@@ -12,6 +12,7 @@
     verify: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', commit: 'M6 8v8M6 8a2 2 0 100-4 2 2 0 000 4zM6 20a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM18 9c0 5-12 3-12 7',
     check: 'M5 12l5 5 9-11', pause: 'M8 5v14M16 5v14', arrow: 'M5 12h14M13 6l6 6-6 6', play: 'M7 4l12 8-12 8z', lock: 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 017 0v3',
     clock: 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z', gate: 'M12 3l9 9-9 9-9-9z', link: 'M9 15l6-6M8 9l-2 2a4 4 0 006 6l1-1M16 15l2-2a4 4 0 00-6-6l-1 1', list: 'M4 6h16M4 12h16M4 18h16',
+    more: 'M5 12h.01M12 12h.01M19 12h.01', chev: 'M6 9l6 6 6-6', back: 'M19 12H5M11 18l-6-6 6-6', tune: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', compare: 'M4 4h6v16H4zM14 4h6v16h-6z',
   };
   const icon = (d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[d] || d}"/></svg>`;
   const T = window.FlowTerm;
@@ -24,7 +25,7 @@
 
   let on = false;
   const st = {
-    taskId: null, screen: 'run', next: null, classic: false, tab: 'term', step: null, gate: null, shown: null, html: '', modal: null,
+    taskId: null, screen: 'run', next: null, classic: false, tab: 'term', step: null, gate: null, html: '', modal: null, menu: false,
     pick: {}, notes: {}, msgs: {}, sent: {}, answered: {}, busy: false, error: '', read: {}, ops: {},
     log: { taskId: null, lines: [], es: null, live: false, loaded: false, error: '' }, acs: new Map(), docs: new Map(), outs: new Map(),
   };
@@ -50,30 +51,49 @@
 
   // ------------------------------------------------------------------ peças comuns
   function headHtml(r, screen) {
-    const t = titleOf(r), waiting = M.asksYou(r);
-    const tone = waiting ? 'wait' : r.status === 'running' ? 'now' : M.isDone(r) ? 'done' : 'idle';
-    const label = waiting ? 'Esperando você' : STATUS[r.status] || r.status;
+    const t = titleOf(r), waiting = M.asksYou(r), declined = M.prState(r) === 'declined';
+    const tone = waiting || declined ? 'wait' : r.status === 'running' ? 'now' : M.isDone(r) ? 'done' : 'idle';
+    const label = waiting ? 'Esperando você' : declined ? 'PR recusado' : STATUS[r.status] || r.status;
     return `<header class="fl-head">
       <nav class="fl-crumbs" aria-label="Caminho"><button type="button" class="fl-crumb" data-fl="back">Runs</button><span aria-hidden="true">/</span>
         ${t.num ? `<span class="mono fl-dim">${esc(t.num)}</span><span aria-hidden="true">/</span>` : ''}</nav>
       <h1 class="fl-title">${esc(t.text)}</h1><span class="fl-chip ${tone}"><i aria-hidden="true"></i>${esc(label)}</span>
       <span class="fl-actions">
         ${screen === 'run' ? '' : `<button type="button" class="fl-btn" data-fl="go" data-to="run">${icon('M3 12h4l3-8 4 16 3-8h4')}Ver a run<kbd>A</kbd></button>`}
-        <button type="button" class="fl-btn" data-fl="link">${icon('link')}Copiar link</button>
-        <button type="button" class="fl-btn" data-fl="classic" title="Replay, transcrições, PRs, contexto e recusas do QA">${icon('list')}Detalhe completo</button>
+        ${menuHtml()}
       </span></header>`;
+  }
+  // "Opções": o que é secundário na run. Os itens usam os mesmos data-fl dos botões da tela.
+  const MENU = [
+    ['Esta run', [['compare', 'compare', 'Comparar com outra run', 'lado a lado: tempo, custo e testes'], ['link', 'link', 'Copiar link da run', 'para mandar a alguém']]],
+    ['Ver mais', [['classic', 'list', 'Detalhe completo', 'replay, transcrições, PRs e contexto']]],
+    ['Configurar', [['gates', 'tune', 'Ajustar gates', 'onde as runs param e o que acontece', 'G']]],
+  ];
+  function menuHtml() {
+    const group = ([title, items], i) => `<div role="group" aria-labelledby="fl-menu-${i}"><p id="fl-menu-${i}">${title}</p>${items.map(([act, ic, name, sub, key]) =>
+      `<button type="button" role="menuitem" tabindex="-1" data-fl="${act}"><span aria-hidden="true">${icon(ic)}</span><span><b>${name}</b><small>${sub}</small></span>${key ? `<kbd>${key}</kbd>` : ''}</button>`).join('')}</div>`;
+    return `<span class="fl-menu-wrap"><button type="button" class="fl-btn" id="fl-menu-btn" data-fl="menu" aria-haspopup="menu" aria-expanded="${st.menu}">${icon('more')}Opções${icon('chev', 12)}</button>${
+      st.menu ? `<div class="fl-menu" id="fl-menu" role="menu" aria-labelledby="fl-menu-btn">${MENU.map(group).join('')}</div>` : ''}</span>`;
+  }
+  const menuItems = () => [...$('detail').querySelectorAll('[role="menuitem"]')];
+  function openMenu() { st.menu = true; paint(); menuItems()[0]?.focus({ preventScroll: true }); }
+  function closeMenu(focus = true) {
+    if (!st.menu) return;
+    st.menu = false; paint();
+    if (focus) $('fl-menu-btn')?.focus({ preventScroll: true });
   }
   function switchHtml(r, screen) {
     const n = asking().length;
     const item = (id, i, label, extra = '') => `<button type="button" data-fl="go" data-to="${id}"${id === screen ? ' aria-current="step"' : ''}><span class="num fl-n">${i}</span>${label}${extra}</button>`;
     const s = r.state || {};
-    return `<div class="fl-flow"><nav class="fl-switch" aria-label="Fluxo da run">${item('run', 1, 'Acompanhar')}${item('decide', 2, 'Decidir', n ? `<span class="num fl-badge" aria-label="${n} esperando você">${n}</span>` : '')}${item('gates', 3, 'Gates')}</nav>
+    return `<div class="fl-flow"><nav class="fl-switch" aria-label="Fluxo da run">${item('run', 1, 'Acompanhar')}${item('decide', 2, 'Decidir', n ? `<span class="num fl-badge" aria-label="${n} esperando você">${n}</span>` : '')}</nav>
       <span class="fl-dim">a run para · você decide · ela segue</span>
       <span class="fl-meta fl-dim">${s.started_at ? `<span>começou ${esc(when(s.started_at))}</span>` : ''}${M.trail(r).light ? '<span>Run Leve</span>' : ''}<span class="mono">${esc(r.taskId)}</span></span></div>`;
   }
-  const GATE_WORD = { passed: 'passou', armed: 'armado', stopped: 'parou aqui', skipped: 'não roda nesta run' };
+  const GATE_WORD = { passed: 'passou', armed: 'armado', stopped: 'parou aqui', skipped: 'não roda', declined: 'PR recusado' };
   const dia = g => `<span class="fl-dia ${g.state}" aria-hidden="true"></span>`;
-  const gateBtn = g => `<button type="button" class="fl-gate ${g.state}" data-fl="gate" data-gate="${g.id}" aria-pressed="${st.screen === 'gates' && st.shown === g.id}" aria-label="${esc(`${g.code}, ${g.name}: ${GATE_WORD[g.state]}`)}" title="${esc(`${g.name}: ${GATE_WORD[g.state]}`)}">`;
+  // `shown`: gate aberto na tela Gates; na Run não há escolhido, o botão só leva até lá.
+  const gateBtn = (g, shown) => `<button type="button" class="fl-gate ${g.state}" data-fl="gate" data-gate="${g.id}"${shown ? ` aria-pressed="${shown === g.id}"` : ''} aria-label="${esc(`${g.code}, ${g.name}: ${GATE_WORD[g.state]}`)}" title="${esc(`${g.name}: ${GATE_WORD[g.state]}`)}">`;
 
   function stationLine(r, s) {
     if (s.state === 'skipped') return 'fora da Run Leve';
@@ -86,23 +106,24 @@
     const n = r.state?.cost_tracking?.nodes?.[node], extra = Number(r.state?.retries?.[node]) || 0;
     return [typeof n?.duration_ms === 'number' ? M.dur(n.duration_ms) : '', typeof n?.cost_usd === 'number' ? usd(n.cost_usd) : '', extra ? `${extra + 1} tentativas` : ''].filter(Boolean).join(' · ');
   }
-  function trailHtml(r) {
+  // Com `shown` (tela Gates), a etapa é só o lugar no caminho: a janela dela é da Run. r null = sem marcas.
+  function trailHtml(r, shown = null) {
     const t = M.trail(r);
     const cell = (s, i) => {
-      const edge = t.gates.filter(g => g.after === i && g.state !== 'skipped');
+      const edge = t.gates.filter(g => g.after === i && (shown || g.state !== 'skipped')); // Gates mostra todos, também os que a Run Leve pula
       const during = t.gates.filter(g => g.during === i || (g.after == null && g.during == null && g.state === 'stopped' && t.at === i));
       const link = i === 6 ? '' : `<span class="fl-seg ${s.state === 'done' || s.state === 'skipped' ? (['next'].includes(t.stations[i + 1].state) && !edge.some(g => g.state === 'passed') ? 'half' : 'done') : s.state === 'now' ? 'now' : ''}" aria-hidden="true"></span>`;
-      return `<li class="${s.state}">${link}<button type="button" class="fl-station" data-fl="stage" data-stage="${s.node}" aria-haspopup="dialog" title="Ver o que aconteceu em ${esc(s.label)}"><span class="fl-circle" aria-hidden="true">${icon(s.state === 'done' ? 'check' : s.state === 'waiting' ? 'pause' : s.node)}</span>
-        <span class="fl-st">${esc(s.label)}</span><span class="mono fl-st-line">${esc(stationLine(r, s))}</span></button>
-        ${during.length ? `<span class="fl-during">${during.map(g => `${gateBtn(g)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</span>` : ''}
-        ${edge.length ? `<span class="fl-edge">${edge.map(g => `${gateBtn(g)}<span class="mono">${g.code}</span><small>${g.state === 'armed' ? '' : GATE_WORD[g.state]}</small>${dia(g)}</button>`).join('')}</span>` : ''}</li>`;
+      return `<li class="${s.state}">${link}${shown ? '<span class="fl-station">' : `<button type="button" class="fl-station" data-fl="stage" data-stage="${s.node}" aria-haspopup="dialog" title="Ver o que aconteceu em ${esc(s.label)}">`}<span class="fl-circle" aria-hidden="true">${icon(s.state === 'done' ? 'check' : s.state === 'waiting' ? 'pause' : s.node)}</span>
+        <span class="fl-st">${esc(s.label)}</span><span class="mono fl-st-line">${esc(r ? stationLine(r, s) : '')}</span>${shown ? '</span>' : '</button>'}
+        ${during.length ? `<span class="fl-during">${during.map(g => `${gateBtn(g, shown)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</span>` : ''}
+        ${edge.length ? `<span class="fl-edge">${edge.map(g => `${gateBtn(g, shown)}<span class="mono">${g.code}</span><small>${g.state === 'armed' ? '' : GATE_WORD[g.state]}</small>${dia(g)}</button>`).join('')}</span>` : ''}</li>`;
     };
     const anywhere = t.gates.filter(g => g.after == null && g.during == null && g.state !== 'stopped');
     return `<div class="fl-track-wrap"><ol class="fl-track" aria-label="Etapas da run">${t.stations.map(cell).join('')}</ol></div>
-      <div class="fl-any"><span class="fl-dim">Em qualquer etapa</span>${anywhere.map(g => `${gateBtn(g)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</div>`;
+      <div class="fl-any"><span class="fl-dim">Em qualquer etapa</span>${anywhere.map(g => `${gateBtn(g, shown)}${dia(g)}<span class="mono">${g.code}</span>${g.locked ? icon('lock', 10) : ''}</button>`).join('')}</div>`;
   }
 
-  const trailHead = (title, line = '') => `<div class="fl-trail-h"><div><p class="fl-dim">Trilha da run · clique numa etapa para ver o que aconteceu nela, ou num gate para ver o que ele confere</p><h2 id="fl-say" tabindex="-1">${esc(title)}</h2>${line}</div>
+  const trailHead = (title, line = '', hint = 'Trilha da run · clique numa etapa para ver o que aconteceu nela, ou num gate para ver o que ele confere', id = 'fl-say') => `<div class="fl-trail-h"><div><p class="fl-dim">${hint}</p><h2 id="${id}" tabindex="-1">${esc(title)}</h2>${line}</div>
       <ul class="fl-legend" aria-label="Legenda"><li>${dia({ state: 'passed' })}passou</li><li>${dia({ state: 'armed' })}armado</li><li>${dia({ state: 'stopped' })}parou aqui</li><li>${icon('lock', 11)}não desliga</li></ul></div>`;
   // O que vem depois, pelo caminho do grafo: a próxima etapa e o portão que pode parar antes dela.
   function nextHtml(r) {
@@ -134,7 +155,7 @@
     const stopped = M.trail(r).stopped;
     const cost = RunListModel.totalsOf(r).usd;
     return `<section class="fl-strip" aria-label="Resumo da run">
-      ${kpi(stopped ? 'Parou em' : 'Próximo gate', gate ? gate.code : 'nenhum', gate ? gate.name : 'o caminho terminou', stopped ? 'wait' : '')}
+      ${kpi(stopped ? 'Parou em' : 'Próximo gate', gate ? gate.code : 'nenhum', gate ? gate.name : M.prState(r) === 'declined' ? 'o PR foi fechado sem merge' : 'o caminho terminou', stopped ? 'wait' : '')}
       ${kpi('Critérios provados', c.measured ? `${c.proved} de ${c.total}` : null, c.measured ? (c.stale ? 'a spec mudou depois destes testes' : c.failed ? `${c.failed} falhou` : c.tests ? `${c.testsPassed} de ${c.tests} testes passaram` : 'sem teste automático') : c.total ? `${c.total} na spec, sem prova ainda` : 'a prova chega depois dos Testes', c.failed || c.stale ? 'wait' : 'done', c.measured && c.total ? (c.proved / c.total) * 100 : null)}
       ${kpi('Custo até agora', usd(cost), cost == null ? 'o custo entra quando uma etapa termina' : 'esta run não tem teto')}
       ${kpi('Quem pega depois', next ? next.label : 'ninguém', next ? next.does : 'não há próxima etapa', 'now')}
@@ -378,26 +399,46 @@
   const gkpi = (ic, ...args) => kpi(...args).replace('<span>', `<span><em class="${args[3] || ''}" aria-hidden="true">${icon(ic, 14)}</em>`);
   const low = s => s.charAt(0).toLowerCase() + s.slice(1);
   const placeOf = g => (g.after != null ? `Entre ${M.STATIONS[g.after].label} e ${M.STATIONS[g.after + 1].label}` : g.during != null ? `Durante a ${M.STATIONS[g.during].label}` : 'Em qualquer etapa');
-  function gatesHtml(r) {
-    const time = M.yourTime(all()), t = M.trail(r), g = t.gates.find(x => x.id === st.gate) || t.stopped || t.gates.find(x => x.id === M.nextGate(r)?.id) || t.gates[0];
-    st.shown = g.id;
-    const v = M.gateValue(g, r), q = M.queue(all())[0], row = time.rows.find(x => x.gate.id === g.id);
-    const slow = Math.max(...time.rows.map(x => x.median || 0), 1), tone = m => (m == null ? '' : m > 30 * 60000 ? 'fail' : m > 10 * 60000 ? 'wait' : 'done');
+  // from: { id, screen } de onde a pessoa veio, ou null pelo menu; next: o mesmo, até a tela abrir.
+  const gt = { from: null, next: null, gate: null, tab: 'config', html: '', node: null };
+  // Antes da primeira leitura das runs, "nenhuma run" e zero seriam mentira. lastRunsHash: index.html.
+  const runsLoading = () => !runs.size && typeof lastRunsHash !== 'undefined' && lastRunsHash === '';
+  const LOADING_RUNS = '<p class="fl-empty" role="status">Carregando as runs…</p>';
+  const gatesRun = () => (gt.from && runs.get(gt.from.id)) || M.previewRun(all());
+  function gatesHtml() {
+    const back = gt.from && runs.get(gt.from.id), r = gatesRun(), config = gt.tab === 'config';
+    const t = M.trail(r), g = t.gates.find(x => x.id === gt.gate) || t.stopped || t.gates.find(x => x.state === 'declined') || t.gates.find(x => r && x.id === M.nextGate(r)?.id) || t.gates[0];
+    const tab = (id, ic, label) => `<button type="button" role="tab" id="fl-g-${id}" aria-selected="${gt.tab === id}" aria-controls="fl-g-pane" tabindex="${gt.tab === id ? 0 : -1}" data-fl="gtab" data-tab="${id}">${icon(ic)}${label}</button>`;
+    return `<div class="fl-main"><header class="fl-head"><nav class="fl-crumbs" aria-label="Caminho"><span>Governança</span><span aria-hidden="true">/</span></nav><h1 class="fl-title" id="fl-g-h" tabindex="-1">Gates</h1><span class="fl-dim">Onde as runs param para conferir algo, e o que acontece quando não passa.</span></header>
+      ${back ? `<div class="fl-back"><button type="button" class="fl-btn" data-fl="gback">${icon('back')}Voltar à run</button><span>Vindo da <b class="mono">${esc(numOf(back))}</b> · ${esc(titleOf(back).text)}</span></div>` : ''}
+      <div class="fl-gtabs"><div role="tablist" aria-label="Gates">${tab('config', 'tune', 'Configurar')}${tab('history', 'clock', 'Histórico')}</div><span class="fl-dim">${config ? 'Onde os gates ficam e o que cada um faz' : 'Últimos 7 dias, em todas as runs'}</span></div>
+      <div id="fl-g-pane" role="tabpanel" aria-labelledby="fl-g-${gt.tab}">${config ? gatesConfigHtml(r, g, !!back) : gatesHistoryHtml(g)}</div></div>
+      <footer class="fl-foot">${back ? '<span><kbd>Esc</kbd> voltar à run</span>' : ''}<span><kbd>←</kbd> <kbd>→</kbd> trocar de aba</span><span id="fl-g-conn">${esc($('liveText')?.textContent || '')}</span></footer>`;
+  }
+  function gatesConfigHtml(r, g, came) {
+    const v = M.gateValue(g, r), t = M.trail(r);
     const col = (n, h, sub, body) => `<div class="fl-rule"><h3><span class="num fl-n">${n}</span>${h}<small>${sub}</small></h3><p>${body}</p></div>`;
+    const preview = r ? `<p class="fl-preview"><span>${came ? 'Prévia com a run de onde você veio' : 'Prévia com a run mais recente'}</span><b class="mono">${esc(numOf(r))}</b><span>${esc(titleOf(r).text)}</span><span>em ${esc(M.STATIONS[t.at].label)}</span></p>`
+      : runsLoading() ? LOADING_RUNS : '<p class="fl-preview"><span>Nenhuma run rodando ou esperando agora: o caminho aparece sem marcas de run.</span></p>';
+    return `<section class="fl-trail" aria-labelledby="fl-g-say">${trailHead('Caminho de toda run', preview, 'Clique num gate para ver o que ele confere', 'fl-g-say')}${trailHtml(r, g.id)}</section>
+      <section class="fl-editor" aria-labelledby="fl-gate-h"><header>${dia(g)}<div><h2 id="fl-gate-h"><span class="mono fl-dim">${g.code}</span> ${esc(g.name)}${g.locked ? `<small>${icon('lock', 11)}não desliga</small>` : ''}</h2>
+          <p>${esc(r ? `Nesta run: ${GATE_WORD[g.state]}${v.now ? `. E ${v.now}` : ''}.` : `${placeOf(g)}.`)}</p></div>${g.state === 'stopped' && g.id !== 'merge' ? `<button type="button" class="fl-abtn" data-fl="decide" data-id="${esc(r.taskId)}">Decidir agora<kbd>D</kbd></button>` : ''}</header>
+        <div class="fl-rules">${col(1, 'Quando', 'o que confere', esc(g.when))}${col(2, 'Valor', 'o limite', esc(v.text))}${col(3, 'Então', 'o que acontece', esc(g.then))}${col(4, 'Escopo', 'onde vale', 'Todas as runs deste Espectro')}</div>
+        <div class="fl-now ${g.state}"><p><span>Vale hoje:</span> ${esc(`${placeOf(g)}, quando ${low(g.when)}. ${g.then}.`)}</p><p class="fl-dim"><b>Para mudar:</b> ${esc(g.change)}. O Espectro ainda não lê gates editados nesta tela, por isso ela só mostra o que vale hoje.</p></div></section>`;
+  }
+  function gatesHistoryHtml(g) {
+    if (runsLoading()) return `<div class="fl-gwait">${LOADING_RUNS}</div>`;
+    const time = M.yourTime(all()), q = M.queue(all())[0], row = time.rows.find(x => x.gate.id === g.id);
+    const slow = Math.max(...time.rows.map(x => x.median || 0), 1), tone = m => (m == null ? '' : m > 30 * 60000 ? 'fail' : m > 10 * 60000 ? 'wait' : 'done');
     return `<section class="fl-strip four" aria-label="Seu tempo">
         ${gkpi('clock', 'Runs esperaram você em 7 dias', M.dur(time.total), time.stops ? `${time.stops} parada${time.stops === 1 ? '' : 's'}, tempo corrido` : 'nenhuma parada gravada', time.total ? 'wait' : '')}
         ${gkpi('gate', 'Gate mais lento', time.slowest ? time.slowest.gate.code : null, time.slowest ? `você leva ${M.dur(time.slowest.median)}` : 'faltam paradas respondidas', tone(time.slowest?.median))}
         ${gkpi('pause', 'Gate que mais para', time.most ? time.most.gate.code : 'nenhum', time.most ? `${time.most.stops} parada${time.most.stops === 1 ? '' : 's'}` : 'nenhuma parada gravada em 7 dias')}
         ${gkpi('play', 'Parada agora', q ? numOf(q.run) : 'nenhuma', q ? `${q.gate?.code || 'parada'} há ${M.dur(Date.now() - (q.since ?? Date.now()))}` : 'nada espera você', q ? 'wait' : 'done')}</section>
-      <section class="fl-trail" aria-labelledby="fl-say">${trailHead('Onde esta run pode parar e chamar você')}${trailHtml(r)}</section>
-      <section class="fl-editor" aria-labelledby="fl-gate-h"><header>${dia(g)}<div><h2 id="fl-gate-h"><span class="mono fl-dim">${g.code}</span> ${esc(g.name)}${g.locked ? `<small>${icon('lock', 11)}não desliga</small>` : ''}</h2>
-          <p>${esc(`Nesta run: ${GATE_WORD[g.state]}${v.now ? `. E ${v.now}` : ''}.`)}</p></div>${g.state === 'stopped' && g.id !== 'merge' ? '<button type="button" class="fl-abtn" data-fl="go" data-to="decide">Decidir agora<kbd>D</kbd></button>' : ''}</header>
-        <div class="fl-rules">${col(1, 'Quando', 'o que confere', esc(g.when))}${col(2, 'Valor', 'o limite', esc(v.text))}${col(3, 'Então', 'o que acontece', esc(g.then))}${col(4, 'Escopo', 'onde vale', 'Todas as runs deste Espectro')}</div>
-        <div class="fl-now ${g.state}"><p><span>Vale hoje:</span> ${esc(`${placeOf(g)}, quando ${low(g.when)}. ${g.then}.`)}</p><p class="fl-dim"><b>Para mudar:</b> ${esc(g.change)}. O Espectro ainda não lê gates editados nesta tela, por isso ela só mostra o que vale hoje.</p></div></section>
       <div class="fl-grid gates"><section class="fl-card" aria-labelledby="fl-time-h"><h2 id="fl-time-h">Seu tempo por gate<small>últimos 7 dias</small></h2>
           <table class="fl-table"><thead><tr><th scope="col">Gate</th><th scope="col">Paradas</th><th scope="col">Resposta (mediana)</th><th scope="col">Esperou ao todo</th></tr></thead><tbody>${time.rows.map(x => `<tr class="${x.gate.id === g.id ? 'on' : ''}"><th scope="row"><button type="button" class="mono" data-fl="gate" data-gate="${x.gate.id}">${x.gate.code}</button></th>
             <td class="num">${x.stops ? `<span class="fl-pts" aria-hidden="true">${'<i></i>'.repeat(Math.min(x.stops, 9))}</span>` : ''}${x.stops ?? 'sem medição'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops === 0 ? 'nada' : M.dur(x.total) ?? 'sem medição')}</td></tr>`).join('')}</tbody></table>
-          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado, e o G-Sessão guarda só a última interrupção de cada run: o Espectro não grava as outras.</p></section>
+          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado, e o G-Sessão guarda só a última interrupção de cada run: o Espectro não grava as outras. O G-Merge fica de fora: a espera pelo seu merge ainda não é medida.</p></section>
         <section class="fl-card" aria-labelledby="fl-last-h"><h2 id="fl-last-h">Últimas paradas<small>${row?.stops ? `${row.stops} em ${g.code}` : ''}</small></h2>
           ${time.recent.length ? `<ul class="fl-stops">${time.recent.slice(0, 10).map(w => `<li><button type="button" data-fl="open" data-id="${esc(w.run.taskId)}">${dia({ state: w.to == null && !w.unknownEnd ? 'stopped' : 'passed' })}<span class="mono">${esc(numOf(w.run))}</span><span>${esc(titleOf(w.run).text)}</span><span class="mono fl-dim">${M.gateById(w.gate).code}</span><b class="num">${esc(w.to == null && !w.unknownEnd ? `há ${M.dur(w.ms)}` : M.dur(w.ms) ?? 'sem medição')}</b></button></li>`).join('')}</ul>` : '<p class="fl-empty">Nenhuma parada nos últimos 7 dias.</p>'}</section></div>`;
   }
@@ -548,17 +589,28 @@
   // renderDetail() roda a cada mudança de qualquer run: só reescreve se o HTML mudou e devolve
   // foco, cursor e rolagem a quem estava digitando ou lendo.
   const focusKey = el => ['pick', 'gate', 'stage', 'to', 'id', 'tab', 'step', 'text'].map(k => el.dataset?.[k] || '').join('|');
+  // Guarda foco e cursor antes de reescrever o HTML; a função devolvida os põe de volta.
+  function keepFocus(host) {
+    const a = document.activeElement;
+    if (!host.contains(a)) return () => {};
+    const focus = { id: a.id, data: a.dataset?.fl, val: focusKey(a), s: a.selectionStart, e: a.selectionEnd };
+    return () => {
+      const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => focusKey(x) === focus.val);
+      el?.focus({ preventScroll: true });
+      if (el && typeof focus.s === 'number' && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.setSelectionRange(focus.s, focus.e);
+    };
+  }
   function paint() {
     const r = runs.get(st.taskId), host = $('detail');
     if (!r || !document.body.classList.contains('flow-open')) return;
     window.FlowStage?.paint();
-    const screen = { run: runHtml, decide: decideHtml, gates: gatesHtml }[st.screen](r);
+    const screen = { run: runHtml, decide: decideHtml }[st.screen](r);
     const html = `<div class="fl" data-screen="${st.screen}" data-task="${esc(r.taskId)}"><div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden><span>${esc(StateVersion.MESSAGE)}</span><button type="button" class="ghost-btn" id="staleReload">Atualizar</button></div>
       <div class="fl-main"${st.modal ? ' inert' : ''}>${headHtml(r, st.screen)}${switchHtml(r, st.screen)}${screen}</div>
-      <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> gates</span>${st.screen === 'run' ? '<span><kbd>T</kbd> <kbd>L</kbd> terminal e log</span>' : ''}<span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
+      <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> ajustar gates</span>${st.screen === 'run' ? '<span><kbd>T</kbd> <kbd>L</kbd> terminal e log</span>' : ''}<span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
     if (html === st.html && host.querySelector('.fl')) return;
     st.html = html;
-    const a = document.activeElement, focus = host.contains(a) ? { id: a.id, data: a.dataset?.fl, val: focusKey(a), s: a.selectionStart, e: a.selectionEnd } : null;
+    const refocus = keepFocus(host);
     // A saída aberta (out|id) só vale dentro do mesmo terminal: os ids se repetem entre etapas.
     const keepKey = x => (x.dataset.keep.startsWith('out|') ? `${$('fl-pane')?.dataset.keep}|${x.dataset.keep}` : x.dataset.keep);
     const keep = new Map([...host.querySelectorAll('[data-keep]')].map(x => [keepKey(x), { top: x.scrollTop, end: nearBottom(x) }]));
@@ -571,11 +623,7 @@
     for (const [id, value] of typed) if ($(id)) $(id).value = value;
     host.scrollTop = fresh ? 0 : top;
     host.querySelectorAll('[data-keep]').forEach(x => { const k = keep.get(keepKey(x)); if (x.dataset.keep.startsWith('pane') && (!k || (k.end && 'stick' in x.dataset))) x.scrollTop = x.scrollHeight; else if (k) x.scrollTop = k.top; });
-    if (focus) {
-      const el = focus.id ? $(focus.id) : [...host.querySelectorAll(`[data-fl="${focus.data}"]`)].find(x => focusKey(x) === focus.val);
-      el?.focus({ preventScroll: true });
-      if (el && typeof focus.s === 'number' && /^(INPUT|TEXTAREA)$/.test(el.tagName)) el.setSelectionRange(focus.s, focus.e);
-    }
+    refocus();
     renderStaleBanner();
     if (st.screen === 'decide' && r.state?.status === 'authorization-pending') window.Authorization?.wire(r);
   }
@@ -589,7 +637,7 @@
       return false;
     }
     if (st.taskId !== r.taskId) window.FlowStage?.close(false);
-    if (st.taskId !== r.taskId) Object.assign(st, { taskId: r.taskId, screen: st.next || 'run', gate: null, modal: null, error: '', html: '' });
+    if (st.taskId !== r.taskId) Object.assign(st, { taskId: r.taskId, screen: st.next || 'run', modal: null, menu: false, error: '', html: '' });
     else if (st.next) st.screen = st.next;
     st.next = null;
     document.body.classList.add('flow-open');
@@ -598,16 +646,18 @@
     paint();
     return true;
   }
-  function enter(tab) { st.classic = false; st.modal = null; st.next = tab === 'chat' ? 'decide' : 'run'; }
+  function enter(tab) { st.classic = false; st.modal = null; st.menu = false; st.next = tab === 'chat' ? 'decide' : 'run'; }
   function leave() {
     if (!document.body.classList.contains('flow-open') && !st.classic) return;
     window.FlowStage?.close(false);
-    document.body.classList.remove('flow-open'); closeLogStream(); Object.assign(st, { taskId: null, html: '', modal: null, classic: false, error: '' });
+    document.body.classList.remove('flow-open'); closeLogStream(); Object.assign(st, { taskId: null, html: '', modal: null, menu: false, classic: false, error: '' });
   }
   function go(screen, id = st.taskId) {
     window.FlowStage?.close(false);
-    st.error = ''; st.modal = null; st.next = screen;
-    if (id === selected) renderDetail(); else select(id, { quiet: true, open: true });
+    st.error = ''; st.modal = null; st.menu = false; st.next = screen;
+    const away = document.body.dataset.view !== 'runs'; // vindo da tela Gates, a run não está aberta
+    if (away) window.Views.setView('runs');
+    if (!away && id === selected) renderDetail(); else select(id, { quiet: true, open: true });
     $(screen === 'decide' ? 'fl-q' : 'fl-say')?.focus({ preventScroll: true });
   }
   // "Decidir": esta run, se ela parou; senão, a que espera há mais tempo.
@@ -616,17 +666,63 @@
     go('decide', id || (M.asksYou(r) || answeredOf(r) ? r.taskId : asking()[0]?.run.taskId || r.taskId));
   }
 
+  // ------------------------------------------------------------------ tela Gates
+  // Da run: guarda a run e a tela para o "Voltar à run". Pelo menu, views.js chama enterGates() direto.
+  function openGates(gate = null) {
+    gt.next = { from: { id: st.taskId, screen: st.screen }, gate };
+    window.Views.setView('gates');
+  }
+  function enterGates() {
+    const came = gt.next;
+    Object.assign(gt, { from: came?.from || null, gate: came?.gate || null, next: null, tab: 'config' });
+    paintGates();
+    // A tela entra no próximo quadro (views.js). Pelo menu, o foco fica no item do menu.
+    requestAnimationFrame(() => { $('view').scrollTop = 0; if (came) $('fl-g-h')?.focus({ preventScroll: true }); });
+  }
+  function paintGates() {
+    if (!gt.node) {
+      gt.node = document.createElement('div');
+      gt.node.className = 'fl'; gt.node.dataset.screen = 'gates';
+      gt.node.addEventListener('click', onGatesClick);
+    }
+    const html = gatesHtml();
+    if (html !== gt.html) { const refocus = keepFocus(gt.node); gt.html = html; gt.node.innerHTML = html; refocus(); }
+    return gt.node;
+  }
+  function gatesBack() { if (gt.from && runs.get(gt.from.id)) go(gt.from.screen, gt.from.id); }
+  function onGatesClick(e) {
+    const b = e.target.closest('[data-fl]');
+    if (!b) return;
+    const act = b.dataset.fl;
+    if (act === 'gback') gatesBack();
+    else if (act === 'gtab') { gt.tab = b.dataset.tab; paintGates(); }
+    else if (act === 'gate') { const fromList = gt.tab !== 'config'; gt.gate = b.dataset.gate; gt.tab = 'config'; paintGates(); if (fromList) gt.node.querySelector(`.fl-gate[data-gate="${gt.gate}"]`)?.focus(); }
+    else if (act === 'decide') go('decide', b.dataset.id);
+    else if (act === 'open') go('run', b.dataset.id);
+  }
+  function gatesKey(e, stop) {
+    if (e.key === 'Escape' && gt.from) { stop(); gatesBack(); }
+    else if (e.key.toLowerCase() === 'd') { const b = gt.node?.querySelector('[data-fl="decide"]'); if (b) { stop(); b.click(); } }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      stop(); gt.tab = gt.tab === 'config' ? 'history' : 'config'; paintGates(); $(`fl-g-${gt.tab}`)?.focus();
+    }
+  }
+
   // ------------------------------------------------------------------ eventos
   $('detail').addEventListener('click', e => {
     const b = e.target.closest('[data-fl]');
     if (!b) return;
     const act = b.dataset.fl;
+    if (act === 'menu') { st.menu ? closeMenu() : openMenu(); return; }
+    if (b.getAttribute?.('role') === 'menuitem') closeMenu();
     if (act === 'back') backToList();
     else if (act === 'go') b.dataset.to === 'decide' ? goDecide() : go(b.dataset.to);
     else if (act === 'decide') goDecide(b.dataset.id);
     else if (act === 'open') go('run', b.dataset.id);
     else if (act === 'stage') window.FlowStage?.open(st.taskId, b.dataset.stage);
-    else if (act === 'gate') { st.gate = b.dataset.gate; st.screen === 'gates' ? paint() : go('gates'); }
+    else if (act === 'gate') openGates(b.dataset.gate);
+    else if (act === 'gates') openGates();
+    else if (act === 'compare') { window.Compare.open([st.taskId, '']); requestAnimationFrame(() => $('cmp-sel-b')?.focus()); }
     else if (act === 'tab') { st.tab = b.dataset.tab; paint(); }
     else if (act === 'step') showStep(b.dataset.step);
     else if (act === 'out') {
@@ -635,8 +731,8 @@
       st.outs.set(key, open); paint();
     }
     else if (act === 'hint') { st.msgs[st.taskId] = b.dataset.text; const f = $('fl-msg'); if (f) { f.value = b.dataset.text; f.focus(); } }
-    else if (act === 'classic') { st.classic = true; renderDetail(); }
-    else if (act === 'modern') { st.classic = false; renderDetail(); }
+    else if (act === 'classic') { st.classic = true; st.menu = false; renderDetail(); queueMicrotask(() => $('detail').querySelector('[data-fl="modern"]')?.focus({ preventScroll: true })); } // o item do menu sumiu com a tela
+    else if (act === 'modern') { st.classic = false; renderDetail(); $('fl-menu-btn')?.focus({ preventScroll: true }); }
     else if (act === 'link') copy(`${location.origin}${location.pathname}#run/${encodeURIComponent(st.taskId)}`, 'Link copiado.');
     else if (act === 'copy') copy(b.dataset.text, 'Copiado.');
     else if (act === 'pick') { st.pick[st.taskId] = b.dataset.pick; st.error = ''; paint(); }
@@ -658,12 +754,28 @@
   });
   $('detail').addEventListener('submit', e => { if (e.target.dataset.flForm === 'message') { e.preventDefault(); sendMessageForm(); } });
 
+  // Clique fora fecha o menu. Depois da ação do clique: repintar antes derrubaria o envio de um formulário.
+  document.addEventListener('click', e => { if (st.menu && !e.target.closest?.('.fl-menu-wrap')) setTimeout(() => closeMenu(false)); });
+  function menuKey(e, stop) {
+    if (e.key === 'Escape') { stop(); closeMenu(); return; }
+    if (e.key === 'Tab') { closeMenu(); return; } // segue para o controle depois do botão
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const items = menuItems(), i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
+    if (to !== undefined) { stop(); items[(to + items.length) % items.length]?.focus(); }
+    else if (e.key.toLowerCase() === 'g') { stop(); openGates(); }
+    else if (e.key.length === 1 && e.key !== ' ') stop(); // com o menu aberto, os atalhos da tela esperam
+  }
+
   document.addEventListener('keydown', e => {
-    if (!document.body.classList.contains('flow-open') || document.body.dataset.view !== 'runs' || e.defaultPrevented) return;
+    const gatesOpen = on && document.body.dataset.view === 'gates';
+    if ((!gatesOpen && (!document.body.classList.contains('flow-open') || document.body.dataset.view !== 'runs')) || e.defaultPrevented) return;
     if (document.querySelector('.log-drawer.open, .overlay:not([hidden])')) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     // Painel do watcher aberto por cima: as letras não agem na tela de trás e Esc fecha só o painel.
     if (document.querySelector('.wctl-panel:not([hidden])')) { if (e.key === 'Escape') { stop(); $('wctlChip').click(); $('sbWatcher').focus(); } return; }
+    if (gatesOpen) { if (!e.metaKey && !e.ctrlKey && !e.altKey) gatesKey(e, stop); return; }
+    if (st.menu) { menuKey(e, stop); return; }
     if (st.modal) { if (e.key === 'Escape') { stop(); closeModal(); } return; }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && st.screen === 'decide') { stop(); answer(); return; }
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
@@ -673,7 +785,7 @@
     const opts = st.screen === 'decide' ? [...$('detail').querySelectorAll('.fl-opt')] : [];
     if (k === 'a') { stop(); go('run'); }
     else if (k === 'd') { stop(); goDecide(); }
-    else if (k === 'g') { stop(); go('gates'); }
+    else if (k === 'g') { stop(); openGates(); }
     else if ((k === 't' || k === 'l') && st.screen === 'run') { stop(); st.tab = k === 't' ? 'term' : 'log'; paint(); $(`fl-tab-${st.tab}`)?.focus({ preventScroll: true }); }
     else if (k === 'escape') { stop(); backToList(); }
     else if (/^[1-9]$/.test(k)) { stop(); opts[Number(k) - 1]?.click(); }
@@ -685,25 +797,34 @@
   }, true);
 
   // Tempos na tela ("há 4 min") e estado da conexão, que fica no topo escondido.
-  setInterval(() => { if (!document.hidden && !st.busy) paint(); }, 30000);
-  if ($('liveText')) new MutationObserver(() => { const c = $('fl-conn'); if (c) c.textContent = $('liveText').textContent; }).observe($('liveText'), { childList: true, characterData: true, subtree: true });
+  setInterval(() => { if (document.hidden) return; if (document.body.dataset.view === 'gates') paintGates(); else if (!st.busy) paint(); }, 30000);
+  if ($('liveText')) new MutationObserver(() => { for (const id of ['fl-conn', 'fl-g-conn']) if ($(id)) $(id).textContent = $('liveText').textContent; }).observe($('liveText'), { childList: true, characterData: true, subtree: true });
 
   // Flag desligada, erro HTTP ou sem rede: o detalhe de sempre continua.
   async function probe() {
+    // Gates só entra depois da resposta: até lá, avisa em vez de mostrar outra tela ou nada.
+    const hold = window.Views?.firstView?.() === 'gates';
+    if (hold) { document.body.dataset.view = 'gates'; $('view').innerHTML = '<div class="vempty" role="status">Carregando Gates…</div>'; }
     let shell = true; // a moldura nova é a padrão; só o servidor a desliga
     try {
       const res = await fetch('/api/run-flow', { cache: 'no-store' });
       const flags = res.ok ? await res.json() : {};
       on = flags.enabled === true; shell = flags.shell !== false;
     } catch { on = false; }
+    if (hold && !on && document.body.dataset.view === 'gates') { document.body.dataset.view = 'runs'; $('view').innerHTML = ''; }
     window.FlowShell?.set(on || shell); // as telas novas usam as cores da moldura
-    if (on) { window.Home?.start(); window.Views?.refresh(); } // tela inicial, e o menu passa a contar pelas telas novas
+    if (on && window.Views) {
+      window.Views.addView('gates', 'Gates', 'Governança', ICONS.gate, { create: true });
+      window.Home?.start(); // tela inicial; precisa de Gates já no menu, por causa do link direto
+      if (window.Views.firstView() === 'gates') window.Views.setView('gates'); // link direto
+      window.Views.refresh(); // o menu passa a contar pelas telas novas
+    }
     if (on && runOpen && runs.get(selected)) renderDetail();
     return on;
   }
 
   // O modal das etapas usa os mesmos critérios já lidos pela tela.
   window.FlowStage?.attach({ acs: id => { const r = runs.get(id); if (r) loadAcs(r); return st.acs.get(id); }, reloadAcs: id => { st.acs.delete(id); const r = runs.get(id); if (r) loadAcs(r); } });
-  window.RunFlow = { render, enter, leave, probe, isOn: () => on, isAnswered: r => !!answeredOf(r), runHtml, decideHtml, gatesHtml };
+  window.RunFlow = { render, enter, leave, probe, isOn: () => on, isAnswered: r => !!answeredOf(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
   probe();
 })();

@@ -175,6 +175,9 @@
       slowest: by('median'), most: by('stops'), recent: [...inWindow].sort((a, b) => b.from - a.from) };
   }
 
+  // Run da prévia de Gates aberta pelo menu: a mais recente que está rodando ou esperando. null sem nenhuma.
+  const previewRun = runs => runs.filter(r => isWaiting(r) || (r.status === 'running' && !isDone(r))).sort((a, b) => (ms(b.updatedAt) || 0) - (ms(a.updatedAt) || 0))[0] || null;
+
   // Fila "Decidir": quem espera há mais tempo primeiro.
   function queue(runs, now = Date.now()) {
     return runs.filter(isWaiting).map(run => { const w = waitingNow(run, now); return { run, gate: w ? gateById(w.gate) : null, since: w?.from ?? stoppedSince(run) }; })
@@ -225,8 +228,10 @@
 
   // { stations: [{ node, label, state }], gates: [{ ...gate, state }], at, stopped }
   // estação: done | now | next | waiting (parou aqui) | skipped (Run Leve não roda)
-  // portão: passed | armed | stopped
+  // portão: passed | armed | stopped | skipped | declined (só o G-Merge: PR fechado sem merge)
+  // Sem run (null): o caminho que toda run faz, sem marca nenhuma.
   function trail(r) {
+    if (!r) return { stations: STATIONS.map((st, i) => ({ ...st, index: i, state: 'next' })), gates: GATES.map(g => ({ ...g, state: 'armed' })), at: 0, stopped: null, light: false };
     const s = stateOf(r), pr = prState(r), waiting = isWaiting(r);
     const stopped = waiting ? gateOfStatus(s.status) : pr === 'open' ? gateById('merge') : null;
     const cur = currentIndex(r);
@@ -250,7 +255,7 @@
       else if (stopped && between && g.after != null && g.after < stopped.after) state = 'passed';
       if (light && g.id === 'plan') state = 'skipped';
       // Merge só passou com o PR mesclado; run devolvida ao QA não tem PR.
-      if (g.id === 'merge' && state !== 'stopped') state = pr === 'merged' ? 'passed' : pr === 'handed_back' ? 'skipped' : 'armed';
+      if (g.id === 'merge' && state !== 'stopped') state = pr === 'merged' ? 'passed' : pr === 'handed_back' ? 'skipped' : pr === 'declined' ? 'declined' : 'armed';
       return { ...g, state };
     });
     // stopped sai da lista com o estado, como os outros portões: a tela Gates mostra os dois.
@@ -462,7 +467,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, qaWaiting, qaSince, asksYou, asks, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
+  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, qaWaiting, qaSince, asksYou, asks, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

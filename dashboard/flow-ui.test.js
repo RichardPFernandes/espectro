@@ -10,27 +10,36 @@ const vm = require('node:vm');
 const tick = () => new Promise(r => setImmediate(r));
 const min = m => new Date(Date.now() - m * 60000).toISOString();
 
-async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on', get = () => ({ acs: [] }) } = {}) {
+async function boot({ enabled = true, list = [], fail = () => null, watcher = 'on', get = () => ({ acs: [] }), firstView = 'runs' } = {}) {
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const streams = [], keys = [], calls = [], listeners = {}, classes = new Set();
+    const streams = [], keys = [], clicks = [], calls = [], listeners = {}, classes = new Set(), went = [], views = [];
+    // Itens do menu Opções, como o navegador os devolveria: foco e ordem.
+    const focused = { id: null };
+    const menuItems = () => [...detail.innerHTML.matchAll(/role="menuitem"[^>]*data-fl="(\w+)"/g)].map(m => (items[m[1]] ||= { dataset: { fl: m[1] }, focus() { ctx.document.activeElement = this; } }));
+    const items = {};
     // authNotes: campo da caixa de SQL (authorization.js), com o mesmo id em toda run.
     const authNotes = { id: 'authNotes', value: '', defaultValue: '' }, fields = [authNotes];
     const detail = {
-        innerHTML: '', scrollTop: 0, contains: () => false, querySelectorAll: sel => (sel.startsWith('.fl-sql') ? fields : []),
+        innerHTML: '', scrollTop: 0, contains: () => false, querySelectorAll: sel => (sel.startsWith('.fl-sql') ? fields : sel === '[role="menuitem"]' ? menuItems() : []),
         addEventListener: (type, fn) => { listeners[type] = fn; },
         querySelector: sel => (sel === '[data-fl="answer"]' ? { disabled: / data-fl="answer" disabled>/.test(detail.innerHTML) } : sel.startsWith('.fl') && detail.innerHTML ? { dataset: { task: (/data-task="([^"]*)"/.exec(detail.innerHTML) || [])[1] } } : null),
     };
-    const els = { authNotes, detail, sbWatcher: { dataset: { tone: watcher } } };
+    const els = { authNotes, detail, view: { scrollTop: 0 }, sbWatcher: { dataset: { tone: watcher } }, 'fl-menu-btn': { focus() { focused.id = 'fl-menu-btn'; } } };
     const ctx = {
         console, Date, Math, JSON, Map, Set, Promise, encodeURIComponent, setImmediate, queueMicrotask, esc,
-        setInterval: () => 0, requestAnimationFrame: () => 0, navigator: {}, location: { origin: '', pathname: '/' },
+        setInterval: () => 0, setTimeout: fn => fn(), requestAnimationFrame: () => 0, navigator: {}, location: { origin: '', pathname: '/' },
         MutationObserver: class { observe() {} }, EventSource: class { constructor() { streams.push(this); } addEventListener() {} close() { this.closed = true; } },
-        document: { body: { dataset: { view: 'runs' }, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } }, activeElement: null, querySelector: () => null, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); } },
+        document: { body: { dataset: { view: 'runs' }, classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } }, activeElement: null, querySelector: () => null, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); if (type === 'click') clicks.push(fn); },
+            createElement: () => ({ dataset: {}, innerHTML: '', contains: () => false, querySelector: () => null, querySelectorAll: () => [], addEventListener(type, fn) { this[type] = fn; } }) },
         fetch: async url => ({ ok: true, json: async () => ({ enabled }), text: async () => '', url }),
         $: id => els[id] || null, runs: new Map(list.map(r => [r.taskId, r])), selected: list[0]?.taskId, runOpen: false,
         isHidden: () => false, titleOf: r => ({ num: `#${r.taskId}`, text: r.title || 'Título' }), when: () => '24/12', fmtUsd: v => `US$ ${v}`,
         STATUS: { running: 'Em andamento' }, NODE_LABEL: {}, nearBottom: () => true,
-        renderStaleBanner() {}, renderDetail() {}, toast() {},
+        renderStaleBanner() {}, renderDetail() {}, toast: text => went.push(['toast', text]), backToList: () => went.push(['back']),
+        select: (id, { open } = {}) => { ctx.selected = id; if (open) ctx.RunFlow.render(ctx.runs.get(id)); },
+        // Como em views.js: trocar de visão fecha a run, e Gates avisa a tela.
+        Views: { firstView: () => firstView, addView: (...a) => views.push(a), refresh() {}, setView: v => { ctx.document.body.dataset.view = v; went.push(['view', v]); if (v !== 'runs') ctx.RunFlow.leave(); if (v === 'gates') ctx.RunFlow.enterGates(); } },
+        Compare: { open: ids => went.push(['compare', [...ids]]) },
         casBody: (id, extra) => JSON.stringify({ expected_state_version: 7, ...extra }),
         api: async (url, opts) => {
             if (!opts) return get(url);
@@ -46,9 +55,12 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
         vm.runInContext(fs.readFileSync(path.join(__dirname, 'public', f), 'utf8'), ctx, { filename: f });
     }
     await tick();
-    const click = data => { const b = { dataset: data }; listeners.click({ target: { closest: () => b } }); };
+    const click = (data, role = null) => { const b = { dataset: data, getAttribute: a => (a === 'role' ? role : null) }; listeners.click({ target: { closest: () => b } }); };
+    const gatesView = () => ctx.RunFlow.gatesView.render();
+    const gclick = data => { const b = { dataset: data }; gatesView().click({ target: { closest: () => b } }); };
+    const clickOutside = () => clicks.forEach(fn => fn({ target: { closest: () => null } }));
     const key = (k, over = {}) => { let stopped = false; keys[0]({ key: k, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...over }); return stopped; };
-    return { F: ctx.RunFlow, authNotes, calls, streams, key, detail, classes, click,
+    return { F: ctx.RunFlow, ctx, went, views, focused, gclick, clickOutside, gates: () => gatesView().innerHTML, active: () => ctx.document.activeElement?.dataset.fl, authNotes, calls, streams, key, detail, classes, click,
         open: (r, tab) => { ctx.RunFlow.enter(tab); return ctx.RunFlow.render(r); },
         note: value => listeners.input({ target: { id: 'fl-note', value } }),
         answer: async () => { click({ fl: 'answer' }); for (let i = 0; i < 6; i++) await tick(); } };
@@ -120,13 +132,224 @@ test('Watcher parado: a tela avisa que a resposta só vale quando ele voltar', a
     assert.match(t.detail.innerHTML, /O watcher está parado neste dashboard/);
 });
 
-test('Gates: mostra o valor de hoje e diz que ainda não muda por aqui', async () => {
+const HEAD = html => html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+
+test('AC-01 seletor com dois passos: Gates não é passo do fluxo na Run nem na Decisão', async () => {
+    const t = await boot({ list: [running, change] });
+    for (const [r, tab] of [[running, 'summary'], [change, 'chat']]) {
+        t.open(r, tab);
+        const html = t.detail.innerHTML, nav = html.slice(html.indexOf('class="fl-switch"'), html.indexOf('</nav>', html.indexOf('class="fl-switch"')));
+        assert.deepEqual([...nav.matchAll(/data-to="(\w+)"/g)].map(m => m[1]), ['run', 'decide']);
+        assert.doesNotMatch(html, /data-to="gates"|<\/kbd> gates</);
+    }
+});
+
+test('AC-02 menu Opções: abre, fecha com clique, Esc e clique fora; anda com as setas', async () => {
+    const t = await boot({ list: [running] });
+    t.open(running, 'summary');
+    const isOpen = () => /aria-expanded="true"/.test(HEAD(t.detail.innerHTML)) && /role="menu"/.test(t.detail.innerHTML);
+    assert.match(HEAD(t.detail.innerHTML), /aria-haspopup="menu" aria-expanded="false"/);
+    assert.equal(isOpen(), false);
+    t.click({ fl: 'menu' });
+    assert.equal(isOpen(), true);
+    assert.equal(t.active(), 'compare');
+    for (const [k, to] of [['ArrowDown', 'link'], ['End', 'gates'], ['ArrowDown', 'compare'], ['ArrowUp', 'gates'], ['Home', 'compare']]) { t.key(k); assert.equal(t.active(), to, k); }
+    // Os atalhos da tela esperam o menu fechar.
+    assert.equal(t.key('a'), true);
+    assert.equal(isOpen(), true);
+    assert.equal(t.key('Escape'), true);
+    assert.equal(isOpen(), false);
+    assert.equal(t.focused.id, 'fl-menu-btn');
+    assert.deepEqual(t.went, []); // Esc não voltou à lista
+    t.key('Escape');
+    assert.deepEqual(t.went, [['back']]);
+    t.click({ fl: 'menu' }); t.click({ fl: 'menu' });
+    assert.equal(isOpen(), false);
+    t.click({ fl: 'menu' }); t.clickOutside();
+    assert.equal(isOpen(), false);
+    t.click({ fl: 'menu' });
+    assert.equal(t.key('Tab'), false); // o Tab segue o caminho normal, com o menu fechado
+    assert.equal(isOpen(), false);
+});
+
+test('AC-03 cabeçalho só com Opções na Run, e Ver a run na Decisão; o resto fica no menu e age igual', async () => {
+    const t = await boot({ list: [running, change] });
+    const acts = html => [...HEAD(html).slice(HEAD(html).indexOf('fl-actions')).matchAll(/data-fl="(\w+)"/g)].map(m => m[1]);
+    t.open(change, 'chat');
+    assert.deepEqual(acts(t.detail.innerHTML), ['go', 'menu']);
+    t.open(running, 'summary');
+    assert.deepEqual(acts(t.detail.innerHTML), ['menu']);
+    t.click({ fl: 'menu' });
+    assert.deepEqual(acts(t.detail.innerHTML), ['menu', 'compare', 'link', 'classic', 'gates']);
+    assert.match(t.detail.innerHTML, /Esta run<[\s\S]*Ver mais<[\s\S]*Configurar</);
+    let copied = '';
+    t.ctx.navigator.clipboard = { writeText: async text => { copied = text; } };
+    t.click({ fl: 'link' }, 'menuitem');
+    await tick();
+    assert.equal(copied, '/#run/4120');
+    assert.deepEqual(t.went, [['toast', 'Link copiado.']]);
+    assert.doesNotMatch(t.detail.innerHTML, /role="menu"/); // escolher fecha
+    t.click({ fl: 'menu' }); t.click({ fl: 'classic' }, 'menuitem');
+    assert.equal(t.F.render(running), false);
+});
+
+test('AC-04 comparar abre com a run atual em A e o B por escolher', async () => {
+    const t = await boot({ list: [running] });
+    t.open(running, 'summary');
+    t.click({ fl: 'compare' }, 'menuitem');
+    assert.deepEqual(t.went, [['compare', ['4120', '']]]);
+    // O modo Comparar de verdade: o lado vazio não passa à frente, e o par da lista continua em ordem de começo.
+    const root = { addEventListener() {}, querySelector: () => null, contains: () => false, innerHTML: '' };
+    const ctx = { document: { createElement: () => root, querySelector: () => null, addEventListener() {}, activeElement: null }, esc: String, STATUS: {}, NODES: [], when: () => '', titleOf: r => ({ num: `#${r.taskId}`, text: 'x' }),
+        runs: new Map([['novo', { taskId: 'novo', updatedAt: min(1) }], ['velho', { taskId: 'velho', updatedAt: min(9) }]]), api: () => new Promise(() => {}), Views: { current: () => 'comparar', refresh() {}, setView() {} } };
+    ctx.window = ctx; vm.createContext(ctx);
+    for (const f of ['compare-model.js', 'compare.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, 'public', f), 'utf8'), ctx);
+    const picked = () => [...ctx.Compare.html().matchAll(/<option value="([^"]*)" selected>/g)].map(m => m[1]);
+    ctx.Compare.open(['novo', '']);
+    assert.deepEqual(picked(), ['novo', '']);
+    assert.match(ctx.Compare.html(), /Escolha o Run B para comparar/);
+    ctx.Compare.open(['novo', 'velho']);
+    assert.deepEqual(picked(), ['velho', 'novo']);
+});
+
+test('AC-05 Ajustar gates e G abrem Gates com a volta e a prévia da run; voltar leva à tela de origem', async () => {
+    for (const [r, tab, screen] of [[running, 'summary', 'run'], [change, 'chat', 'decide']]) {
+        for (const how of ['menu', 'g', 'menu+g']) {
+            const t = await boot({ list: [running, change] });
+            t.ctx.selected = r.taskId;
+            t.open(r, tab);
+            if (how !== 'g') t.click({ fl: 'menu' });
+            if (how === 'menu') t.click({ fl: 'gates' }, 'menuitem'); else assert.equal(t.key('g'), true);
+            assert.deepEqual(t.went, [['view', 'gates']], how);
+            assert.match(t.gates(), new RegExp(`Voltar à run[\\s\\S]*Vindo da <b class="mono">#${r.taskId}<`));
+            assert.match(t.gates(), new RegExp(`Prévia com a run de onde você veio</span><b class="mono">#${r.taskId}<`));
+            if (how === 'g') t.key('Escape'); else t.gclick({ fl: 'gback' });
+            assert.match(t.detail.innerHTML, new RegExp(`data-screen="${screen}" data-task="${r.taskId}"`), `${how} ${screen}`);
+            assert.equal(t.ctx.document.body.dataset.view, 'runs');
+        }
+    }
+});
+
+test('AC-06 pelo menu lateral: sem volta, prévia da run mais recente que roda ou espera; sem nenhuma, sem marcas', async () => {
+    const done = { ...running, taskId: '4999', status: 'committed', kind: 'completed', node: 'commit', updatedAt: min(0), state: { status: 'fully_merged', history: [], events: [] } };
+    const t = await boot({ list: [{ ...running, updatedAt: min(5) }, { ...change, updatedAt: min(2) }, done] });
+    assert.deepEqual([t.views[0].slice(0, 3), t.views[0][4].create], [['gates', 'Gates', 'Governança'], true]);
+    t.ctx.Views.setView('gates');
+    assert.doesNotMatch(t.gates(), /Voltar à run/);
+    assert.match(t.gates(), /Prévia com a run mais recente<\/span><b class="mono">#4100</);
+    assert.match(t.gates(), /Nesta run: parou aqui/);
+    assert.equal(t.key('Escape'), false);
+    // Depois de vir de uma run, o menu lateral abre de novo sem a barra.
+    t.F.enter('summary'); t.ctx.document.body.dataset.view = 'runs'; t.F.render(running); t.key('g');
+    assert.match(t.gates(), /Voltar à run/);
+    t.ctx.Views.setView('gates');
+    assert.doesNotMatch(t.gates(), /Voltar à run/);
+    for (const list of [[], [done]]) {
+        const e = await boot({ list });
+        e.ctx.Views.setView('gates');
+        assert.match(e.gates(), /Nenhuma run rodando ou esperando agora/);
+        assert.doesNotMatch(e.gates(), /undefined|Nesta run|<li class="(done|now|waiting)"|class="fl-gate (passed|stopped)"/);
+        for (const gate of ['plan', 'build', 'churn', 'merge']) { e.gclick({ fl: 'gate', gate }); assert.doesNotMatch(e.gates(), /undefined|Nesta run/); }
+    }
+});
+
+test('AC-07 Gates abre em Configurar; Histórico tem os 4 indicadores, o tempo por gate e as paradas, com as contas de M.yourTime', async () => {
+    const past = { ...running, taskId: '4500', state: { ...running.state, events: [{ ts: min(60), type: 'plan_escalation' }, { ts: min(48), type: 'node_start' }] } };
+    const t = await boot({ list: [running, change, past] });
+    t.ctx.Views.setView('gates');
+    assert.match(t.gates(), /id="fl-g-config" aria-selected="true"/);
+    assert.match(t.gates(), /Quando[\s\S]*Valor[\s\S]*Então[\s\S]*Escopo[\s\S]*Todas as runs deste Espectro/);
+    assert.match(t.gates(), /O Espectro ainda não lê gates editados nesta tela/);
+    assert.doesNotMatch(t.gates(), /Seu tempo por gate|fl-kpi/);
+    t.gclick({ fl: 'gtab', tab: 'history' });
+    const html = t.gates(), M = t.ctx.FlowModel, time = M.yourTime([running, change, past]);
+    assert.match(html, /id="fl-g-history" aria-selected="true"/);
+    assert.equal(html.match(/class="fl-kpi"/g).length, 4);
+    assert.match(html, new RegExp(`Runs esperaram você em 7 dias</span><b class="num wait">${M.dur(time.total)}<`));
+    assert.equal(M.dur(time.total), '16 min');
+    assert.match(html, /Gate mais lento<\/span><b class="num wait">G-Plano<\/b><small>você leva 12 min/);
+    assert.match(html, /Parada agora<\/span><b class="num wait">#4100<\/b><small>G-SpecChange há 4 min/);
+    assert.match(html, /Seu tempo por gate[\s\S]*data-gate="plan">G-Plano[\s\S]*?12 min<\/td><td class="num">12 min[\s\S]*Últimas paradas[\s\S]*#4100[\s\S]*#4500/);
+    assert.doesNotMatch(html, /Todas as runs deste Espectro/);
+    t.gclick({ fl: 'open', id: '4500' });
+    assert.match(t.detail.innerHTML, /data-screen="run" data-task="4500"/);
+});
+
+test('Gates com Run Leve na prévia: o caminho mostra também o gate que ela pula; as setas trocam de aba ao chegar', async () => {
+    const light = { ...running, state: { ...running.state, light: { started_at: min(9) } } };
+    const t = await boot({ list: [light] });
+    t.open(light, 'summary');
+    assert.doesNotMatch(t.detail.innerHTML, /data-gate="plan"/);
+    t.key('g');
+    t.gclick({ fl: 'gate', gate: 'plan' });
+    assert.match(t.gates(), /class="fl-gate skipped" data-fl="gate" data-gate="plan" aria-pressed="true"/);
+    assert.match(t.gates(), /Nesta run: não roda\./);
+    assert.equal(t.key('ArrowRight'), true);
+    assert.match(t.gates(), /id="fl-g-history" aria-selected="true"/);
+});
+
+test('AC-08 losango na trilha da Run abre Configurar com esse gate escolhido e a volta', async () => {
     const t = await boot({ list: [running, change] });
     t.open(running, 'summary');
-    const html = t.F.gatesHtml(running);
-    assert.match(html, /O Espectro ainda não lê gates editados nesta tela/);
-    assert.match(html, /Seu tempo por gate/);
-    assert.match(html, /há 4 min/);
+    assert.match(t.detail.innerHTML, /data-fl="gate" data-gate="merge"/);
+    t.click({ fl: 'gate', gate: 'merge' });
+    assert.match(t.gates(), /Voltar à run/);
+    assert.match(t.gates(), /id="fl-g-config" aria-selected="true"/);
+    assert.match(t.gates(), /data-gate="merge" aria-pressed="true"/);
+    assert.equal(t.gates().match(/aria-pressed="true"/g).length, 1);
+    assert.match(t.gates(), /id="fl-gate-h"><span class="mono fl-dim">G-Merge</);
+});
+
+test('AC-09 desligada, Gates não entra no menu nem abre por link direto ou por ter sido a última tela', async () => {
+    const off = await boot({ enabled: false, list: [running], firstView: 'gates' });
+    assert.deepEqual([off.views, off.went], [[], []]);
+    const direct = await boot({ list: [running], firstView: 'gates' });
+    assert.deepEqual(direct.went, [['view', 'gates']]);
+});
+
+test('Gates com o PR recusado: o G-Merge diz isso, e não que ainda está armado', async () => {
+    const r = { ...running, status: 'committed', kind: 'has_pr', node: 'commit', state: { status: 'committed', history: ['fetch_ticket', 'plan'], events: [], pull_request: { app: { url: 'https://x/pull/7', status: 'DECLINED' } } } };
+    const t = await boot({ list: [r] });
+    t.open(r, 'summary'); t.key('g');
+    assert.match(t.gates(), /id="fl-gate-h"><span class="mono fl-dim">G-Merge</);
+    assert.match(t.gates(), /Nesta run: PR recusado\./);
+    assert.doesNotMatch(t.gates(), /Nesta run: armado/);
+    t.gclick({ fl: 'gtab', tab: 'history' });
+    assert.match(t.gates(), /O G-Merge fica de fora/);
+});
+
+test('Gates antes de as runs chegarem: avisa que carrega, sem dizer que não há nenhuma', async () => {
+    const t = await boot({ list: [] });
+    t.ctx.lastRunsHash = '';
+    t.ctx.Views.setView('gates');
+    for (const tab of ['config', 'history']) { t.gclick({ fl: 'gtab', tab }); assert.match(t.gates(), /Carregando as runs…/); assert.doesNotMatch(t.gates(), /Nenhuma run|nenhuma parada/); }
+    t.ctx.lastRunsHash = '[]';
+    t.gclick({ fl: 'gtab', tab: 'config' });
+    assert.match(t.gates(), /Nenhuma run rodando ou esperando/);
+});
+
+test('recarregar em Gates: avisa até o servidor responder; com a flag desligada, volta para Runs', async () => {
+    const seen = async enabled => {
+        const t = await boot({ enabled, list: [running], firstView: 'gates' });
+        t.ctx.document.body.dataset.view = 'runs';
+        const wait = t.F.probe();
+        const during = [t.ctx.document.body.dataset.view, t.ctx.$('view').innerHTML];
+        await wait;
+        return [during, t.ctx.document.body.dataset.view];
+    };
+    const on = await seen(true), off = await seen(false);
+    for (const [during] of [on, off]) { assert.equal(during[0], 'gates'); assert.match(during[1], /role="status">Carregando Gates…/); }
+    assert.deepEqual([on[1], off[1]], ['gates', 'runs']);
+});
+
+test('Detalhe completo: o foco vai para o botão que volta à tela nova', async () => {
+    const t = await boot({ list: [running] });
+    t.open(running, 'summary');
+    const back = { focus() { t.focused.id = 'modern'; }, insertAdjacentHTML() {} }, find = t.detail.querySelector;
+    t.detail.querySelector = sel => (sel === '[data-fl="modern"]' ? back : find(sel));
+    t.click({ fl: 'classic' });
+    await tick();
+    assert.equal(t.focused.id, 'modern');
 });
 
 test('index.html: as telas novas entram antes do detalhe antigo e fecham com a run', () => {
@@ -173,8 +396,7 @@ test('atalhos só agem com a tela aberta: G abre os gates e o detalhe antigo nã
     assert.equal(t.key('g'), false);
     t.open(running, 'summary');
     assert.equal(t.key('g'), true);
-    t.F.render(running);
-    assert.match(t.detail.innerHTML, /data-screen="gates"/);
+    assert.deepEqual(t.went, [['view', 'gates']]);
     assert.equal(t.key('k', { ctrlKey: true }), false); // ⌘K continua com a busca
 });
 
@@ -214,10 +436,10 @@ test('Gates: o gate em que a run parou abre com o estado dele, em toda parada e 
     for (const r of [...waiting, ...finished]) {
         const t = await boot({ list: [r] });
         t.open(r, 'summary');
-        t.click({ fl: 'gate', gate: '' }); // tela Gates sem gate escolhido
+        t.key('g'); // tela Gates sem gate escolhido
         for (const gate of [null, 'spec', 'plan', 'build', 'spec-change', 'churn', 'drift', 'sql', 'agent', 'session', 'merge']) {
-            if (gate) t.click({ fl: 'gate', gate });
-            const html = t.F.gatesHtml(r);
+            if (gate) t.gclick({ fl: 'gate', gate });
+            const html = t.gates();
             assert.doesNotMatch(html, /undefined/, `${r.taskId} · ${gate || 'ao abrir'}`);
             if (!gate && (waiting.includes(r) || r.taskId === 'pr-aberto')) assert.match(html, /Nesta run: parou aqui/, r.taskId);
         }
@@ -350,4 +572,15 @@ test('recusa do QA: se a rota falhar, a pergunta continua aberta e repetir usa a
     await t.answer();
     assert.equal(t.calls[0][1].operation_id, t.calls[1][1].operation_id);
     assert.equal(t.F.isAnswered(rejected), true);
+});
+
+test('Run com PR fechado sem merge: topo, resumo e trilha dizem a mesma coisa', async () => {
+    const r = { ...running, status: 'committed', kind: 'has_pr', node: 'commit', pr_url: 'https://x/pull/7', state: { status: 'committed', history: ['fetch_ticket', 'plan'], events: [], pull_request: { app: { url: 'https://x/pull/7', status: 'DECLINED' } } } };
+    const t = await boot({ list: [r] });
+    t.open(r, 'summary');
+    const html = t.detail.innerHTML;
+    assert.match(html, /<span class="fl-chip wait"><i aria-hidden="true"><\/i>PR recusado/);
+    assert.match(html, /nenhum<\/b><small>o PR foi fechado sem merge/);
+    assert.match(html, /O PR foi fechado sem merge e a run está parada/);
+    assert.doesNotMatch(html, /o caminho terminou|PR esperando você|espera o seu merge/);
 });

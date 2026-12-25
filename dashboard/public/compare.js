@@ -40,7 +40,7 @@
 
   // Botão "Comparar" da lista: abre a visão já com o par, A = o que começou antes.
   function open(ids) {
-    setPair(ids, { sort: true });
+    setPair(ids, { sort: ids.every(Boolean) }); // com um lado vazio (menu Opções da run), o outro fica em A
     window.Views?.setView('comparar');
   }
 
@@ -220,7 +220,7 @@
         <p>O que mudou entre dois runs: spec, provider, modelos, o caminho pelo pipeline, custo e evidências. A primeira diferença aparece marcada. Nada aqui altera os runs.</p>
       </div>
       <section class="cmp-runs" aria-label="Runs comparados">${picker('A', a, b, d?.facts?.a)}${picker('B', b, a, d?.facts?.b)}</section>`;
-    if (!both()) return `${intro}<p class="cmp-status" role="status">Escolha o Run A e o Run B para comparar.</p>`;
+    if (!both()) return `${intro}<p class="cmp-status" role="status">Escolha o Run ${a ? 'B' : b ? 'A' : 'A e o Run B'} para comparar.</p>`;
     if (cmp.loading) return `${intro}<p class="cmp-status" role="status">Comparando…</p>`;
     if (cmp.error) return `${intro}<p class="cmp-error" role="alert"><span aria-hidden="true">✕</span> Não deu para comparar: ${esc(cmp.error)}</p>`;
     const ra = runs.get(a), rb = runs.get(b);

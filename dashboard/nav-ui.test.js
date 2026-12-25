@@ -233,3 +233,43 @@ test('sem a flag, nada de Início: a carga e o menu seguem iguais', () => {
     assert.equal(ui.context.window.Views.current(), 'redmine');
     assert.doesNotMatch(ui.tabs(), /data-view="inicio"/);
 });
+
+test('addView com create: o grupo novo entra no fim do menu, com nome também na moldura nova', () => {
+    const ui = boot();
+    const V = ui.context.window.Views;
+    ui.setView('runs');
+    assert.ok(!/Governança/.test(ui.tabs()));
+    V.addView('gates', 'Gates', 'Governança', 'M0 0', { create: true });
+    assert.match(ui.group('Governança'), /data-view="gates"[\s\S]*Gates/);
+    assert.ok(ui.tabs().indexOf('data-nav-group="Governança"') > ui.tabs().indexOf('data-nav-group="Plataforma"'));
+    assert.ok(!/fl-nav-h/.test(ui.tabs()));
+    ui.context.window.FlowShell = { isOn: () => true, navHtml: () => '', waiting: () => 0, paintStatus() {} };
+    let entered = 0;
+    ui.context.window.RunFlow = { enterGates: () => { entered++; }, gatesView: { render: () => element('gates') } };
+    ui.setView('gates');
+    assert.match(ui.tabs(), /<p class="fl-nav-h" aria-hidden="true">Governança<\/p>/);
+    assert.match(ui.group('Governança'), /data-view="gates" aria-selected="true"/);
+    assert.equal(entered, 1);
+});
+
+test('sair da run para outra tela redesenha o detalhe: a run não sobra ao lado da lista (só nas telas novas)', () => {
+    for (const isOn of [true, false]) {
+        const ui = boot();
+        let drawn = 0;
+        ui.context.document.body.classList = { remove() {} };
+        Object.assign(ui.context, { runOpen: true, renderDetail: () => { drawn++; } });
+        ui.context.window.RunFlow = { isOn: () => isOn, leave() {} };
+        ui.setView('prs');
+        assert.deepEqual([ui.context.runOpen, drawn], [false, isOn ? 1 : 0]);
+    }
+});
+
+test('firstView: link direto ou última visão, até a pessoa trocar de tela', () => {
+    const first = opts => boot(opts).context.window.Views.firstView();
+    assert.equal(first({ hash: '#gates', prefs: { view: 'prs' } }), 'gates');
+    assert.equal(first({ prefs: { view: 'gates' } }), 'gates');
+    assert.equal(first({ hash: '#run/4120', prefs: { view: 'gates' } }), 'run/4120');
+    const ui = boot({ hash: '#gates' });
+    ui.setView('prs');
+    assert.equal(ui.context.window.Views.firstView(), null);
+});
