@@ -16,6 +16,12 @@ const SPEC = `# Filtro de pedidos por status
 ## Restrições
 - Não alterar o contrato do endpoint de clientes
 `;
+// Critério como a empresa escreve: título e Dado/Quando/Então na mesma linha.
+const LONG_SPEC = `# Conferir o IMEI na recuperação de cadastro
+
+## Critérios de Aceite
+${['Título agrupado com IMEI duplicado mostra aviso', 'Título sem IMEI segue sem aviso', 'Aviso some depois da correção', 'Relatório lista os títulos corrigidos'].map((t, i) => `- [ ] AC-0${i + 1}: ${t} - Dado que o operador abriu a recuperação de cadastro de um título agrupado com mais de um aparelho e que o sistema já consultou o cadastro externo, Quando ele confirmar os dados do primeiro aparelho e o IMEI informado for igual ao de outro item do mesmo título, Então a tela deve mostrar o aviso ao lado do campo e manter o botão de salvar desligado até a correção`).join('\n')}
+`;
 const PLAN = `# Plano
 
 ## Plano de execução
@@ -136,6 +142,29 @@ function writeRuns(repo, base = Date.now() - 95 * 60000) {
   save('4303-comecou', { status: 'running', node: 'fetch_ticket', node_started_at: at(89), history: [], events: [ev('node_start', 'fetch_ticket', 89)] });
   // A Implementação parou para perguntar sobre uma regra.
   save('4304-regra', { status: 'spec-change-pending-approval', node: 'implement', history: ['fetch_ticket', 'plan'], events: [ev('node_start', 'implement', 10)], spec_change_pending: { id: 'SC-1', timestamp: at(30), posted_at: at(30), ac_affected: ['AC-02'], proposed_behavior: 'O período vale mais que o status', previous_behavior: 'Os dois somam', rationale: 'A API não aceita os dois' } });
+  // Run de sete dias, com o que apareceu numa run de verdade: sessão marcada como falha que abriu PR, PR recusado,
+  // spec sem changelog, tentativa sem custo, critério e caminho longos.
+  const D = 1440, week = m => m - 7 * D, w = (type, node, day, m, detail) => ev(type, node, week(day * D + m), detail);
+  const pr = (repo, id, status, day, m) => ({ url: `https://bitbucket.org/time/${repo}/pull-requests/${id}`, id, status, opened_at: at(week(day * D + m)) });
+  const report = n => `reports/junit/${'recuperacao-cadastro-titulo-agrupado/'.repeat(3)}TEST-br.com.exemplo.RecuperacaoCadastroImei${n}Test.xml`;
+  fs.writeFileSync(path.join(spec, '4305-spec.md'), LONG_SPEC);
+  const long = save('4305-semana', {
+    status: 'committed', node: 'commit', history: ['fetch_ticket', 'plan', 'implement', 'review', 'test', 'verify', 'commit'], started_at: at(week(0)), risk_level: 'high', risk_reason: 'mexe no cadastro',
+    spec: { version: 2, last_change: { from_version: 1 } }, planScore: 100, planScoreThreshold: 60, planSignature: planScorer.planSignature(PLAN), planAttempts: 0, planFeedback: [],
+    events: [w('spec_version_init', 'fetch_ticket', 0, 2, 'spec memory/spec/4305-spec.md v1 · hash abc (sections) — rascunho até o /plan selar'), w('node_start', 'plan', 0, 3), w('node_end', 'plan', 1, 20), w('spec_version_bumped', 'implement', 1, 60, 'spec v1 → v2 (SC-1 aprovada; AC-04 novo) · hash def'),
+      w('node_start', 'verify', 2, 0), w('node_end', 'verify', 2, 20), w('node_start', 'commit', 2, 30), w('node_start', 'verify', 5, 0), w('node_end', 'verify', 5, 10), w('node_start', 'commit', 5, 20), w('node_start', 'commit', 6, 600)],
+    pull_request: { back: { ...pr('back', 13, 'DECLINED', 6, 100), previous: [pr('back', 11, 'MERGED', 2, 40), pr('back', 12, 'MERGED', 5, 30)] }, front: { ...pr('front', 9, 'DECLINED', 6, 101), previous: [pr('front', 8, 'MERGED', 2, 41)] } },
+    cost_tracking: { totals: { cost_usd: 5, duration_ms: 90 * 60000 }, nodes: { test: cost(1.2, 20) } },
+  }, { 'plan.md': PLAN.replace('Aceitar o status', 'Aceitar o `status` em `filter()`'), 'acceptance-evidence.json': {
+    generated_at: at(week(5 * D)), validity: { status: 'VALID' }, verification: { verdict: 'PASS', verified_at: at(week(5 * D + 10)), results: Object.fromEntries([1, 2, 3, 4].map(n => [`AC-0${n}`, { verdict: 'PASS', problems: [] }])) },
+    coverage: Object.fromEntries([1, 2, 3, 4].map(n => [`AC-0${n}`, { status: 'PASS', evidence: [{ type: 'automated-test', test: `RecuperacaoCadastroImei${n}Test.deveMostrarAvisoQuandoImeiDuplicado`, artifact: report(n), result: 'PASS' }] }])),
+  } });
+  const talk = (node, day, m, min, text, over = {}) => session(long, '4305-semana', node, week(day * D + m), week(day * D + m + min), [['user', `# /${node} 4305-semana`], ['Write', { file_path: `/home/dev/repo/.claude/worktrees/4305/memory/${node === 'implement' ? 'spec/4305-spec.md' : 'runs/4305-semana/x.md'}`, content: 'x\n' }, 'The file has been updated'], ['assistant', text]], over);
+  talk('plan', 0, 3, 5, 'A sessão caiu no meio.', { status: 'failed', usage: use(100, 10, 0, 0.1) }); talk('plan', 1, 0, 20, 'Plano pronto.', { usage: use(100, 10, 0, 0.5) });
+  talk('implement', 1, 30, 20, 'Spec ajustada.', { usage: use(100, 10, 0, 0.5) });
+  talk('test', 1, 60, 10, 'Testes escritos.'); talk('test', 1, 80, 10, 'Os testes passaram.', { usage: use(100, 10, 0, 1.2) });
+  talk('verify', 2, 0, 20, 'Tudo provado.'); talk('verify', 5, 0, 10, 'Tudo provado.');
+  talk('commit', 2, 30, 15, 'PR aberto.', { status: 'failed', usage: use(100, 10, 0, 0.2) }); talk('commit', 5, 20, 15, 'PR aberto.', { status: 'failed', usage: use(100, 10, 0, 0.2) }); talk('commit', 6, 600, 5, "You've hit your session limit", { status: 'failed', usage: use(100, 10, 0, 0.2) });
   return { runs, at };
 }
 

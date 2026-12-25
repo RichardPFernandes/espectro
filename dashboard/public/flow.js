@@ -75,7 +75,7 @@
 
   function stationLine(r, s) {
     if (s.state === 'skipped') return 'fora da Run Leve';
-    if (s.state === 'waiting') return s.node === 'commit' ? 'PR esperando você' : 'esperando você';
+    if (s.state === 'waiting') return s.node === 'commit' ? (M.prState(r) === 'declined' ? 'PR recusado' : 'PR esperando você') : 'esperando você';
     if (s.state === 'now') { const c = NodeClock.clock(r.state || {}); return c ? `há ${M.dur(c.elapsedMs)}` : 'começa no próximo ciclo'; }
     return s.state === 'done' ? spentOf(r, s.node) : '';
   }
@@ -115,6 +115,7 @@
     const pr = M.prState(r);
     if (pr === 'merged') return 'Terminou: o PR já entrou.';
     if (pr === 'open') return 'O trabalho dos agentes terminou. O PR está aberto e espera o seu merge.';
+    if (pr === 'declined') return 'O PR foi fechado sem merge e a run está parada.';
     if (pr === 'handed_back') return 'O ticket voltou para o QA sem mudança de código.';
     if (r.status === 'committed') return 'O trabalho dos agentes terminou.';
     if (M.isWaiting(r)) return `A run parou em ${label} e espera você.`;
@@ -290,7 +291,7 @@
     const shown = t.stations.filter(x => x.state !== 'skipped');
     const at = Math.max(0, shown.findIndex(x => x.index === t.at));
     const from = Math.max(0, Math.min(at - 1, shown.length - 4));
-    const word = { done: 'Terminou', now: s.status === 'running' ? 'Trabalhando' : 'Na vez', waiting: 'Esperando você', next: 'Depois' };
+    const word = { done: 'Terminou', now: s.status === 'running' ? 'Trabalhando' : 'Na vez', waiting: M.prState(r) === 'declined' ? 'PR recusado' : 'Esperando você', next: 'Depois' };
     return `<section class="fl-crew" aria-labelledby="fl-crew-h"><h2 id="fl-crew-h">Quem está nesta run<small>cada etapa é um agente novo</small></h2><div>${shown.slice(from, from + 4).map(x => {
       const cost = s.cost_tracking?.nodes?.[x.node], models = (cost?.models || []).join(', ');
       const note = [...(s.agent_log || [])].reverse().find(a => a?.note && (a.nodes || []).includes(x.node))?.note;
