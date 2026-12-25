@@ -54,12 +54,13 @@
 
   // ------------------------------------------------------------------ HTML
   const flat = () => st.found.groups.flatMap(g => [...g.items, ...(g.left ? [{ key: `more:${g.key}`, more: g }] : [])]);
-  const idOf = key => `bs-o-${flat().findIndex(x => x.key === key)}`;
+  let at = new Map(); // posição de cada item na lista, refeita a cada desenho
+  const idOf = key => `bs-o-${at.get(key)}`;
   const dot = x => (x.tone ? `<i class="${x.tone}" aria-hidden="true"></i>` : '');
   function optionHtml(x) {
-    const at = `role="option" id="${idOf(x.key)}" data-key="${esc(x.key)}" aria-selected="${x.key === st.sel}"`;
-    if (x.more) return `<div class="bs-more" ${at}>Ver mais ${x.more.left} em ${esc(x.more.title)}</div>`;
-    return `<div class="bs-item" ${at}>${icon(x.kind)}<span class="bs-main"><span class="bs-name">${x.num ? `<span class="mono">${esc(x.num)}</span>` : ''}${esc(x.title)}</span><span class="bs-sub">${esc(x.sub)}</span></span><span class="bs-state">${dot(x)}${esc(x.state)}</span></div>`;
+    const own = `role="option" id="${idOf(x.key)}" data-key="${esc(x.key)}" aria-selected="false"`; // mark() acende o escolhido
+    if (x.more) return `<div class="bs-more" ${own}>Ver mais ${x.more.left} em ${esc(x.more.title)}</div>`;
+    return `<div class="bs-item" ${own}>${icon(x.kind)}<span class="bs-main"><span class="bs-name">${x.num ? `<span class="mono">${esc(x.num)}</span>` : ''}${esc(x.title)}</span><span class="bs-sub">${esc(x.sub)}</span></span><span class="bs-state">${dot(x)}${esc(x.state)}</span></div>`;
   }
   function listHtml() {
     const f = st.found;
@@ -87,9 +88,10 @@
 
   // `keep`: a lista mudou sozinha; o item escolhido e a rolagem ficam. Sem ele, a escolha volta ao primeiro.
   function paint(keep) {
-    const before = keep ? flat().findIndex(x => x.key === st.sel) : -1;
-    st.found = B.search(st.items, { text: st.text, filter: st.filter, recent: prefs.recent, open: st.open });
+    const before = keep && st.found ? flat().findIndex(x => x.key === st.sel) : -1;
+    st.found = B.search(st.items, { text: st.text, filter: st.filter, recent: prefs.recent, open: st.open, keep: keep ? st.sel : null });
     const now = flat();
+    at = new Map(now.map((x, i) => [x.key, i]));
     if (!keep || !now.some(x => x.key === st.sel)) st.sel = now[Math.max(0, Math.min(before, now.length - 1))]?.key ?? null;
     draw();
     if (!keep) el('list').scrollTop = 0;
@@ -102,17 +104,27 @@
       st.html[part] = next; box.innerHTML = next; box.scrollTop = top;
       if (had) ([...box.querySelectorAll('button')].find(b => b.dataset.filter === had.filter && b.dataset.bs === had.bs) || el('q')).focus({ preventScroll: true });
     }
-    const q = el('q');
+    mark();
+  }
+  // Só o escolhido muda de aparência: a lista não é refeita a cada seta.
+  function mark() {
+    const q = el('q'), id = st.sel ? idOf(st.sel) : null;
+    if (st.lit && st.lit !== id) el(st.lit.slice(3))?.setAttribute('aria-selected', 'false');
+    if (id) el(id.slice(3)).setAttribute('aria-selected', 'true');
+    st.lit = id;
     if (st.sel) q.setAttribute('aria-activedescendant', idOf(st.sel)); else q.removeAttribute('aria-activedescendant');
   }
   function choose(key, scroll) {
     st.sel = key; draw();
     if (!scroll) return;
-    const row = el('list').querySelector('[aria-selected="true"]');
+    const row = el(idOf(key).slice(3));
     // No primeiro item, o título do grupo também aparece.
     if (flat()[0]?.key === key) el('list').scrollTop = 0; else row?.scrollIntoView({ block: 'nearest' });
   }
-  function changed() { if (isOpen()) { collect(); paint(true); } }
+  // Entre apertar e soltar o mouse a lista não muda, para o clique não se perder.
+  let held = false, late = false;
+  function changed() { if (!isOpen()) return; if (held) { late = true; return; } collect(); paint(true); }
+  function release() { held = false; if (late) { late = false; setTimeout(changed); } }
 
   // ------------------------------------------------------------------ abrir e fechar
   function build() {
@@ -127,15 +139,22 @@
     document.body.appendChild(layer);
     el('q').addEventListener('input', e => { st.text = e.target.value; st.open.clear(); paint(); });
     layer.addEventListener('click', onClick);
+    // O foco fica no campo: clicar em texto ou em título de grupo não desliga o teclado.
+    layer.addEventListener('mousedown', e => { held = true; if (e.target !== el('q')) e.preventDefault(); });
+    for (const t of ['mouseup', 'blur']) window.addEventListener(t, release);
     layer.addEventListener('mousemove', e => { const o = e.target.closest('[role="option"]'); if (o && o.dataset.key !== st.sel) choose(o.dataset.key); });
   }
   // Janela por cima da tela: a busca não abre atrás dela.
-  const covered = () => [...document.querySelectorAll('.overlay, .log-drawer.open, [aria-modal="true"]:not(.bs)')].some(x => x.checkVisibility());
+  const covered = () => [...document.querySelectorAll('.overlay, dialog[open], .log-drawer.open, [aria-modal="true"]:not(.bs)')].some(x => x.checkVisibility());
+  // O mesmo botão depois de a tela se redesenhar: mesma tag, mesmos `data-*` (a dica muda com o tempo e não conta).
+  const marks = x => JSON.stringify(Object.entries(x.dataset || {}).filter(([k]) => k !== 'tip'));
+  const twins = (tag, own) => [...document.querySelectorAll(tag)].filter(x => marks(x) === own);
   function open() {
     if (isOpen() || covered()) return;
     const act = document.activeElement;
-    from = { el: act, id: act?.id, key: act?.dataset?.key };
-    Object.assign(st, { text: '', filter: 'all', sel: null, html: {} }); st.open.clear();
+    const own = act ? marks(act) : '[]';
+    from = { el: act, id: act?.id, tag: own === '[]' ? null : act.tagName, own, nth: own === '[]' ? 0 : twins(act.tagName, own).indexOf(act) };
+    Object.assign(st, { text: '', filter: 'all', sel: null, html: {}, found: null, lit: null }); st.open.clear();
     layer.hidden = false; el('q').value = '';
     collect(); paint(); el('q').focus();
     loadGraph();
@@ -143,24 +162,25 @@
   // Sem `leave`, o foco volta para onde estava, mesmo que a tela tenha se redesenhado enquanto isso.
   function close(leave) {
     if (!isOpen()) return;
-    layer.hidden = true;
+    layer.hidden = true; held = late = false;
     const f = from; from = null;
     if (leave) return;
-    const back = f?.el?.isConnected && f.el !== document.body ? f.el : (f?.id && $(f.id)) || (f?.key && [...document.querySelectorAll('[data-key]')].find(x => x.dataset.key === f.key));
+    const back = f?.el?.isConnected && f.el !== document.body ? f.el : (f?.id && $(f.id)) || (f?.tag && (twins(f.tag, f.own)[f.nth] || twins(f.tag, f.own)[0]));
     if (back) back.focus({ preventScroll: true }); else document.activeElement?.blur?.();
   }
 
   // ------------------------------------------------------------------ ir ao destino
   function saw(ref) { prefs.recent = B.remember(prefs.recent, ref); persist(); }
   const DO = {
-    ticket: () => screen('redmine'), compare: () => screen('comparar'), gates: () => window.RunFlow.gates(),
+    ticket: () => screen('redmine'), compare: () => screen('comparar'), gates: () => { window.RunFlow.gates(); if (document.activeElement === document.body) screenTab('gates')?.focus({ preventScroll: true }); },
     watcher: () => { if ($('wctlPanel')?.hidden !== false) $('sbWatcher')?.click(); else $('wctlPanel').focus(); },
     notify: () => $('bell').click(), theme: () => $('theme').click(), help: () => window.UX.openHelp(),
   };
   const STAY = ['notify', 'theme', 'help']; // não trocam de tela: o foco volta
+  const screenTab = view => document.querySelector(`#tabs [data-view="${CSS.escape(view)}"]`);
   function screen(view) {
     if (view === 'runs' && runOpen) backToList(); else window.Views.setView(view);
-    document.querySelector(`#tabs [data-view="${CSS.escape(view)}"]`)?.focus({ preventScroll: true });
+    screenTab(view)?.focus({ preventScroll: true });
   }
   function run(id) { window.Views.openRun(id); openRunDetail(); $('fl-say')?.focus({ preventScroll: true }); }
   function go(x) {

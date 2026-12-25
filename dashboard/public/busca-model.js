@@ -17,9 +17,11 @@
   const GROUP_MAX = 6, NEED_MAX = 5, RECENT_MAX = 5, ACTIONS_FIRST = 3;
 
   // Item: { key, kind, num, title, sub, state, tone, facts: [[rótulo, valor]], go, button, out, number }.
+  // `words`: o que também se busca, além de número, título e tipo (a etapa; nas telas e ações, a descrição). Tempo e
+  // avisos ficam de fora: "12" não pode achar "há 12 min".
   // `go` diz o destino para busca.js; `out`: abre em outra aba; `number`: o ticket, para achar o número exato.
   const item = x => ({ num: '', sub: '', state: '', tone: '', number: null, out: false, ...x, type: TYPE[x.kind],
-    facts: (x.facts || []).filter(([, v]) => v != null && v !== ''), hay: norm([x.num, x.title, x.sub, x.state, x.words, TYPE[x.kind]].join(' ')) });
+    facts: (x.facts || []).filter(([, v]) => v != null && v !== ''), hay: norm([x.num, x.title, x.words ?? (['screen', 'action'].includes(x.kind) ? x.sub : ''), TYPE[x.kind]].join(' ')) });
   const numberOf = r => { const id = r.ticketId ?? r.state?.redmine_ticket?.id; return id == null ? null : String(id); };
   const since = (t, now) => (t == null ? null : `há ${F.dur(now - t)}`);
 
@@ -40,7 +42,7 @@
       return item({ key: `run:${x.id}`, kind: 'run', id: x.id, num: x.num, number: numberOf(x.run), title: x.title,
         sub: [fresh ? '' : stage, since(x.changed, now)].filter(Boolean).join(' · '),
         state: gone ? 'Removida da lista' : fresh ? 'Não começou' : x.tone === 'fail' ? 'Com falha' : STATE[x.bucket], tone: gone ? 'idle' : x.tone,
-        words: F.STATIONS[x.at]?.label, facts: [['Etapa', stage], ['Mudou', since(x.changed, now)], ['Custo', x.cost == null ? null : usd(x.cost)], ['PR', prText(x.run)]],
+        words: `${F.STATIONS[x.at]?.label || ''} ${stage.replace(/,.*$/, '')}`, facts: [['Etapa', stage], ['Mudou', since(x.changed, now)], ['Custo', x.cost == null ? null : usd(x.cost)], ['PR', prText(x.run)]],
         go: { to: 'run', id: x.id }, button: 'Abrir a run' });
     });
   }
@@ -55,7 +57,7 @@
       const prs = list(t.prs), best = prs.find(p => p.status === 'merged' && web(p.url)) || prs.find(p => web(p.url)), pr = best || prs[0];
       const lost = prs.length > 0 && prs.every(p => ['declined', 'superseded'].includes(p.status));
       const url = web(best?.url) || web(t.redmine_url), said = pr && DONE[pr.status];
-      return item({ key: `ticket:${t.ticket_id}`, kind: 'run', num: `#${t.ticket_id}`, number: String(t.ticket_id), title: t.title || 'Ticket sem título gravado',
+      return item({ key: `ticket:${t.ticket_id}`, kind: 'run', num: `#${t.ticket_id}`, number: String(t.ticket_id), words: lost ? '' : 'entregue', title: t.title || 'Ticket sem título gravado',
         sub: [pr ? `PR ${said || 'sem situação gravada'}` : 'Sem PR gravado', url ? 'abre em outra aba' : ''].filter(Boolean).join(' · '),
         state: lost ? 'Fora da lista' : 'Entregue', tone: lost ? 'idle' : 'done',
         facts: [['PR', pr ? [pr.number ? `nº ${pr.number}` : '', pr.repo].filter(Boolean).join(' · ') : null], ['Situação do PR', said], ['Outros PRs', prs.length > 1 ? prs.length - 1 : null]],
@@ -69,6 +71,7 @@
       const t = x.run ? titleOf(x.run) : { num: `#${x.pending.ticketId}`, text: x.pending.subject || '' }, k = H.KINDS[x.kind], out = ['pr', 'declined'].includes(x.kind) && !!x.url;
       return item({ key: `decision:${x.key}`, kind: 'decision', num: t.num || '', number: x.run ? numberOf(x.run) : String(x.pending.ticketId), title: t.text || x.run?.taskId || 'Ticket sem título gravado',
         sub: [k.label, since(x.since, now), out ? 'abre em outra aba' : ''].filter(Boolean).join(' · '), state: 'Esperando você', tone: ['failure', 'qa', 'declined'].includes(x.kind) ? 'fail' : 'wait',
+        words: `${k.label} ${x.run ? F.STATIONS[F.currentIndex(x.run)]?.label || '' : ''}`,
         facts: [['Pergunta', x.question], ['Esperando', since(x.since, now)], ['Motivo', x.reason]], long: ['Pergunta', 'Motivo'],
         out, go: { to: 'decision', key: x.key }, button: ['pr', 'declined'].includes(x.kind) && !x.url ? 'Ver a run' : k.button });
     });
@@ -83,23 +86,25 @@
   // Trocar de filtro mantém o texto; só o sinal que forçava outro filtro sai.
   const withoutPrefix = text => String(text || '').replace(/^\s*[>#]\s*/, '');
 
-  function limit(key, title, all, open) {
-    const shown = open.has(key) ? all : all.slice(0, GROUP_MAX);
+  // `keep`: o item escolhido continua visível, mesmo que uma atualização o empurre para depois do corte.
+  const cut = (all, max, keep) => [...all.slice(0, max), ...all.slice(max).filter(x => x.key === keep)];
+  function limit(key, title, all, open, keep) {
+    const shown = open.has(key) ? all : cut(all, GROUP_MAX, keep);
     return { key, title, items: shown, left: all.length - shown.length, total: all.length };
   }
   // { groups: [{ key, title, items, left, total }], total }. `open`: grupos com "ver todos" pedido.
-  function search(all, { text = '', filter = 'all', recent = [], open = new Set() } = {}) {
+  function search(all, { text = '', filter = 'all', recent = [], open = new Set(), keep = null } = {}) {
     const p = parse(text, filter), of = k => all.filter(x => x.kind === k);
     let groups;
     if (!p.words.length && p.filter === 'all') {
-      const need = of('decision').slice(0, NEED_MAX), seen = new Set(need.map(x => x.key));
+      const need = cut(of('decision'), NEED_MAX, keep), seen = new Set(need.map(x => x.key));
       const last = recent.map(r => find(all, r)).filter(x => x && !seen.has(x.key) && seen.add(x.key)).slice(0, RECENT_MAX);
       groups = [['need', 'Precisa de você', need], ['recent', 'Recentes', last], ['action', 'Ações', of('action').slice(0, ACTIONS_FIRST)]].map(([key, title, items]) => ({ key, title, items, left: 0, total: items.length }));
     } else {
       const exact = x => x.number != null && p.words.includes(x.number);
       groups = KINDS.filter(([k]) => p.filter === 'all' || p.filter === k).map(([k, title]) => {
         const hits = of(k).filter(x => p.words.every(w => x.hay.includes(w)));
-        return { ...limit(k, title, [...hits.filter(exact), ...hits.filter(x => !exact(x))], open), exact: hits.some(exact) };
+        return { ...limit(k, title, [...hits.filter(exact), ...hits.filter(x => !exact(x))], open, keep), exact: hits.some(exact) };
       }).sort((a, b) => b.exact - a.exact);
     }
     groups = groups.filter(g => g.items.length);

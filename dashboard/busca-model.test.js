@@ -37,7 +37,10 @@ test('busca: todas as palavras em qualquer ordem, sem acento, em número, títul
     assert.deepEqual(hit('VERAO acao'), ['ticket:4020']);
     assert.deepEqual(hit('testes checkout'), ['run:4130-x']);
     assert.deepEqual(hit('decisao desconto'), ['decision:t4100']);
+    assert.deepEqual(hit('decisao implementacao'), ['decision:t4100']);
     assert.deepEqual(hit('verao pix'), []);
+    // Tempo e avisos da linha não entram na busca.
+    for (const text of ['min', 'há 5', 'outra aba', 'esperando']) assert.deepEqual(hit(text), [], text);
 });
 
 test('número exato vem primeiro, e o ticket com run e no grafo aparece uma vez, como run', () => {

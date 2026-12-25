@@ -15,16 +15,16 @@ const settle = () => new Promise(r => setImmediate(r));
 
 function boot({ graph = async () => ({ tickets: GRAPH }), start = true, list = [live, asks], covered = false } = {}) {
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const went = [], parts = {}, on = {}, body = { appendChild() {} }, doc = { activeElement: null, body, documentElement: { dataset: {} } };
-    const node = (id, dataset = {}) => ({ id, dataset, isConnected: true, focus() { doc.activeElement = this; }, blur() { doc.activeElement = null; }, click: () => went.push(`clicou ${id}`), checkVisibility: () => true });
+    const went = [], again = [], parts = {}, on = {}, body = { appendChild() {} }, doc = { activeElement: null, body, documentElement: { dataset: {} } };
+    const node = (id, dataset = {}) => ({ id, dataset, tagName: 'BUTTON', scrollIntoView() {}, isConnected: true, focus() { doc.activeElement = this; }, blur() { doc.activeElement = null; }, click: () => went.push(`clicou ${id}`), checkVisibility: () => true });
     const buttons = p => [...p.html.matchAll(/<button([^>]*)>/g)].map(m => Object.assign(node(p.id, Object.fromEntries([...m[1].matchAll(/data-([a-z]+)="([^"]*)"/g)].map(a => [a[1], a[2]]))), { part: p.id }));
     const part = id => (parts[id] ||= { ...node(id), html: '', scrollTop: 0, value: '', attrs: {}, on: {}, get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; },
         contains: x => x?.part === id, querySelectorAll() { return buttons(this); }, querySelector: () => ({ scrollIntoView: () => went.push('rolou') }), setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, addEventListener(t, fn) { this.on[t] = fn; } });
     const layer = { hidden: true, on: {}, querySelector: s => part(s.slice(1)), querySelectorAll: () => Object.values(parts).flatMap(buttons), addEventListener(t, fn) { this.on[t] = fn; } };
     const origin = node('cmdk'); origin.setAttribute = () => {}; doc.activeElement = origin;
     const ctx = { console, Date, Math, JSON, Map, Set, esc, CSS: { escape: v => v },
-        document: Object.assign(doc, { createElement: () => layer, querySelector: () => null, querySelectorAll: s => (s.includes('.overlay') && covered ? [node('outra')] : []) }),
-        addEventListener: (t, fn) => { on[t] = fn; }, open: (...a) => went.push(['aba', ...a]), $: id => (['bell', 'theme', 'cmdk'].includes(id) ? (id === 'cmdk' ? origin : node(id)) : null),
+        document: Object.assign(doc, { createElement: () => layer, querySelector: () => null, querySelectorAll: s => (s === 'BUTTON' ? again : s.includes('dialog[open]') && covered ? [node('outra')] : []) }),
+        setTimeout: fn => fn(), addEventListener: (t, fn) => { on[t] = fn; }, open: (...a) => went.push(['aba', ...a]), $: id => (['bell', 'theme', 'cmdk'].includes(id) ? (id === 'cmdk' ? origin : node(id)) : null),
         runs: new Map(list.map(r => [r.taskId, r])), prefs: {}, persist: () => went.push('guardou'), runOpen: false, isHidden: () => false, titleOf: r => ({ num: `#${r.ticketId}`, text: r.title }), fmtUsd: v => `US$ ${v}`,
         api: url => { went.push(url); return graph(); }, openRunDetail() {}, backToList: () => went.push('lista'),
         Views: { screens: () => [{ key: 'runs', label: 'Runs', group: 'Execução' }, { key: 'gates', label: 'Gates', group: 'Governança' }], setView: v => went.push(`tela ${v}`), openRun: id => went.push(`run ${id}`) },
@@ -38,8 +38,9 @@ function boot({ graph = async () => ({ tickets: GRAPH }), start = true, list = [
     if (start) ctx.Busca.start();
     const key = (k, extra = {}) => { const e = { key: k, stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; }, ...extra }; on.keydown(e); return e; };
     const click = attrs => layer.on.click({ stopPropagation() {}, target: { closest: s => (Object.keys(attrs).some(a => s === `[data-${a}]`) || (attrs.key && s === '[role="option"]') ? { dataset: attrs } : null) } });
-    return { ctx, went, layer, origin, part, key, click, list: () => part('bs-list').html, type: v => { part('bs-q').value = v; part('bs-q').on.input({ target: { value: v } }); },
-        chosen: () => part('bs-list').html.match(/data-key="([^"]*)" aria-selected="true"/)?.[1], options: () => [...part('bs-list').html.matchAll(/role="option" id="[^"]*" data-key="([^"]*)"/g)].map(m => m[1]) };
+    const t = { ctx, went, on, again, node, layer, origin, part, key, click, list: () => part('bs-list').html, type: v => { part('bs-q').value = v; part('bs-q').on.input({ target: { value: v } }); },
+        chosen: () => t.options()[(part('bs-q').attrs['aria-activedescendant'] || '').split('-').at(-1)], options: () => [...part('bs-list').html.matchAll(/role="option" id="[^"]*" data-key="([^"]*)"/g)].map(m => m[1]) };
+    return t;
 }
 
 test('flag desligada: ⌘K e a paleta de antes ficam como estão, sem ler o grafo', () => {
@@ -120,4 +121,39 @@ test('filtro mantém o texto e tira só o sinal; tecla solta não chega às tela
     assert.deepEqual([t.part('bs-q').value, t.options()], ['desconto', ['decision:t4100']]);
     t.ctx.document.activeElement = t.part('bs-filters');
     assert.equal(t.key('3').stopped, true);
+});
+
+const many = n => Array.from({ length: n }, (_, i) => ({ ...live, taskId: `500${i}-frente`, ticketId: 5000 + i, title: `Frente ${i}`, updatedAt: iso((i + 1) * MIN) }));
+test('atualização que empurra o escolhido para depois do sexto não troca o item', () => {
+    const t = boot({ list: many(9) });
+    t.ctx.Busca.open(); t.type('#frente');
+    for (let i = 0; i < 5; i++) t.key('ArrowDown');
+    const before = t.chosen(), last = t.ctx.runs.get('5008-frente');
+    assert.equal(t.options().indexOf(before), 5);
+    last.updatedAt = iso(0); last.state = { ...last.state, node_started_at: iso(0) };
+    t.ctx.Busca.changed();
+    assert.equal(t.options()[0], 'run:5008-frente');
+    assert.equal(t.chosen(), before);
+    t.went.length = 0; t.key('Enter');
+    assert.ok(t.went.includes(`run ${before.slice(4)}`));
+});
+
+test('foco volta ao mesmo botão quando a tela se redesenhou com a busca aberta', () => {
+    const t = boot(), old = t.node('', { fl: 'gate', gate: 'G1', tip: 'há 1 min' });
+    t.again.push(t.node('', { fl: 'gate', gate: 'G0' }), old);
+    old.focus(); t.ctx.Busca.open();
+    old.isConnected = false; t.again[1] = t.node('', { fl: 'gate', gate: 'G1', tip: 'há 2 min' });
+    t.key('Escape');
+    assert.equal(t.ctx.document.activeElement, t.again[1]);
+});
+
+test('mouse: clicar em texto não tira o foco do campo, e a lista espera o botão soltar', () => {
+    const t = boot(); let kept = false;
+    t.ctx.Busca.open(); t.type('#');
+    t.layer.on.mousedown({ target: {}, preventDefault: () => { kept = true; } });
+    t.ctx.runs.set('4999-nova', { ...live, taskId: '4999-nova', ticketId: 4999 });
+    t.ctx.Busca.changed();
+    assert.deepEqual([kept, t.options().includes('run:4999-nova')], [true, false]);
+    t.on.mouseup();
+    assert.ok(t.options().includes('run:4999-nova'));
 });
