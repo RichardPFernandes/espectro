@@ -10,6 +10,8 @@ modulos:
   - scripts/preview-manager.js
   - scripts/preview-gruntfile.js
   - scripts/local-checkout.js
+  - scripts/plan-reader.js
+  - scripts/lib/flow-stage-fixture.js
 ---
 
 # Dashboard
