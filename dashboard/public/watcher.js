@@ -405,7 +405,7 @@
   }
   chip.addEventListener('click', () => setOpen(panel.hidden));
   document.addEventListener('click', e => { if (!panel.hidden && !$('wctl').contains(e.target)) setOpen(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { setOpen(false); chip.focus(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { setOpen(false); (chip.offsetParent ? chip : $('sbWatcher'))?.focus(); } });
   panel.addEventListener('click', e => {
     const a = e.target.closest('[data-wact]');
     if (a && !a.disabled) return act(a.dataset.wact);

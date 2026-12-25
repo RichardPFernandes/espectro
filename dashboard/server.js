@@ -3,6 +3,7 @@
 // de diretórios memory/runs/ — ver README.md.
 const express = require('express');
 const { WebSocketServer } = require('ws');
+const { isLocalRequest, isForeignEmbed, denyFraming, exitIfExposed, readOnlyMode, READ_METHODS } = require('./local-only');
 const chokidar = require('chokidar');
 const { createCoordination, applyCoordinationDefault } = require('./coordination');
 const { createVersion } = require('./version');
@@ -910,41 +911,8 @@ function createDashboard(options = {}) {
     const server = http.createServer(app);
     const wss = new WebSocketServer({ server, verifyClient: ({ req }) => isLocalRequest(req) });
 
-    // Sem auth, então bloqueia DNS rebinding / páginas de terceiros falando com a porta.
-    function isLocalHost(value) {
-        if (!value) return false;
-        let host = value;
-        try { host = new URL(value.includes('://') ? value : `http://${value}`).hostname; } catch { return false; }
-        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
-    }
-    // Sem aprovador (decisão de 2026-11-06), este filtro é a única fronteira das ações:
-    // - Origin, quando vier, tem de ser local E na MESMA porta do Dashboard. Outra página
-    //   do localhost (ex.: dev server em :5173) não fala com ele (revisão do Checkpoint B,
-    //   MAJOR-1: POST "simples" sem preflight escrevia).
-    // - Escrita com Sec-Fetch-Site diferente de same-origin/none é recusada. GET não, para
-    //   não quebrar abrir o Dashboard por um link (navegação cross-site).
-    const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-    const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-    const readOnlyMode = () => process.env.PRISMA_DASHBOARD_READONLY === '1';
-    function sameDashboardPort(origin, req) {
-        let u;
-        try { u = new URL(origin); } catch { return false; }
-        const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
-        return Number.isInteger(req.socket?.localPort) && port === req.socket.localPort;
-    }
-    function isLocalRequest(req) {
-        if (!isLocalHost(req.headers.host)) return false;
-        // PRI-355: servidor subido pela verificação de UI nunca escreve (nem same-origin).
-        // Allowlist de método: qualquer coisa além de GET/HEAD/OPTIONS é recusada.
-        if (readOnlyMode() && !READ_METHODS.has(req.method)) return false;
-        const origin = req.headers.origin;
-        if (origin && (!isLocalHost(origin) || !sameDashboardPort(origin, req))) return false;
-        const site = req.headers['sec-fetch-site'];
-        if (WRITE_METHODS.has(req.method) && site && site !== 'same-origin' && site !== 'none') return false;
-        return true;
-    }
-
     app.disable('x-powered-by');
+    app.use(denyFraming);
     // Saúde pra monitoramento: registrado antes do filtro de localhost de propósito.
     // Só contadores — nada de caminho, env ou header.
     const startedAt = Date.now();
@@ -956,7 +924,7 @@ function createDashboard(options = {}) {
         runs_tracked: collectCandidates().size,
     }));
     app.use((req, res, next) => {
-        if (isLocalRequest(req)) return next();
+        if (isLocalRequest(req) && !isForeignEmbed(req)) return next();
         res.status(403).json({ error: readOnlyMode() && !READ_METHODS.has(req.method) ? 'somente leitura' : 'somente localhost' });
     });
     // PRI-355 (somente leitura): GETs com efeito colateral viram respostas neutras. Sem isto a tela
@@ -1333,6 +1301,7 @@ function createDashboard(options = {}) {
                     recusa_qa_sem_comentarios: 'Ticket em Recusa QA sem comentário explicando o motivo — não há o que corrigir automaticamente.',
                     // PRI-233: roteamento de modelo (mode ON).
                     routing_admission_blocked: 'Roteamento de modelo ligado com configuração inválida — corrija .claude/model-routing.json (ou use mode OFF) para admitir Runs novas.',
+                    limite_da_conta: `A conta do Claude está no limite de uso; o despacho espera até ${result.until}.`,
                     routing_not_started: 'Roteamento de modelo ligado: o despacho roteado não pôde iniciar (NOT_STARTED) — veja o motivo no Redmine ou no Attempt.',
                 };
                 return res.status(422).json({ error: messages[result.reason] || `não foi possível disparar (${result.reason})` });
@@ -1426,6 +1395,8 @@ function createDashboard(options = {}) {
         res.set({ 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
         res.end(png);
     });
+
+    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf }); // PRISMA_RUN_FLOW
 
     // memory/patterns.md (scripts/memory-consolidator.js) pra aba "Padrões" — arquivo
     // + metadata de quando/quantos runs a última consolidação analisou. Sem token
@@ -2148,7 +2119,7 @@ function createDashboard(options = {}) {
                 .catch(e => ({ action: 'error', error: e.message }));
             // Contenção normal do despacho (PRI-218): o state já girou (retomada aceita);
             // outro despachante segura a reserva ou o marcador. 202 = adiado, não falha.
-            if (result.action === 'skip' && ['despacho_reservado', 'fetch_em_execucao'].includes(result.reason)) {
+            if (result.action === 'skip' && ['despacho_reservado', 'fetch_em_execucao', 'limite_da_conta'].includes(result.reason)) {
                 console.warn(`[dashboard] resume-session de ${run.taskId}: despacho adiado (${result.reason}) — state já retomado`);
                 return res.status(202).json({
                     ok: true, deferred: true, reason: result.reason,
@@ -3858,6 +3829,7 @@ if (require.main === module) {
     defaultWatcherManager.exitIfCheckoutRefused({ codeRoot: path.resolve(__dirname, '..'), env: process.env }); // guard do checkout (F1.2)
     const PORT = Number(process.env.PORT) || 3333;
     const HOST = process.env.HOST || '127.0.0.1';
+    exitIfExposed(HOST);
     // Reinício pedido pelo painel Versão: mesmo caminho do SIGTERM (para o watcher e sai).
     // Se parar watcher/previews travar, sai assim mesmo: o processo novo espera este PID.
     const dashboard = createDashboard({ repoPathLocked, requestExit: () => {

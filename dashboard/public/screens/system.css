@@ -309,9 +309,9 @@ body.app[data-view="versao"] .view { padding: 0; overflow: hidden; display: flex
 .wctl-usage-bars:empty { display: none; }
 .wctl-ubar { display: grid; grid-template-columns: 130px minmax(80px, 1fr) 48px auto; align-items: center; gap: 12px; font-size: 13px; color: var(--text-secondary); }
 .wctl-ubar-track { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
-.wctl-ubar-track i { display: block; height: 100%; border-radius: 4px; background: var(--state-done); }
-.wctl-ubar[data-tone="warn"] .wctl-ubar-track i { background: var(--state-waiting); }
-.wctl-ubar[data-tone="stop"] .wctl-ubar-track i { background: var(--state-failed); }
+.wctl .wctl-ubar-track i { display: block; height: 100%; border-radius: 4px; background: var(--state-done); }
+.wctl .wctl-ubar[data-tone="warn"] .wctl-ubar-track i { background: var(--state-waiting); }
+.wctl .wctl-ubar[data-tone="stop"] .wctl-ubar-track i { background: var(--state-failed); }
 .wctl-ubar-pct { font-family: var(--mono); font-size: 12px; font-weight: 600; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .wctl-ubar-reset { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 
@@ -325,7 +325,8 @@ body.app[data-view="versao"] .view { padding: 0; overflow: hidden; display: flex
 }
 .wctl-hours-progress { display: grid; gap: 8px; }
 .wctl-hours-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
-.wctl-hours-bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
+/* .wctl na frente: o ponto do estado (.wctl[data-tone] i) pintava a barra de vermelho com o watcher parado. */
+.wctl .wctl-hours-bar > i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .25s ease; }
 .wctl-hours-msg { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-secondary); overflow-wrap: anywhere; }
 .wctl-hours-msg[data-tone="ok"] { color: var(--state-done-fg); }
 .wctl-hours-msg[data-tone="err"] { color: var(--state-failed-fg); }

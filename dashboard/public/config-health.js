@@ -21,7 +21,7 @@
       <button id="cfgHealthBtn" class="cfg-btn" type="button" title="Saúde do Sistema — validação da configuração do fluxo">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>
         <span class="cfg-btn-label">Saúde do Sistema</span>
-        <span class="cfg-state" id="cfgState">○ validando</span>
+        <span class="cfg-state" id="cfgState">○ <span class="cfg-state-word">validando</span></span>
       </button>
       <button id="cfgAlert" class="cfg-alert" type="button" hidden title="Abrir Saúde do Sistema">⚠ Erros de Configuração</button>
     </div>`);
@@ -106,9 +106,12 @@
     const state = !report ? '' : bad ? 'err' : report.summary.warnings ? 'warn' : 'ok';
     $('cfgHealthBtn').dataset.state = state;
     // Estado com glifo + texto (nunca só a cor); sem relatório, "indisponível", nunca "ok".
-    $('cfgState').textContent = state === 'err' ? `✕ ${report.summary.errors} erro(s)`
-      : state === 'warn' ? `⚠ ${report.summary.warnings} aviso(s)`
-      : state === 'ok' ? '✓ ok' : err ? '— indisponível' : '○ validando';
+    // No menu novo (flow.css) a palavra fica só para o leitor de tela e a dica do botão, para o rótulo caber.
+    const [mark, word] = state === 'err' ? [`✕ ${report.summary.errors}`, 'erro(s)']
+      : state === 'warn' ? [`⚠ ${report.summary.warnings}`, 'aviso(s)']
+      : state === 'ok' ? ['✓', 'ok'] : err ? ['—', 'indisponível'] : ['○', 'validando'];
+    $('cfgState').innerHTML = `${mark} <span class="cfg-state-word">${word}</span>`;
+    $('cfgHealthBtn').title = `Saúde do Sistema: ${mark} ${word} — validação da configuração do fluxo`;
   }
 
   async function load() {

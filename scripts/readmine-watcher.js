@@ -68,9 +68,14 @@ const decompositionRuntime = require('./lib/decomposition-runtime');
 const decompositionVisit = require('./lib/decomposition-visit');
 const subagentBlock = require('./lib/subagent-block');
 const cliResult = require('./lib/cli-result');
+const runLevelObserve = require('./lib/run-level-observe');
+const lightDispatch = require('./light-dispatch');
+const { fetchSegment, acceptedAsWarnings } = require('./lib/fetch-segment');
+const { gitZ, changedFilesSince } = require('./lib/ticket-diff');
 const phaseEffort = require('./lib/phase-effort');
 const handoffLint = require('./lib/handoff-lint');
 const planImplementChain = require('./lib/plan-implement-chain');
+const usageLimit = require('./lib/usage-limit');
 
 // Consumer env loads before watcher initialization. Explicit REPO_PATH wins;
 // otherwise the caller must run in the consumer root. Candidate code has no .env.
@@ -2152,11 +2157,6 @@ async function specAccepted(ticketId, replies) {
     return true;
 }
 
-// Pendências de uma spec aceita viram avisos do context.md (erros + recomendações).
-function acceptedAsWarnings(result) {
-    return { valid: true, errors: [], warnings: [...(result.errors || []), ...(result.warnings || [])] };
-}
-
 // Mantém o bloco de avisos do validador no context.md da task (insere, atualiza ou
 // remove — idempotente via marcadores). Não cria context.md se ele ainda não existe
 // E não há o que avisar.
@@ -3599,6 +3599,7 @@ function releaseLease(lease, code) {
             const dir = nodeLease.stampNewTask(lease.runsDir, lease.prefix, lease);
             nodeLease.clearFetchDispatch(lease.gatePath, lease.startedAt);
             if (dir) nodeEvents.recordNodeExit(lease, code, dir);
+            lease.newTaskDir = dir;
         }
         if (lease.dom06Role) return { claim, planVersion };
         // PRI-310 (S5.1): mesma saída única do wrapper destacado (node-lease.js release).
@@ -3629,7 +3630,7 @@ function closeRoleAttempt(lease, code, releaseCtx, output = '', stderr = '') {
     const ctx = releaseCtx || { claim: 'CLAIM_UNKNOWN', planVersion: null };
     try {
         const { manifestPost, currentPlanVersion } = decompositionRuntime.exitContext({ lease, planVersion: ctx.planVersion });
-        const operationalCause = require('./lib/agent-exit-signals').operationalCause({ code, output, stderr });
+        const operationalCause = lease.usageLimitHit ? 'PROVIDER_UNAVAILABLE' : require('./lib/agent-exit-signals').operationalCause({ code, output, stderr });
         return dom06.closeOnExit({
             attemptFile: lease.dom06AttemptFile,
             attemptId: lease.dom06AttemptId,
@@ -3652,6 +3653,8 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
     // Dono da execução (scripts/cas.js): a CLI scripts/state-writer.js usa como execution_id
     // esperado nas transições do agente — sessão assumida por outra (resume/replay) é recusada.
     if (lease?.executionId) env.STATE_EXECUTION_ID = lease.executionId;
+    // F1.3: a saída do agente grava a espera da conta que rodou este despacho.
+    if (lease && usageLimit.limitWaitEnabled()) lease.usageLimitFile = usageLimitFile();
     if (FOLLOW) {
         const logFile = fs.createWriteStream(logPath, { flags: 'a' });
         const logClosed = new Promise(resolve => logFile.once('close', resolve));
@@ -3675,8 +3678,9 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
         const stdout = child.stdout.pipe(sanitizeLog.createSanitizingStream(sanitizeAgentOutput));
         const stderr = child.stderr.pipe(sanitizeLog.createSanitizingStream(sanitizeAgentOutput));
         let output = '';
+        let stdoutBuffer = '';
         let stderrBuffer = '';
-        stdout.on('data', d => { output += d; });
+        stdout.on('data', d => { output += d; stdoutBuffer += d; });
         stderr.on('data', d => { output += d; stderrBuffer += d; });
         // end:false — os dois fluxos escrevem no mesmo arquivo; o primeiro a terminar
         // não pode fechá-lo enquanto o outro ainda despeja o que tinha retido. O
@@ -3707,6 +3711,8 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
                 completed = true;
                 const releaseCtx = releaseLease(lease, code);
                 drained.then(() => {
+                    const hold = usageLimit.holdOnExit(lease?.usageLimitFile, { code, outputs: [stdoutBuffer, stderrBuffer] });
+                    if (hold) { lease.usageLimitHit = true; usageLimit.recordWait(lease.dir || lease.newTaskDir, hold, lease.dom06Role); }
                     closeRoleAttempt(lease, code, releaseCtx, output, stderrBuffer);
                     resolve({ code, output, stderr: stderrBuffer });
                 });
@@ -3724,13 +3730,16 @@ function spawnAgent(bin, args, cwd, logPath, lease = null, extraEnv = {}) {
     const logFd = fs.openSync(logPath, 'a');
     // PRI-311 (S5.2a, H2): Attempt com papel leva no lease o log do ticket e o tamanho dele
     // no spawn; o release destacado lê só daí em diante (texto de despacho anterior não conta).
-    if (lease && lease.dom06Role) {
+    if (lease && (lease.dom06Role || lease.usageLimitFile)) {
         lease.logPath = logPath;
         try { lease.logOffset = fs.fstatSync(logFd).size; } catch { lease.logOffset = null; }
     }
+    // F1.3: o filtro só solta o fim da saída (onde vem o horário do reset) quando o pipe fecha. O wrapper
+    // larga o pipe antes do release, que lê esse fim no log. Log sem escrita: segue no pipe (exec que falha mata o sh).
+    const flushLog = !!lease?.usageLimitFile;
     const [cmd, cmdArgs] = lease
-        ? ['/bin/sh', ['-c', `n=$1; l=$2; a=$3; shift 3; ${bin} "$@"; c=$?; "$n" "$l" release "$a" "$c"; exit $c`,
-            'sh', process.execPath, NODE_LEASE_SCRIPT, JSON.stringify(lease), ...args]]
+        ? ['/bin/sh', ['-c', `n=$1; l=$2; a=$3; ${flushLog ? 'g=$4; shift 4' : 'shift 3'}; ${bin} "$@"; c=$?; ${flushLog ? '(: >>"$g") 2>/dev/null && exec >>"$g" 2>&1; ' : ''}"$n" "$l" release "$a" "$c"; exit $c`,
+            'sh', process.execPath, NODE_LEASE_SCRIPT, JSON.stringify(lease), ...(flushLog ? [logPath] : []), ...args]]
         : [bin, args];
     // O agente sobrevive ao watcher, então a redação de secrets roda num processo
     // próprio (sanitize-log.js como filtro, também detached) entre o agente e o log:
@@ -3875,7 +3884,7 @@ function cliResultLogText(ticketId, run) {
 // .attempts[].signals); nada aqui classifica, roteia ou altera o despacho. Coleta
 // best-effort: qualquer falha vira UNKNOWN com causa e o nó/despacho segue igual.
 function prospectiveSignalsForRun(agent, nodes, signalContext) {
-    if (agent !== 'claude' || nodes[nodes.length - 1] !== 'implement') return {};
+    if (agent !== 'claude' || nodes[nodes.length - 1] !== 'implement') return runLevelObserve.qaPart(signalContext);
     const out = { signals_prospective: { status: 'UNKNOWN', cause: 'COLLECTION_FAILED', groups: [] } };
     if (!signalContext?.ticket || !signalContext.worktreePath) {
         out.signals_prospective.cause = 'NO_SIGNAL_CONTEXT';
@@ -3883,7 +3892,7 @@ function prospectiveSignalsForRun(agent, nodes, signalContext) {
     }
     const { ticket, worktreePath, base = null, isRecusaQA = false } = signalContext;
     // Só o diretório local de trabalho, para o fim do despacho; nunca vai para o Attempt.
-    out.signal_ctx = { worktree_path: worktreePath, base };
+    out.signal_ctx = { worktree_path: worktreePath, base, ...runLevelObserve.ticketPart(ticket, isRecusaQA, readSpecGate(ticket.id)) };
     try {
         const active = findActiveTask(ticket.id);
         if (!active || active.corrupted) { out.signals_prospective.cause = 'NO_ACTIVE_TASK'; return out; }
@@ -3911,14 +3920,6 @@ function signalBaseBranch(ticket) {
 
 // Estatística de linhas do diff do ticket (tracked desde o merge-base + untracked).
 // Qualquer leitura impossível => null (UNKNOWN); nunca subconta em silêncio.
-// git para os sinais: saída NUL-delimitada, sem aspas/escape octal em nomes com acento ou
-// espaço (core.quotepath=false + -z) e com timeout, para não travar o fechamento do run.
-function gitZ(cwd, args) {
-    return execFileSync('git', ['-c', 'core.quotepath=false', ...args],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024, timeout: 30000 })
-        .split('\0').filter(Boolean);
-}
-
 function collectDiffStat(worktreePath, mergeBase) {
     let added = 0, removed = 0;
     // --no-renames: renomeação vira remoção + adição, sem "old => new" no caminho.
@@ -3952,10 +3953,7 @@ function collectRetrospectiveSignals(run, target) {
     try { mergeBase = findMergeBase(ctx.worktree_path, ctx.base); } catch { /* UNKNOWN */ }
     if (!mergeBase) return planSignals.retrospectiveSignals(parts);
     try {
-        parts.changedFiles = [...new Set([
-            ...gitZ(ctx.worktree_path, ['diff', '--name-only', '-z', '--no-renames', mergeBase]),
-            ...gitZ(ctx.worktree_path, ['ls-files', '--others', '--exclude-standard', '-z']),
-        ])];
+        parts.changedFiles = changedFilesSince(ctx.worktree_path, mergeBase);
     } catch { /* UNKNOWN */ }
     if (parts.changedFiles) {
         try { parts.affected = serviceDetector.analyzeChangedFiles(parts.changedFiles); } catch { /* UNKNOWN */ }
@@ -4148,7 +4146,9 @@ function finishCostRun(ticketId, sessionId, endMs = null, outcome = {}) {
         ledger.tasks[target.taskId] = updated;
         writeCostLedger(ticketId, ledger);
         // Métrica é campo secundário: grava sobre o disco fresco, sem state_version novo.
-        stateWriter.update(target.dir, s => { s.cost_tracking = updated; }, { operation: 'cost_tracking', actor: 'watcher' });
+        const level = runLevelObserve.stateFields({ run, state, outcome, repoPath: REPO_PATH, // F2.10: {} sem a flag
+            findMergeBase, hasSiblingWorktree: () => siblingAddDirArgs(ticketId).length > 0 });
+        stateWriter.update(target.dir, s => { Object.assign(s, level, { cost_tracking: updated }); }, { operation: 'cost_tracking', actor: 'watcher' });
         checkWrittenState(target.dir);
         console.log(`[custo] ${target.taskId} nó ${node}: ${metrics.duration_ms}ms, ` +
             `in=${metrics.input_tokens ?? 'null'} out=${metrics.output_tokens ?? 'null'} (loop_count=${updated.totals.loop_count})`);
@@ -4414,14 +4414,14 @@ function buildClaudeArgs({ prompt, sessionName, sessionId, nodes, routing = null
     return args;
 }
 
-async function dispatchClaudeSegment({ ticket, isRecusaQA, qaFeedback, worktreePath, commands, nodes, extraNote, contextBlock = '', lease = null, extraEnv = {}, admissionDecision = null, routing = null }) {
+async function dispatchClaudeSegment({ ticket, isRecusaQA, qaFeedback, worktreePath, commands, nodes, extraNote, contextBlock = '', lease = null, extraEnv = {}, admissionDecision = null, routing = null, light = false }) {
     const qaSection = isRecusaQA
         ? `\n\nEste ticket voltou como Recusa QA — é retrabalho, não trabalho novo. ` +
           `Motivo(s) da recusa (comentários do QA, mais recente primeiro):\n${qaFeedback.join('\n')}\n` +
           `Trate isso como o critério de aceite principal do /plan.`
         : '';
 
-    const handoffNote = resolveHandoffNote(nodes);
+    const handoffNote = light ? '' : resolveHandoffNote(nodes);
     const prompt =
         `Você foi despachado pelo orquestrador (scripts/readmine-watcher.js) pra este ` +
         `ticket #${ticket.id} (tipo: ${ticket.tracker?.name || '?'}). Rode, nesta ordem: ` +
@@ -4687,11 +4687,19 @@ async function handleCorruptedState(ticket, active) {
     return result;
 }
 
+const usageLimitFile = () => usageLimit.holdFile(RUNS_DIR, resolveClaudeAccount().dir);
+
 // Ponto comum de despacho do watcher (tick) e do dashboard (node-dispatcher.dispatchNode):
 // tudo roda sob a reserva do ticket (scripts/lib/dispatch-reservation.js), da leitura
 // de state.json/marcador até o despacho ficar visível em disco. Quem chega com a
 // reserva tomada pula, sem ler nada. --dry-run não grava nada, nem a reserva.
 async function dispatchTicket(ticket) {
+    // F1.3: a conta do Claude bateu no limite; nenhum ticket gasta despacho até ele renovar.
+    const hold = !SIMULATE && usageLimit.limitWaitEnabled() ? usageLimit.activeHold(usageLimitFile()) : null;
+    if (hold) {
+        console.log(`Ticket #${ticket.id}: a conta do Claude está no limite ${hold.kind}; o despacho espera até ${hold.until}.`);
+        return { action: 'skip', reason: 'limite_da_conta', until: hold.until };
+    }
     if (DRY_RUN) return dispatchTicketReserved(ticket);
     const reservation = dispatchReservation.reserve({ repoPath: REPO_PATH, ticketId: ticket.id });
     if (!reservation.acquired) {
@@ -4916,8 +4924,9 @@ async function dispatchTicketReserved(ticket) {
         // que marcar como running; o lease só carimba node_started_at/node_timeout_ms
         // na task nova quando o agente sai. Crash aqui no meio é autocorrigível: sem
         // task, ou com task em in_progress, o próximo tick redespacha normalmente.
+        const light = !SIMULATE && lightDispatch.startsLight(ticket, isRecusaQA, readSpecGate(id), () => siblingAddDirArgs(id).length > 0); // F2.10: false sem a flag
         const newTaskLease = {
-            runsDir: taskRunsDir(id), prefix: `${id}-`, nodes: ['fetch_ticket', 'plan'],
+            runsDir: taskRunsDir(id), prefix: `${id}-`, nodes: ['fetch_ticket', light ? 'implement' : 'plan'], ...(light ? { light } : {}),
             startedAt: new Date().toISOString(), timeoutMs: NODE_TIMEOUT_MS,
             gatePath: specGatePath(id),
         };
@@ -4930,7 +4939,7 @@ async function dispatchTicketReserved(ticket) {
         try {
             writeSpecGate(id, {
                 ...(readSpecGate(id) || { ticket_id: id }),
-                subject: ticket.subject,
+                subject: ticket.subject, ...lightDispatch.gateFields(isRecusaQA),
                 fetch_dispatch: { started_at: newTaskLease.startedAt, timeout_ms: NODE_TIMEOUT_MS, dispatch_id: crypto.randomUUID() },
             });
         } catch (e) {
@@ -4969,46 +4978,16 @@ async function dispatchTicketReserved(ticket) {
         }
         attachDom06Lease(newTaskLease, fetchAdmission, 'fetch_ticket');
         beginCycle({ ticketId: id, node: 'fetch_ticket' });
-        logRun(id, '[watcher]', 'iniciando nós: fetch_ticket, plan');
+        logRun(id, '[watcher]', `iniciando nós: ${newTaskLease.nodes.join(', ')}`);
         let fetchResult = null;
         try {
         fetchResult = await dispatchClaudeSegment({
             ticket, isRecusaQA, qaFeedback, worktreePath, lease: newTaskLease,
             extraEnv: dom06AttemptEnv(fetchAdmission), admissionDecision: fetchAdmission, routing: fetchRouting,
-            commands: [`/fetch-ticket ${id}`, '/plan (use o task-id que acabou de gerar)'],
-            nodes: ['fetch_ticket', 'plan'],
-            contextBlock: nodeContextBlock('plan', { ticket, worktreePath }),
-            extraNote:
-                'Ao terminar o /plan, o handoff.md já deve estar escrito (é o último passo do próprio comando /plan). ' +
-                `Assim que o /fetch-ticket terminar de escrever memory/spec/${id}-spec.md — antes do /plan, e independente ` +
-                'do resultado do spec-validator abaixo —, rode `node ' + PRISMA_ROOT + '/scripts/lib/spec-enricher.js ' +
-                `memory/spec/${id}-spec.md <task-id que acabou de gerar>\`: acrescenta (só APPEND, idempotente) uma seção ` +
-                '"## Contexto Histórico" com o que memory/knowledge-graph.json e memory/patterns.md já sabem sobre os ' +
-                'arquivos citados na spec (regra inviolável, retrabalho anterior, padrões conhecidos). É best-effort — ' +
-                'sempre sai 0, nunca bloqueia o ciclo, não precisa conferir o resultado antes de seguir. ' +
-                (specCheck.approvedRepair
-                    ? `O watcher já gravou ${specCheck.approvedRepair.specRel} com a descrição do ticket + as seções ` +
-                      `${specCheck.approvedRepair.merged.join(', ')} sugeridas por IA e APROVADAS no Redmine por ` +
-                      `${specCheck.approvedRepair.by}. No passo 5 do /fetch-ticket, ao reorganizar esse arquivo no formato do ` +
-                      'template, preserve literalmente o conteúdo dessas seções aprovadas (não resuma nem reescreva). '
-                    : '') +
-                (specCheck.completedBy
-                    ? `A descrição do ticket está incompleta, mas a spec foi COMPLETADA num comentário (${specCheck.completedBy}) ` +
-                      'em resposta ao pedido do watcher — use esse comentário como fonte de Problema/Solução/Critérios de Aceite ' +
-                      'ao gravar memory/spec/ (além da descrição). '
-                    : '') +
-                (specCheck.accepted
-                    ? 'A spec deste ticket está incompleta mas foi ACEITA pelo usuário assim mesmo — não pare por causa ' +
-                      'do spec-validator e não invente conteúdo pras seções que faltam. '
-                    : `Entre o /fetch-ticket e o /plan, rode \`node ${PRISMA_ROOT}/scripts/lib/spec-validator.js memory/spec/${id}-spec.md\`: ` +
-                      'se sair com código 1, NÃO rode o /plan — grave status="spec-invalid" no state.json da task e pare (o ' +
-                      'orquestrador pede aceite no Redmine no próximo tick; nunca "conserte" a spec inventando conteúdo). ') +
-                (specCheck.accepted || specCheck.result.warnings.length
-                    ? 'Inclua no context.md, literalmente, este bloco de avisos:\n' +
-                      specValidator.formatContextWarnings(
-                          specCheck.accepted ? acceptedAsWarnings(specCheck.result) : specCheck.result,
-                          { sourceLabel: specCheck.sourceLabel, accepted: specCheck.accepted }) + '\n'
-                    : ''),
+            light,
+            nodes: light ? ['fetch_ticket', 'implement'] : ['fetch_ticket', 'plan'],
+            contextBlock: light ? '' : nodeContextBlock('plan', { ticket, worktreePath }),
+            ...fetchSegment({ id, light, specCheck, base, prismaRoot: PRISMA_ROOT }),
         });
         } catch (e) {
             dropUnspawnedFetchDispatch(id, newTaskLease);
@@ -5016,7 +4995,7 @@ async function dispatchTicketReserved(ticket) {
         } finally {
             endCycle(cycleOutcome(fetchResult));
         }
-        logRun(id, '[watcher]', `nós "fetch_ticket, plan" finalizados (code=${fetchResult.code ?? 'detached'})`);
+        logRun(id, '[watcher]', `nós "${newTaskLease.nodes.join(', ')}" finalizados (code=${fetchResult.code ?? 'detached'})`);
         if (looksUnavailable(fetchResult.output)) {
             console.warn(`Ticket #${id}: Claude pareceu indisponível rodando fetch_ticket (ver output) — tento de novo no próximo tick.`);
         }
@@ -5209,6 +5188,17 @@ async function dispatchTicketReserved(ticket) {
         return { action: 'dry-run', taskId, node };
     }
 
+    // F2.10: passo da Run Leve (light-dispatch.js). null = despacho de sempre; sem a flag, sempre null.
+    const light = SIMULATE ? null : await lightDispatch.lightStep({
+        ticket, taskId, state, dir, worktreePath, base, isRecusaQA, gate: readSpecGate(id), repoPath: REPO_PATH, writeState: writeTaskState,
+        findMergeBase, hasSiblingWorktree: () => siblingAddDirArgs(id).length > 0,
+        humanInput: { peek: () => peekHumanInput(dir), consume: () => { checkHumanInput(dir); Object.assign(state, readTaskState(dir)); } },
+        closeDeps: { appendEvent: e => appendEvent(taskId, e, dir), sanitize: sanitizeAgentOutput },
+    });
+    if (light?.result) return light.result;
+    const lightNode = light?.commands ? light : null;
+    if (lightNode) node = lightNode.node;
+
     // PRI-233 (PRI-205 S4): roteamento ANTES dos portões com efeito (pré-build, churn,
     // consumo de human-input), para que uma recusa não os execute nem sobrescreva o que
     // eles gravaram (revisão do Checkpoint B, MINOR-1).
@@ -5232,7 +5222,7 @@ async function dispatchTicketReserved(ticket) {
         }
         const runSnapshot = routingRun.loadRunSnapshot(state, fetchRunDir);
         if (runSnapshot.mode === 'ON') {
-            if (runSnapshot.ok && decompositionVisit.isDecomposedSnapshot(runSnapshot.snapshot) && (node === 'implement' || DECOMPOSED_GATES.has(node))) {
+            if (!lightNode && runSnapshot.ok && decompositionVisit.isDecomposedSnapshot(runSnapshot.snapshot) && (node === 'implement' || DECOMPOSED_GATES.has(node))) {
                 const prep = await prepareDecomposedNode({ ticket, taskId, id, node, state, dir, worktreePath, base, isRecusaQA, stateReadAt, runSnapshot });
                 if (prep.result) return prep.result;
                 decomposed = prep.decomposed;
@@ -5271,7 +5261,7 @@ async function dispatchTicketReserved(ticket) {
     // subtarefa (não antes da integração nem de cada passo).
     const preBuildDue = decomposed
         ? decomposed.action.kind === 'subtask' && needsPreBuildGate(state) && decompositionVisit.preBuildDue(dir)
-        : needsPreBuildGate(state);
+        : !lightNode && needsPreBuildGate(state);
     if (preBuildDue) {
         // DRY-RUN: mesmo portão, com `mvn compile` simulado (sucesso) no lugar do Maven.
         const gate = await runPreBuildGate(ticket, active, worktreePath, SIMULATE ? { validate: dryRun.simulatedBuild } : undefined);
@@ -5290,7 +5280,7 @@ async function dispatchTicketReserved(ticket) {
     // PRI-311 (S5.2b, B5.1/AC-23): churn uma vez por visita, antes da primeira subtarefa dela.
     const churnDue = decomposed
         ? needsChurnGate(state) && decompositionVisit.churnDue(dir, state.decomposition, decomposed.action)
-        : needsChurnGate(state);
+        : !lightNode && needsChurnGate(state);
     // PRI-354: no segmento, a âncora do churn (1º implement) é gravada antes do plan, que só
     // escreve em memory/. Sem implement no histórico, runChurnGate só grava a âncora.
     if (chainActive && !SIMULATE) {
@@ -5323,6 +5313,7 @@ async function dispatchTicketReserved(ticket) {
 
     // Do state lido no início do despacho — acquireNode consome o marcador.
     const recovery = nodeLease.recoveryNote(state);
+    const limitNote = usageLimit.limitWaitEnabled() ? usageLimit.resumeNote(state) : '';
     // Spec que governa esta execução (execution_spec): o artefato que o nó carimbar só é
     // VALID se a spec atual no fim for a mesma (scripts/invalidate.js stampProduced).
     let executionSpec = null;
@@ -5401,18 +5392,18 @@ async function dispatchTicketReserved(ticket) {
     const schemaResult = stampSchemaChecklist(taskId, dir, worktreePath, base);
 
     segment = await dispatchClaudeSegment({
-        ticket, isRecusaQA, qaFeedback, worktreePath, lease, admissionDecision: nodeAdmission, routing: nodeRouting,
-        commands: decomposed && decomposed.commands ? decomposed.commands
+        ticket, isRecusaQA, qaFeedback, worktreePath, lease, admissionDecision: nodeAdmission, routing: nodeRouting, light: !!lightNode,
+        commands: lightNode ? lightNode.commands : decomposed && decomposed.commands ? decomposed.commands
             : chainActive ? planImplementChain.chainCommands({ taskId, ticketId: id, prismaRoot: PRISMA_ROOT }) : [`/${node} ${taskId}`],
         nodes: chainActive ? ['plan', 'implement'] : [node],
         contextBlock: decomposed && decomposed.contextBlock ? decomposed.contextBlock : nodeContextBlock(node, { ticket, dir, worktreePath }),
-        extraNote: (node === 'commit'
+        extraNote: (light?.note || '') + (node === 'commit'
             ? commitRiskNote(state)
             : node === 'plan'
                 ? `Se memory/runs/${taskId}/context.md tiver o bloco entre ${specValidator.CONTEXT_BEGIN} e ` +
                   `${specValidator.CONTEXT_END} (avisos do portão de spec), preserve-o ao reescrever o arquivo.` + planFeedbackNote(state) + invalidate.promptNote(state) +
                   (chainActive ? ` ${planImplementChain.chainNote({ taskId, ticketId: id, prismaRoot: PRISMA_ROOT })}` : '')
-                : '') + (testScope ? testScopeNote(node, testScope.services) : '') + schemaChecklistNote(schemaResult) + preBuildNote + recovery + humanInputNote(humanInput, unblock) + cycleReplayer.replayPromptNote(state) + qaRetryNote(taskId, node),
+                : '') + (testScope ? testScopeNote(node, testScope.services) : '') + schemaChecklistNote(schemaResult) + preBuildNote + recovery + limitNote + humanInputNote(humanInput, unblock) + cycleReplayer.replayPromptNote(state) + qaRetryNote(taskId, node),
         extraEnv: {
             ...(testScope ? { AFFECTED_SERVICES: testScope.services.join(',') } : {}),
             ...dom06AttemptEnv(nodeAdmission),
@@ -5430,7 +5421,9 @@ async function dispatchTicketReserved(ticket) {
     // é redespachado por retomada manual (POST /api/runs/:taskId/resume-session,
     // até 3x). Só detectável em --follow (stderrBuffer só é populado nesse modo —
     // ver spawnAgent) e só quando o processo saiu com erro de fato.
-    if (code !== 0 && looksLikeSessionLimit(stderrBuffer || '')) {
+    if (lease?.usageLimitHit) {
+        console.warn(`Task ${taskId}: a conta do Claude bateu no limite no nó "${node}"; a Run espera e segue sozinha.`);
+    } else if (code !== 0 && looksLikeSessionLimit(stderrBuffer || '')) {
         const fresh = readTaskState(dir);
         const at = new Date().toISOString();
         writeTaskState(dir, {

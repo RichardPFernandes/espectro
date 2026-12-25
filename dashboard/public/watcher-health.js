@@ -56,6 +56,7 @@
   async function load() {
     try { h = await api('/api/watcher/health'); err = null; } catch (e) { err = e.message; }
     paint();
+    window.FlowShell?.paintStatus(); // o aviso do rodapé não espera a próxima volta
   }
 
   setInterval(() => {
@@ -65,5 +66,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   load();
 
-  window.WatcherHealth = { load };
+  // Rodapé da moldura nova (flow-shell.js): os problemas, um por item.
+  window.WatcherHealth = { load, problems: () => (err ? [`Health-check indisponível: ${err}`] : h?.issues || []) };
 })();

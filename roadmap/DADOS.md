@@ -145,3 +145,89 @@ mesmo run). A causa e a forma da rajada não mudam.
   no teto e segura o despacho de toda a conta até o horário de reset informado na mensagem
   (ou um intervalo fixo, se faltar). Mesma região de código e mesma flag da F1.3
   (Alto ao ligar). Decisão do Richard: é mudança de escopo da F1.3.
+
+## Prova de valor (F3.7)
+
+Medida em 22/12/2026: três tickets fechados do próprio Espectro (PRI-336, PR 135 e PRI-179), dois
+lados, duas repetições, 12 rodadas válidas. O critério foi escrito e travado antes da primeira
+rodada. Modelo `claude-opus-5-5`, esforço `high`; custo pela tabela da API.
+
+**O Espectro não passou, por custo: 2,82× o agente direto, com limite de 1,3×.** Nos testes, empate.
+
+| Ticket | Testes, os dois lados | Espectro, USD e min | Agente direto, USD e min | Intervenções, Espectro × direto |
+| -- | -- | -- | -- | -- |
+| Pequeno | 51/51 | 6,60 · 13,9 | 0,87 · 1,9 | 0 × 0 |
+| Médio | 8/8 | 9,01 · 25,9 | 4,05 · 12,7 | 4,0 × 1,5 |
+| Grande | 24/24 | 7,83 · 20,5 | 3,40 · 12,2 | 0 × 1,0 |
+
+Médias das duas repetições. Onde o custo foi, somando as 6 rodadas de cada lado (divisão estimada,
+total medido):
+
+| Trabalho | Espectro, USD | Agente direto, USD |
+| -- | -- | -- |
+| Código e testes | 6,77 | 6,46 |
+| Memória, registro e instruções | 13,85 | 1,91 |
+| Revisões | 12,87 | 2,83 |
+| Spec e plano | 8,37 | 3,46 |
+| Abertura das demais sessões | 3,52 | 0,34 |
+| Texto final, git e commit | 1,50 | 1,63 |
+| **Total** | **46,89** | **16,64** |
+
+Limites desta medida:
+
+- Um roteiro fixo respondeu no lugar do Richard. O tempo dele, a medida principal da D15, não foi medido.
+- O agente direto usou os comandos do plugin agent-skills, e não o fluxo `/pri-*` que o AC-02 previa.
+- O Espectro rodou na versão da data de cada ticket (13 a 18/11), porque a atual contém as soluções.
+- Uma rodada do Espectro no ticket médio não concluiu: parou numa contradição entre um AC e um teste
+  existente, e o roteiro não sabia responder. Ela conta. Sem ela, o custo dá 2,81×.
+- Uma 13ª rodada foi descartada por limite de uso da conta e refeita.
+- Rastreabilidade e governança não foram medidas. Duas repetições mostram diferença grande, não pequena.
+
+## Medida da Run Leve (F2.10, AC-09)
+
+Medida em 23/12/2026: os três tickets da F3.7 pela Run Leve, duas repetições, 6 rodadas válidas, com o
+critério travado antes. O agente direto e o ciclo completo são as rodadas da F3.7.
+
+**A Leve passou: 0,84× o agente direto (USD 7,01 contra 8,32), com os mesmos testes.** Pela regra de termo
+sensível, o ticket grande iria ao ciclo completo no uso real; com ele no completo a conta dá **1,42×**.
+
+| Ticket | Testes | Leve, USD | Agente direto, USD | Ciclo completo, USD | Sessões da Leve |
+| -- | -- | -- | -- | -- | -- |
+| Pequeno | 51/51 | 1,58 | 0,87 | 6,60 | 2 |
+| Médio | 8/8 | 2,43 | 4,05 | 9,01 | 2 |
+| Grande | 24/24 | 3,00 | 3,40 | 7,83 | 3 |
+
+Limites desta medida:
+
+- O ticket grande cita "autorização". Só nele, só na prova, o termo foi ignorado para medir a Leve.
+- O código da Leve (PR #248) foi aplicado sobre a versão da data de cada ticket. Não houve Bitbucket nem Redmine reais.
+- Uma sétima rodada foi descartada: o Mac perdeu o login do Claude no meio. O custo dela não foi apurado.
+- A conferência não lia teste com `>` no nome, o que custou duas sessões a mais numa rodada do grande.
+- O tempo do Richard e a capacidade de pegar erro não foram medidos. O agente direto não rodou de novo.
+
+## Medida das skills à mão (F7.1)
+
+Medida em 23/12/2026: `/espectro:entregar` e `/espectro:conferir` ([plugin](../plugins/espectro/README.md)) nos três
+tickets da F3.7, duas repetições, 6 rodadas válidas, com o critério e o texto das skills travados antes. O agente direto
+são as rodadas da F3.7.
+
+**As skills passaram: 0,75× o agente direto (USD 6,25 contra 8,32, limite 1,3×), com os mesmos testes.** As 6 rodadas
+terminaram com a conferência em PASS, sem intervenção.
+
+| Ticket | Testes | Skills, USD | Agente direto, USD | Leve automática, USD | Sessões das skills |
+| -- | -- | -- | -- | -- | -- |
+| Pequeno | 51/51 | 0,86 | 0,87 | 1,58 | 2 |
+| Médio | 8/8 | 3,33 | 4,05 | 2,43 | 3,5 |
+| Grande | 24/24 | 2,06 | 3,40 | 3,00 | 2 |
+
+O médio custou mais que na Leve porque a conferência reprovou a entrega três vezes, em duas rodadas. Os achados eram de
+tela com status desconhecido, que os testes do gabarito não cobrem; não foram conferidos à parte.
+
+Limites desta medida:
+
+- **A `conferir` empatou com a revisão comum.** Num teste de 24/12 com 12 defeitos plantados novos, duas vezes cada, ela
+  pegou 21 de 24 e o `/agent-skills:review`, 22. No de 23/12, a conferência leve, de onde ela vem, tinha pegado 16.
+  Dez dos 12 foram pegos sempre pelos dois, então o teste separa pouco.
+- O tempo do Richard não foi medido: um roteiro digitou os comandos. O agente direto não rodou de novo.
+- Duas repetições mostram diferença grande, não pequena, e os três tickets são do próprio Espectro.
+- Depois da medida, a revisão do PR corrigiu casos de borda no script da conferência. O texto das skills é o medido.

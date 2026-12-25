@@ -1,0 +1,100 @@
+[
+  {
+    "tela": "run",
+    "parte": "lateral",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "É a linha do teto de custo. O Espectro não grava teto, então a tela não mostra."
+  },
+  {
+    "tela": "gates",
+    "parte": "miolo",
+    "medida": "cor de texto",
+    "canvas": "rgb(127, 167, 255)",
+    "motivo": "É a etiqueta do projeto em cada gate. O Espectro não tem gate por projeto: vale para todas as runs."
+  },
+  {
+    "tela": "gates",
+    "parte": "trilha",
+    "medida": "cor de texto",
+    "canvas": "rgb(127, 167, 255)",
+    "motivo": "É a etiqueta do projeto em cada gate. O Espectro não tem gate por projeto: vale para todas as runs."
+  },
+  {
+    "tela": "gates",
+    "parte": "editor",
+    "medida": "cor de texto",
+    "canvas": "rgb(127, 167, 255)",
+    "motivo": "É a etiqueta do projeto em cada gate. O Espectro não tem gate por projeto: vale para todas as runs."
+  },
+  {
+    "tela": "gates",
+    "parte": "cabecalho",
+    "medida": "cor de texto",
+    "canvas": "rgb(255, 255, 255)",
+    "motivo": "É o botão de publicar. O Espectro ainda não lê gates editados na tela, então ela é só leitura."
+  },
+  {
+    "tela": "gates",
+    "parte": "editor",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "São a régua de cobertura e a conta de quais runs teriam parado. O Espectro não grava cobertura por run nem simula gate."
+  },
+  {
+    "tela": "gates",
+    "parte": "editor",
+    "medida": "cor de texto",
+    "canvas": "rgb(107, 107, 115)",
+    "motivo": "São a régua de cobertura e a conta de quais runs teriam parado. O Espectro não grava cobertura por run nem simula gate."
+  },
+  {
+    "tela": "gates",
+    "parte": "editor",
+    "medida": "cor de texto",
+    "canvas": "rgb(180, 169, 255)",
+    "motivo": "São a régua de cobertura e a conta de quais runs teriam parado. O Espectro não grava cobertura por run nem simula gate."
+  },
+  {
+    "tela": "gates",
+    "parte": "trilha",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "O aviso em letra pequena usa o âmbar claro da paleta, rgb(240, 194, 122), como na Run e na Decisão: contrasta mais com o fundo."
+  },
+  {
+    "tela": "gates",
+    "parte": "miolo",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "Soma da régua de cobertura, que não existe no Espectro, com os avisos da trilha, que usam o âmbar claro da paleta."
+  },
+  {
+    "tela": "gates",
+    "parte": "editor",
+    "medida": "cor de texto",
+    "canvas": "rgb(212, 212, 216)",
+    "motivo": "São as linhas \"Agora\" e \"Depois\" do gate, com cobertura e previsão que o Espectro não grava."
+  },
+  {
+    "tela": "gates",
+    "parte": "trilha",
+    "medida": "cor de texto",
+    "canvas": "rgb(212, 212, 216)",
+    "motivo": "É o título da run da prévia. A paleta do código tem um só tom de texto principal, rgb(237, 237, 239)."
+  },
+  {
+    "tela": "gates",
+    "parte": "miolo",
+    "medida": "cor de texto",
+    "canvas": "rgb(212, 212, 216)",
+    "motivo": "Soma das linhas \"Agora\" e \"Depois\", que ficaram de fora, com o título da run, que usa o tom principal da paleta."
+  },
+  {
+    "tela": "gates",
+    "parte": "trilha",
+    "medida": "tamanho de letra",
+    "canvas": "10 px",
+    "motivo": "São a contagem de paradas e a etiqueta de projeto em cada gate. A contagem está no Histórico; gate por projeto não existe."
+  }
+]

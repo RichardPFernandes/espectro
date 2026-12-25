@@ -48,7 +48,7 @@ Rotas: `GET /api/onboarding/tools`, `GET|PUT /api/onboarding/config`,
 | `PORT`         | `3333`            | Porta HTTP + WebSocket. |
 | `MEMORY_DIR`   | `../memory/runs`  | `memory/runs` do checkout principal (relativo a `dashboard/`). |
 | `WORKTREES_DIR`| `<repo>/.claude/worktrees` | Onde procurar `*/memory/runs`. Deduzido de `MEMORY_DIR`. |
-| `HOST`         | `127.0.0.1`       | Interface de escuta. Não exponha fora do loopback: não há auth. |
+| `HOST`         | `127.0.0.1`       | Interface de escuta. Só aceita `127.0.0.1`, `localhost` ou `::1`; com outro valor o painel não sobe (sai com 2), porque não há auth. |
 | `REDMINE_URL`, `REDMINE_API_KEY` | `.env` do repo | Proxy do ticket (seção "Ticket Redmine"). |
 | `BITBUCKET_API_TOKEN` | `.env` do repo | Proxy do status do PR (Bearer, igual `scripts/bitbucket-open-pr.sh`). |
 | `BITBUCKET_WORKSPACE`, `BITBUCKET_REPO_SLUG` | `.env` do repo | Só usados quando o PR gravado não tem URL; normalmente workspace e repositório saem da própria URL do PR. |
@@ -250,6 +250,43 @@ arquivos soltos (`*.log`, `watcher-state.json`) ficam de fora.
   post-mortem para entender por que um nó falhou. O que está aberto continua aberto
   quando o run atualiza. Ver [Transcrições por nó](#transcrições-por-nó-post-mortem).
 - Tema claro/escuro segue o sistema; o botão da lua força um dos dois.
+
+### Telas Run, Decisão e Gates (`PRISMA_RUN_FLOW=on`)
+
+Desligada por padrão. Ligada, abrir uma run mostra duas telas no lugar do detalhe, e o menu lateral ganha Gates:
+
+- **Acompanhar** (`A`): a trilha das 7 etapas com os gates, o que a run faz agora, o terminal
+  (`T`), os eventos (`L`), os critérios de aceite com as provas, para onde foi o tempo e o custo
+  por etapa. O terminal mostra uma etapa por vez, a partir da transcrição: comandos (pela
+  descrição, com a saída fechada e as falhas à vista), testes e arquivos. Com a run andando ele abre no log, que só recebe a saída do agente ao fim da etapa.
+- **Decidir** (`D`): uma pergunta, as opções e um botão. `1` a `9` escolhem e ⌘/Ctrl+Enter
+  responde. Sem run parada aberta, vai para a que espera há mais tempo. As respostas usam as
+  mesmas rotas do detalhe. Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
+- **Opções**, no canto direito das duas: comparar com outra run, copiar o link, abrir o detalhe
+  completo e ajustar gates. Setas andam no menu e `Esc` fecha.
+- **Gates** (`G` na run, ou Governança no menu lateral): onde as runs podem parar e o valor que vale
+  hoje, em Configurar; o seu tempo por gate nos últimos 7 dias (tempo corrido, do momento da parada
+  até a resposta gravada), em Histórico. Aberta por uma run, mostra a prévia dela e `Esc` volta. Pelo
+  menu, a prévia é a da run mais recente que roda ou espera. Só leitura: o watcher ainda não lê gate
+  editado por aqui.
+
+Clicar numa etapa da trilha abre a janela dela: como funciona, o que recebeu, o que fez e as provas,
+em abas, com a escolha da tentativa. `←` e `→` trocam de etapa, `1` a `9` trocam de aba e `Esc` fecha.
+Só lê: transcrição, `state.json`, provas do `/test`, plano e versões da spec. Com a etapa rodando, a
+conversa e o custo aparecem quando ela terminar. Runs de exemplo para abrir no navegador:
+`node scripts/lib/flow-stage-fixture.js <pasta vazia>`.
+
+**Detalhe completo**, em Opções, abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
+QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem medição". As contas ficam
+em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`; as linhas do
+terminal, em `public/flow-term.js`; a janela das etapas, em `public/flow-stage.js`,
+`public/flow-stage-model.js` e `public/screens/flow-stage.css`.
+
+### Menu e rodapé
+
+O menu e o rodapé (`public/flow-shell.js`) valem em todas as telas, sem ligar nada: o menu mostra as
+runs que rodam ou esperam você, e o rodapé, o estado do watcher. Clique no estado para iniciar, parar,
+ver a saúde ou o log. `PRISMA_NEW_SHELL=off` volta ao menu e às cores antigas.
 
 ## Transcrições por nó (post-mortem)
 
@@ -613,6 +650,10 @@ Por baixo, é `scripts/watcher-manager.js`:
 | GET  | `/api/runs` | Lista resumida (status, nó, grafo, `state` redigido). |
 | GET  | `/api/runs/:taskId` | Resumo + `state` + `context` (context.md completo). |
 | GET  | `/api/runs/:taskId/transcript/:nodeId` | Transcrição do nó (aba **Transcrições**): `:nodeId` = `verify` (última tentativa, ou `?attempt=N`) ou `verify-2`. `{ taskId, nodeId, attempt, attempts[], path, sizeBytes, metadata, conversation: [{ role, content, timestamp }] }`, lê `.json` ou `.json.gz`, redigido. Lista de `state.transcripts[]` (fallback `transcripts/index.json`). 404 sem transcrição/run, 400 `nodeId` ou `path` inválido. |
+| GET  | `/api/run-flow` | `{ enabled, shell }`: se `PRISMA_RUN_FLOW=on` e se a moldura nova vale (`PRISMA_NEW_SHELL` diferente de `off`). Sempre 200. |
+| GET  | `/api/runs/:taskId/acceptance` | Critérios ativos da spec com o resultado do `/test`: `{ taskId, stale, generatedAt, unreadable, verification, acs: [{ id, text, status, justification, evidence: [{ description, type, result, test, artifact, level }] }] }`, redigido. `status: null` = sem prova ainda; `level` (`unit`, `integration`, `e2e`) é `null` quando a prova não diz. 404 com `PRISMA_RUN_FLOW` desligada. |
+| GET  | `/api/runs/:taskId/plan` | Plano atual em passos e a nota: `{ taskId, file, steps: [{ title, text, files, acs, check }], total, samePlan, threshold, items, feedback, replans, accepted }`, redigido. `items` só vem quando a conta refeita é do mesmo plano e dá o total gravado. 404 com `PRISMA_RUN_FLOW` desligada. |
+| GET  | `/api/runs/:taskId/spec-versions` | Versões da spec, do changelog dela: `{ taskId, current, versions: [{ version, at, by, approvedBy, reason, summary, thisRun, acs }] }`, redigido. Sem changelog, lista vazia; ilegível, 500 com o motivo. 404 com `PRISMA_RUN_FLOW` desligada. |
 | GET  | `/api/runs/:taskId/log?lines=N` | Últimas N linhas do context.md (padrão 100, máx 5000). |
 | POST | `/api/runs/:taskId/message` | `{ "message": "..." }`, appenda em human-input.md. |
 | POST | `/api/runs/:taskId/retry-qa-rejection` | Botão "🔄 Corrigir recusa QA". Só com o ticket em Recusa QA (`demand.status` do arquivado ou `state.ticket_status`; senão 400). Busca a última nota nos journals (falha => "(sem nota registrada)", segue), move o ticket pra "Em Desenvolvimento" (PUT + releitura; não aplicou => 502 e nada local é escrito), appenda o bloco "## Recusa QA — Correção Solicitada" no context.md, grava `qa_rejection`/`qa_retry_count`/`node=implement`/`status=in_progress` e `retry-signal.json`. O watcher consome o sinal: recria o worktree se preciso, traz o run de volta pra `<worktree>/memory/runs/` (mesmo task-id) e despacha o implement. `200 { ok, note, qa_retry_count, ticket_status }`; 409 nó rodando / retry já pedido. O resumo traz `ticketStatus`, `qaRejected`, `qaRetryCount`, `qaRetryPending`. |
@@ -641,8 +682,9 @@ Eventos WebSocket: `hello` (lista inicial), `state_update` `{ taskId, state, run
 
 ## Segurança (dev tool local)
 
-- Escuta só em `127.0.0.1`. Requisições HTTP/WS com `Host` ou `Origin` que não sejam
-  localhost levam 403, o que bloqueia DNS rebinding e páginas de terceiros.
+- Só sobe em loopback. Requisições HTTP/WS com `Host` ou `Origin` que não sejam
+  localhost levam 403, o que bloqueia DNS rebinding e páginas de terceiros. A API também
+  recusa leitura disparada por outra página, e o painel não abre em iframe.
 - Só lê e escreve dentro de diretórios `memory/runs/<task-id>/`. O `task-id` é validado
   (`[A-Za-z0-9._-]`, sem `..`) e precisa ser um run que existe.
 - Do `.env` do repo lê só as 5 chaves de integração. `REDMINE_API_KEY` e

@@ -141,7 +141,8 @@ function recordNodeExit(lease, code, dir = lease?.dir) {
         if (state.node_started_at && lease.startedAt && state.node_started_at !== lease.startedAt) return false;
         // PRI-354: segmento [plan, implement] entra só com os nós que de fato rodaram. Plan concluído e
         // saída com erro: node_end do plan e node_error do implement (não do plan).
-        const nodes = chain.exitNodes(lease, state, code);
+        // F2.10: no segmento fetch_ticket+implement-leve, o implement só conta se a entrega começou.
+        const nodes = chain.exitNodes(lease, state, code).filter(n => !(lease.light && n === 'implement' && !state.light));
         if (!nodes.length) return false;
         const events = [];
         if (!lease.dir) {

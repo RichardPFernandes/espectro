@@ -330,6 +330,6 @@ function classifierEnvelopes(planContent, specContent) {
 
 module.exports = {
     UNKNOWN, DEFAULT_POLICY, KIND_ORDER, kindOfPath, maxKind, serviceBuckets, matchesAny,
-    extractPlanSteps, groupSteps, prospectiveSignals, buildProspective, retrospectiveSignals, declaredUnion, isFlowArtifact,
+    extractPlanSteps, groupSteps, prospectiveSignals, buildProspective, retrospectiveSignals, declaredUnion, isFlowArtifact, mentionsSensitiveTerm,
     classifierEnvelopes,
 };
