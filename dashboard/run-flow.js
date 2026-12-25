@@ -127,7 +127,7 @@ const MISSING = {
     TEMPLATE_COMMENTS_PRESENT: () => 'sobraram instruções do modelo no texto', UNSUPPORTED_TEMPLATE_VERSION: () => 'a versão do modelo da spec não é conhecida',
 };
 const missingOf = errors => [...new Set((Array.isArray(errors) ? errors : []).map(e => (MISSING[e?.code] && (e.section || MISSING[e.code].length === 0)
-    ? MISSING[e.code](String(e.section || '')) : 'um ponto da spec não passou na conferência')))];
+    ? MISSING[e.code](String(e.section || '').replace(/^#+\s*/, '')) : 'um ponto da spec não passou na conferência')))];
 // A mesma regra do watcher (pretaskAnswerPending): pendente é ter a seção "## Resposta" e ela estar vazia.
 function pendingQuestion(text) {
     const at = text.indexOf('## Resposta'), line = text.indexOf('\n', at);
@@ -138,7 +138,7 @@ function readTicket(dir, id, names, dispatching) {
     const read = name => (names.has(name) ? fs.readFileSync(path.join(dir, name), 'utf8') : null);
     const gateText = read(`${id}-spec-gate.json`), noted = (() => { try { return JSON.parse(gateText || 'null'); } catch { return undefined; } })();
     const since = kind => { try { const at = JSON.parse(read(`${id}-${kind}.notified.json`))?.notified_at; return Number.isFinite(Date.parse(at)) ? at : null; } catch { return null; } };
-    const base = { ticketId: id, subject: typeof noted?.subject === 'string' ? noted.subject : null };
+    const base = { ticketId: id, subject: typeof noted?.subject === 'string' ? noAbs(noted.subject) : null };
     const text = read(`${id}-pretask-question.md`), question = text == null ? null : pendingQuestion(text);
     if (question != null) return { ...base, kind: 'question', since: since('pretask-question'), question: noAbs(question), missing: [], file: `memory/runs/${id}-pretask-question.md` };
     if (noted === undefined) throw new Error('spec-gate ilegível');

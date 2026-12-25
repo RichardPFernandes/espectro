@@ -24,7 +24,7 @@
   };
 
   // Texto de agente em uma linha. Com comando, arquivo, variável ou nome interno no meio, vale o texto da tela.
-  const CODE = /[`{}<>]|\b\w+_\w+|\w\s*=\s*["'\w]|\b[\w-]+\.(?:json|jsx?|tsx?|java|py|sh|sql|md|ya?ml|env|html|s?css|xml)\b|(?:^|[\s(])~?\/[\w.-]+|\b(?:npm|npx|pnpm|yarn|git|mvn|node|docker)\s+\w|\[[A-Z_]{4,}\]|\b(?:NOT_STARTED|UNKNOWN|STALE|FAIL|PASS|BLOCKED)\b/;
+  const CODE = /[`{}<>]|\b\w+_\w+|\w\s*=\s*["'\w]|\b[\w-]+\.(?:json|jsx?|tsx?|java|py|sh|sql|md|ya?ml|env|html|s?css|xml)\b|(?:^|[\s(])~?\/[\w.-]+|\b(?:npm|npx|pnpm|yarn|git|mvn|node|docker)\s+\w|\[[A-Z_]{4,}\]|\b(?:status|node): |\b(?:NOT_STARTED|UNKNOWN|STALE|FAIL|PASS|BLOCKED)\b/;
   function plain(text, fallback) {
     const line = String(text || '').split('\n').map(l => l.replace(/^[\s#>*-]+/, '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim()).find(Boolean);
     return line && !CODE.test(line) ? line : fallback;
@@ -48,10 +48,11 @@
     if (!open.length) return null;
     const opened = open.map(p => p.openedAt).filter(t => t != null);
     const commit = list(stateOf(r).events).filter(e => e.type === 'node_end' && e.node === 'commit').map(atOf).filter(t => t != null);
-    const repos = open.map(p => p.repo).filter(Boolean);
     return { kind: 'pr', since: opened.length ? Math.min(...opened) : commit.at(-1) ?? ms(r.updatedAt), url: open.find(p => p.url)?.url || null,
       question: open.length > 1 ? `Os ${open.length} PRs estão prontos. Pode mesclar?` : 'O PR está pronto. Pode mesclar?',
-      reason: open.length > 1 ? `É um PR por repositório${repos.length === open.length ? `: ${repos.join(', ')}` : ''}. Falta só o seu merge.` : 'Os agentes terminaram o trabalho. Falta só o seu merge.' };
+      reason: stateOf(r).pr_status === 'draft' ? `Os agentes terminaram. ${open.length > 1 ? 'Os PRs estão' : 'O PR está'} em rascunho no Bitbucket: tire do rascunho para mesclar.` : 'Os agentes terminaram o trabalho. Falta só o seu merge.',
+      // Um botão abre o primeiro; os outros vão por nome, no motivo.
+      links: open.length > 1 ? open.filter(p => p.url).map((p, i) => ({ name: p.repo || `PR ${p.id || i + 1}`, url: p.url })) : [] };
   }
   function runItem(r, now) {
     if (F.isWaiting(r) && !r.archived) {
@@ -76,7 +77,7 @@
   // A fila "Aguardando você". `skip(run)`: já respondida nesta página. Cada ticket uma vez, o que espera há mais
   // tempo primeiro; sem hora gravada vai para o fim. `broken`: runs que não deu para ler.
   function queue(runs, pending = [], { now = Date.now(), skip = () => false } = {}) {
-    const best = new Map(), broken = [];
+    const best = new Map(), broken = runs.filter(r => r.stateUnreadable).map(r => r.taskId);
     const add = item => {
       const old = best.get(item.key), rank = x => KINDS[x.kind].rank, age = x => x.since ?? Infinity;
       if (!old || rank(item) < rank(old) || (rank(item) === rank(old) && age(item) < age(old))) best.set(item.key, item);
@@ -137,7 +138,8 @@
         if (typeof cost === 'number' && Number.isFinite(cost)) { usd += cost; measured++; } else unmeasured++;
       }
       const ends = {};
-      for (const e of list(stateOf(r).events)) if ((e.type === 'node_end' || (e.type === 'node_error' && 'exit_code' in e)) && atOf(e) >= from) ends[e.node] = (ends[e.node] || 0) + 1;
+      // O fecho da Run Leve é do watcher, sem modelo: não tem custo a esperar.
+      for (const e of list(stateOf(r).events)) if (e.agent !== 'watcher' && (e.type === 'node_end' || (e.type === 'node_error' && 'exit_code' in e)) && atOf(e) >= from) ends[e.node] = (ends[e.node] || 0) + 1;
       for (const [node, n] of Object.entries(ends)) {
         ended += n;
         const shared = Math.max(0, ...(SAME_SESSION[node] || []).map(x => covered[x] || 0));

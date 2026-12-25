@@ -513,6 +513,7 @@ function createDashboard(options = {}) {
             nodes: nodeStatuses(state),
             ticket: state?.redmine_ticket || null,
             updatedAt: state?.updated_at || state?.started_at || null,
+            stateUnreadable: !run.pretask && !state && fs.existsSync(path.join(run.dir, 'state.json')), // Início avisa em vez de sumir com ela
             pendingHumanInput: !run.pretask && fs.existsSync(path.join(run.dir, 'human-input.md')),
             pretask: run.pretask === true,
             kind: deriveRunKind(state),

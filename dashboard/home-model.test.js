@@ -110,3 +110,30 @@ test('F.isDone e F.queue seguem iguais: a fila do Início é uma conta à parte'
     assert.equal(F.isDone(open), true);
     assert.equal(F.queue([open], NOW).length, 0);
 });
+
+test('conferência: recusa antiga não passa por atual, commit do watcher não deixa o custo parcial, run ilegível é avisada', () => {
+    const again = delivered('4060-a', { api: { url: PR, status: 'OPEN' } }, { archived: true, qaRejected: true, qaCycles: { main: null, cycles: [{}], pending: null } }, { qa_rejection: { note: 'Motivo antigo', rejected_at: iso(200 * HOUR) } });
+    const [item] = queue([again]);
+    assert.deepEqual([item.kind, item.since], ['qa', null]);
+    assert.equal(F.decision(again).quote, '');
+    assert.match(F.decision(again).why, /Leia no ticket/);
+    const light = run('4130-leve', {}, { transcripts: [{ nodeId: 'implement', attempt: 1, finishedAt: iso(HOUR), tokenUsage: { cost_usd: 1 } }], events: [ended('implement', HOUR), { ...ended('commit', MIN), agent: 'watcher', detail: 'Fechamento da Run Leve concluído, sem LLM' }] });
+    assert.deepEqual(H.costToday([light], NOW), { kind: 'ok', usd: 1, partial: false });
+    assert.deepEqual(H.queue([{ taskId: '4133-quebrada', status: 'pending', state: null, stateUnreadable: true }], [], { now: NOW }), { items: [], broken: ['4133-quebrada'] });
+});
+
+test('conferência: vários PRs abrem um a um, e rascunho não é chamado de pronto para mesclar', () => {
+    const [two] = queue([delivered('4080-a', { api: { url: PR, status: 'OPEN' }, web: { url: `${PR}1`, status: 'OPEN' } }, {}, { pr_status: 'draft' })]);
+    assert.deepEqual(two.links, [{ name: 'api', url: PR }, { name: 'web', url: `${PR}1` }]);
+    assert.match(two.reason, /rascunho/);
+    assert.equal(H.plain('Nó test escalou para humano (status: escalated, node: escalated)', 'frase'), 'frase');
+});
+
+test('resposta já na fila do Espectro não volta a pedir você; portão que se aprova continua', () => {
+    const blocked = run('4120-a', { status: 'needs_human_review', pendingHumanInput: true }, { status: 'blocked' });
+    assert.equal(F.replyQueued(blocked), true);
+    assert.equal(F.replyQueued({ ...blocked, pendingHumanInput: false }), false);
+    assert.equal(F.replyQueued({ ...blocked, state: { ...blocked.state, human_input_interpretations: [{ action: 'ask' }] } }), false);
+    assert.equal(F.replyQueued({ ...blocked, state: { ...blocked.state, status: 'needs_human_review' } }), false); // essa parada só se resolve à mão
+    assert.equal(F.replyQueued({ ...stopped, pendingHumanInput: true }), false);
+});

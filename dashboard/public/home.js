@@ -16,7 +16,7 @@
   const icon = (d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[d]}"/></svg>`;
 
   let on = false, node = null;
-  const st = { runs: 'loading', pending: { list: [], unreadable: [], error: '', loading: false }, open: new Set(), feed: FEED, html: new Map() };
+  const st = { runs: 'loading', pending: { list: [], unreadable: [], error: '', loading: false, read: false }, open: new Set(), feed: FEED, html: new Map() };
 
   const visible = () => [...runs.values()].filter(r => !isHidden(r));
   const items = () => H.queue(visible(), st.pending.list, { skip: r => !!window.RunFlow?.isAnswered?.(r) });
@@ -40,16 +40,19 @@
   function kpi(label, value, tone, notes) {
     return `<div class="fl-kpi"><span>${label}</span><b class="num ${value == null ? 'none' : tone}">${esc(value ?? 'sem medição')}</b>${notes.filter(Boolean).map(n => `<small class="${n.tone || ''}">${esc(n.text || n)}</small>`).join('')}</div>`;
   }
+  // Lista vazia só quer dizer "nada" quando tudo foi lido.
+  const unknown = broken => (st.pending.error || st.pending.unreadable.length || broken.length || (st.runs === 'error' && runs.size) ? 'leitura incompleta' : st.pending.read ? '' : 'carregando');
   function numbersHtml() {
     const blank = l => kpi(l, st.runs === 'loading' ? 'carregando' : 'sem leitura', 'idle', []);
     if (notReady('')) return `${st.pending.list.length ? kpi('Esperando você', plural(st.pending.list.length, 'ticket', 'tickets'), 'wait', ['sem contar as runs, que não foram lidas']) : blank('Esperando você')}${blank('Rodando')}${blank('Custo de hoje')}`;
-    const now = Date.now(), list = items().items, live = H.running(visible(), now).list, cost = H.costToday(visible(), now);
-    const oldest = list.find(x => x.since != null), hot = live.filter(x => x.tone).length;
+    const now = Date.now(), { items: list, broken } = items(), live = H.running(visible(), now).list, cost = H.costToday(visible(), now);
+    const oldest = list.find(x => x.since != null), going = live.filter(x => x.elapsed != null), hot = going.filter(x => x.tone).length, idle = live.length - going.length;
+    const gap = unknown(broken), pace = !going.length ? '' : hot ? `${plural(hot, 'passou', 'passaram')} da metade do tempo da etapa` : idle ? '' : 'todas dentro do tempo da etapa';
     const costNote = 'estimado pelo preço da API, das runs que estão na lista, sem contar a etapa que está rodando';
-    return kpi('Esperando você', list.length ? plural(list.length, 'ticket', 'tickets') : 'nada', list.length ? H.ageTone(oldest?.since, now) === 'fail' ? 'fail' : 'wait' : 'done',
-      [!list.length ? 'nenhuma run nem ticket parado por você' : oldest ? `o mais antigo espera há ${F.dur(now - oldest.since)}` : 'sem hora gravada'])
+    return kpi('Esperando você', list.length ? plural(list.length, 'ticket', 'tickets') : gap || 'nada', list.length ? H.ageTone(oldest?.since, now) === 'fail' ? 'fail' : 'wait' : gap ? 'idle' : 'done',
+      [!list.length ? (gap ? '' : 'nenhuma run nem ticket parado por você') : oldest ? `o mais antigo espera há ${F.dur(now - oldest.since)}` : 'sem hora gravada'])
       + kpi('Rodando', live.length ? plural(live.length, 'run', 'runs') : 'nada', live.length ? 'now' : 'idle',
-        [live.length ? (hot ? `${plural(hot, 'passou', 'passaram')} da metade do tempo da etapa` : 'todas dentro do tempo da etapa') : 'nenhuma etapa em andamento'])
+        live.length ? [pace, idle ? `${idle === live.length ? (idle === 1 ? 'espera' : 'todas esperam') : plural(idle, 'espera', 'esperam')} a próxima etapa começar` : ''] : ['nenhuma etapa em andamento'])
       + kpi('Custo de hoje', cost.kind === 'ok' ? fmtUsd(cost.usd) : cost.kind === 'none' ? 'nada terminou hoje' : null, cost.kind === 'none' ? 'none' : '',
         [cost.partial ? { text: 'parcial: falta o custo de alguma etapa que terminou hoje', tone: 'wait' } : null, cost.kind === 'none' ? 'o custo entra quando uma etapa termina' : cost.kind === 'ok' ? costNote : 'as etapas de hoje terminaram sem custo gravado']);
   }
@@ -76,7 +79,7 @@
           : `<button type="button" class="fl-pbtn" data-hm="run" data-id="${esc(x.run.taskId)}" data-key="${esc(x.key)}">Ver a run</button>`; // PR gravado sem endereço
     return `<li class="hm-item ${TONE[x.kind]}"><span class="hm-ic" aria-hidden="true">${icon(x.kind, 16)}</span>
       <div class="hm-body"><p class="hm-meta"><span class="hm-kind">${k.label}</span><span class="mono hm-num">${esc(num)}</span><span class="hm-title" title="${esc(text)}">${esc(text)}</span>${waitHtml(x, now)}</p>
-        <h3>${esc(x.question)}</h3><p class="hm-why" title="${esc(x.reason)}">${esc(x.reason)}</p>${open ? stepsHtml(x) : ''}</div>${button}</li>`;
+        <h3>${esc(x.question)}</h3><p class="hm-why" title="${esc(x.reason)}">${x.links?.length ? `${x.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-key="${esc(`${x.key}-${l.name}`)}">${esc(l.name)}</a>`).join(', ')}. ` : ''}${esc(x.reason)}</p>${open ? stepsHtml(x) : ''}</div>${button}</li>`;
   }
   function queueHtml() {
     const now = Date.now(), { items: list, broken } = items(), wait = notReady('queue'), p = st.pending;
@@ -88,6 +91,7 @@
     ].join('');
     return `<header class="hm-h"><h2 id="hm-q-h">Aguardando você</h2><span class="fl-dim">o que espera há mais tempo primeiro</span></header>${notes}${wait}${
       wait && !list.length ? '' : (list.length ? `<ol class="hm-list">${list.map(x => itemHtml(x, now)).join('')}</ol>`
+        : unknown(broken) ? (unknown(broken) === 'carregando' ? '<p class="hm-empty">Carregando…</p>' : '<p class="hm-empty">Nada mais na fila, até onde deu para ler.</p>')
         : `<div class="hm-none"><span aria-hidden="true">${icon('check', 20)}</span><div><h3>Nada espera você agora</h3><p>Quando uma run parar, um PR abrir ou o QA recusar uma entrega, aparece aqui.</p></div></div>`)}`;
   }
 
@@ -156,7 +160,7 @@
     const p = st.pending;
     if (p.loading) return;
     p.loading = true;
-    try { const data = await api('/api/pending-tickets'); Object.assign(p, { list: data.tickets || [], unreadable: data.unreadable || [], error: '' }); } catch (e) { p.error = e.message || 'erro'; }
+    try { const data = await api('/api/pending-tickets'); Object.assign(p, { list: data.tickets || [], unreadable: data.unreadable || [], error: '', read: true }); } catch (e) { p.error = e.message || 'erro'; }
     p.loading = false;
     changed();
   }

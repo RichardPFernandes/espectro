@@ -128,3 +128,20 @@ test('o que aconteceu: cinco fatos por vez, com botão para ver mais', async () 
     assert.equal(t.html('feed').match(/<time/g).length, 8);
     assert.doesNotMatch(t.html('feed'), /Ver mais/);
 });
+
+test('fila vazia sem leitura completa não diz "nada espera você"', async () => {
+    for (const o of [{ pending: new Error('HTTP 500') }, { pending: { tickets: [], unreadable: [4172] } }, { list: [{ taskId: '4133-x', status: 'pending', state: null, stateUnreadable: true }] }]) {
+        const t = await boot(o);
+        assert.doesNotMatch(t.html('queue') + t.html('numbers'), /Nada espera você|nenhuma run nem ticket parado/);
+        assert.match(t.html('numbers'), /leitura incompleta/);
+    }
+    const t = await boot({ pending: new Promise(() => {}) });
+    assert.match(t.html('queue'), /Carregando/);
+    assert.doesNotMatch(t.html('queue'), /Nada espera/);
+});
+
+test('run que espera despacho não aparece como dentro do tempo da etapa', async () => {
+    const t = await boot({ watcher: 'off', list: [{ ...running, state: { ...running.state, status: 'in_progress', node_started_at: null } }] });
+    assert.match(t.html('numbers'), /espera a próxima etapa começar/);
+    assert.doesNotMatch(t.html('numbers'), /dentro do tempo/);
+});

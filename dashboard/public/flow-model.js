@@ -69,9 +69,15 @@
     state_fora_schema: 'o arquivo da run está fora do formato esperado', ticket_ausente: 'o ticket não foi encontrado no Redmine', worktree_ausente: 'não há pasta de trabalho para este ticket' };
   const qaStuck = r => !!r?.qaRetryPending && !!r.qaRetryBlocked;
   const qaWaiting = r => !!r && !isWaiting(r) && (qaStuck(r) || (!!r.qaRejected && !r.qaRetryPending && stateOf(r).status !== 'running'));
-  const qaSince = r => (qaStuck(r) ? ms(r.qaRetryBlocked.at) : null) ?? ms(r.qaCycles?.pending?.rejected_at) ?? ms(stateOf(r).qa_rejection?.rejected_at);
+  // Só a recusa pendente: state.qa_rejection pode ser a anterior, já corrigida. Com o pedido feito e barrado, é dela mesma.
+  const qaRefusal = r => r.qaCycles?.pending || (qaStuck(r) ? stateOf(r).qa_rejection : null);
+  const qaSince = r => (qaStuck(r) ? ms(r.qaRetryBlocked.at) : null) ?? ms(qaRefusal(r)?.rejected_at);
   // O que a tela Decisão sabe responder ou explicar: portões, falhas e recusa do QA.
   const asksYou = r => isWaiting(r) || qaWaiting(r);
+  // Sua mensagem já está na fila e é ela que destrava a parada (HUMAN_INPUT_RESUMABLE_STATUSES do watcher): falta
+  // só o Espectro ler. Se ele leu e ficou na dúvida, a parada continua pedindo você.
+  const replyQueued = r => !!r?.pendingHumanInput && ['blocked', 'escalated', 'spec-change-rejected'].includes(stateOf(r).status)
+    && (stateOf(r).human_input_interpretations?.at?.(-1)?.action ?? 'resume') === 'resume';
 
   // ------------------------------------------------------------------ espera por você
   const OPENERS = { spec_change_proposed: 'spec-change', plan_escalation: 'plan', churn_escalation: 'churn', pre_build_failed: 'build',
@@ -331,14 +337,14 @@
 
   // ------------------------------------------------------------------ decisão
   function qaDecision(r) {
-    const s = stateOf(r), base = { gate: null, options: [], details: [], note: false, mode: 'choose', steps: [] };
-    const quote = String(r.qaCycles?.pending?.note || s.qa_rejection?.note || '').trim();
+    const base = { gate: null, options: [], details: [], note: false, mode: 'choose', steps: [] };
+    const quote = String(qaRefusal(r)?.note || '').trim();
     if (qaStuck(r)) {
       return { ...base, mode: 'outside', quote, question: 'O pedido de correção do QA está parado',
         why: `O Espectro não conseguiu começar: ${QA_BLOCKED[r.qaRetryBlocked.reason] || 'o motivo gravado não é conhecido'}.`,
         steps: ['Resolva o que está acima.', 'O Espectro tenta de novo sozinho no próximo ciclo. Não precisa pedir outra vez.'] };
     }
-    return { ...base, quote, question: 'O QA recusou a entrega. Mandar corrigir?', why: quote ? 'O comentário do QA está abaixo e vai junto para o agente.' : 'O QA não deixou comentário gravado nesta run.',
+    return { ...base, quote, question: 'O QA recusou a entrega. Mandar corrigir?', why: quote ? 'O comentário do QA está abaixo e vai junto para o agente.' : 'O comentário do QA não está gravado nesta run. Leia no ticket, no Redmine, antes de mandar corrigir.',
       options: [{ id: 'fix', title: 'Mandar corrigir', text: 'O agente volta para a Implementação nesta mesma run, com o comentário do QA.', next: 'O ticket muda na hora no Redmine: sai de Recusa QA e volta para desenvolvimento', action: 'qa' }] };
   }
   // { gate, question, why, options: [{ id, title, tag, text, next, action }], note, mode, details }
@@ -467,7 +473,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, qaWaiting, qaSince, asksYou, asks, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
+  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, qaWaiting, qaSince, asksYou, replyQueued, asks, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

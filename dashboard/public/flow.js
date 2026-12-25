@@ -32,7 +32,7 @@
 
   const all = () => [...runs.values()].filter(r => !isHidden(r) && !r.archived);
   // Quem espera uma resposta na Decisão, com as recusas do QA (também de run arquivada), sem as já respondidas.
-  const asking = () => M.asks([...runs.values()].filter(r => !isHidden(r))).filter(x => !answeredOf(x.run));
+  const asking = () => M.asks([...runs.values()].filter(r => !isHidden(r))).filter(x => !answeredOf(x.run) && !M.replyQueued(x.run));
   const numOf = r => titleOf(r).num || r.taskId;
   const usd = v => (v == null ? null : fmtUsd(v));
   const hhmm = iso => { const t = Date.parse(iso); return t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''; };
@@ -825,6 +825,6 @@
 
   // O modal das etapas usa os mesmos critérios já lidos pela tela.
   window.FlowStage?.attach({ acs: id => { const r = runs.get(id); if (r) loadAcs(r); return st.acs.get(id); }, reloadAcs: id => { st.acs.delete(id); const r = runs.get(id); if (r) loadAcs(r); } });
-  window.RunFlow = { render, enter, leave, probe, isOn: () => on, isAnswered: r => !!answeredOf(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
+  window.RunFlow = { render, enter, leave, probe, isOn: () => on, isAnswered: r => !!answeredOf(r) || M.replyQueued(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
   probe();
 })();
