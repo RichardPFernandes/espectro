@@ -20,7 +20,7 @@ const SPEC = `# Filtro de pedidos por status
 const LONG_SPEC = `# Conferir o IMEI na recuperação de cadastro
 
 ## Critérios de Aceite
-${['Título agrupado com IMEI duplicado mostra aviso', 'Título sem IMEI segue sem aviso', 'Aviso some depois da correção', 'Relatório lista os títulos corrigidos'].map((t, i) => `- [ ] AC-0${i + 1}: ${t} - Dado que o operador abriu a recuperação de cadastro de um título agrupado com mais de um aparelho e que o sistema já consultou o cadastro externo, Quando ele confirmar os dados do primeiro aparelho e o IMEI informado for igual ao de outro item do mesmo título, Então a tela deve mostrar o aviso ao lado do campo e manter o botão de salvar desligado até a correção`).join('\n')}
+${['Título agrupado com IMEI duplicado mostra aviso', 'Título sem IMEI segue sem aviso', 'Aviso some depois da correção', 'Relatório lista os títulos corrigidos'].map((t, i) => `- [ ] AC-0${i + 1}: ${t} - Dado que o operador abriu a recuperação de cadastro de um título agrupado com mais de um aparelho e que o sistema já consultou o cadastro externo - Quando ele confirmar os dados do primeiro aparelho e o IMEI informado for igual ao de outro item do mesmo título - Então a tela deve mostrar o aviso ao lado do campo e manter o botão de salvar desligado até a correção`).join('\n')}
 `;
 const PLAN = `# Plano
 
@@ -157,10 +157,10 @@ function writeRuns(repo, base = Date.now() - 95 * 60000) {
     cost_tracking: { totals: { cost_usd: 5, duration_ms: 90 * 60000 }, nodes: { test: cost(1.2, 20) } },
   }, { 'plan.md': PLAN.replace('Aceitar o status', 'Aceitar o `status` em `filter()`'), 'acceptance-evidence.json': {
     generated_at: at(week(5 * D)), validity: { status: 'VALID' }, verification: { verdict: 'PASS', verified_at: at(week(5 * D + 10)), results: Object.fromEntries([1, 2, 3, 4].map(n => [`AC-0${n}`, { verdict: 'PASS', problems: [] }])) },
-    coverage: Object.fromEntries([1, 2, 3, 4].map(n => [`AC-0${n}`, { status: 'PASS', evidence: [{ type: 'automated-test', test: `RecuperacaoCadastroImei${n}Test.deveMostrarAvisoQuandoImeiDuplicado`, artifact: report(n), result: 'PASS' }] }])),
+    coverage: Object.fromEntries([1, 2, 3, 4].map(n => [`AC-0${n}`, { status: 'PASS', evidence: [{ type: 'automated-test', test: `RecuperacaoCadastroImei${n}Test.deveMostrarAviso &quot;IMEI duplicado&quot;`, artifact: report(n), result: 'PASS' }] }])),
   } });
   const talk = (node, day, m, min, text, over = {}) => session(long, '4305-semana', node, week(day * D + m), week(day * D + m + min), [['user', `# /${node} 4305-semana`], ['Write', { file_path: `/home/dev/repo/.claude/worktrees/4305/memory/${node === 'implement' ? 'spec/4305-spec.md' : 'runs/4305-semana/x.md'}`, content: 'x\n' }, 'The file has been updated'], ['assistant', text]], over);
-  talk('plan', 0, 3, 5, 'A sessão caiu no meio.', { status: 'failed', usage: use(100, 10, 0, 0.1) }); talk('plan', 1, 0, 20, 'Plano pronto.', { usage: use(100, 10, 0, 0.5) });
+  talk('plan', 0, 3, 5, 'A sessão caiu no meio.', { status: 'failed', usage: use(100, 10, 0, 0.1) }); talk('plan', 1, 0, 20, 'Plano pronto.', { usage: use(100, 10, 0, 0.5) }); talk('plan', 1, 25, 4, 'Replan pós SC-1.', { usage: use(100, 10, 0, 0.5) });
   talk('implement', 1, 30, 20, 'Spec ajustada.', { usage: use(100, 10, 0, 0.5) });
   talk('test', 1, 60, 10, 'Testes escritos.'); talk('test', 1, 80, 10, 'Os testes passaram.', { usage: use(100, 10, 0, 1.2) });
   talk('verify', 2, 0, 20, 'Tudo provado.'); talk('verify', 5, 0, 10, 'Tudo provado.');
