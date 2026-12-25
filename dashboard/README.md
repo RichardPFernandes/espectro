@@ -253,7 +253,7 @@ arquivos soltos (`*.log`, `watcher-state.json`) ficam de fora.
 
 ### Telas Run, Decisão e Gates (`PRISMA_RUN_FLOW=on`)
 
-Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do detalhe:
+Desligada por padrão. Ligada, abrir uma run mostra duas telas no lugar do detalhe, e o menu lateral ganha Gates:
 
 - **Acompanhar** (`A`): a trilha das 7 etapas com os gates, o que a run faz agora, o terminal
   (`T`), os eventos (`L`), os critérios de aceite com as provas, para onde foi o tempo e o custo
@@ -262,9 +262,13 @@ Desligada por padrão. Ligada, abrir uma run mostra três telas no lugar do deta
 - **Decidir** (`D`): uma pergunta, as opções e um botão. `1` a `9` escolhem e ⌘/Ctrl+Enter
   responde. Sem run parada aberta, vai para a que espera há mais tempo. As respostas usam as
   mesmas rotas do detalhe. Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
-- **Gates** (`G`): onde a run pode parar, o valor que vale hoje e o seu tempo por gate nos
-  últimos 7 dias (tempo corrido, do momento da parada até a resposta gravada). Só leitura: o
-  watcher ainda não lê gate editado por aqui.
+- **Opções**, no canto direito das duas: comparar com outra run, copiar o link, abrir o detalhe
+  completo e ajustar gates. Setas andam no menu e `Esc` fecha.
+- **Gates** (`G` na run, ou Governança no menu lateral): onde as runs podem parar e o valor que vale
+  hoje, em Configurar; o seu tempo por gate nos últimos 7 dias (tempo corrido, do momento da parada
+  até a resposta gravada), em Histórico. Aberta por uma run, mostra a prévia dela e `Esc` volta. Pelo
+  menu, a prévia é a da run mais recente que roda ou espera. Só leitura: o watcher ainda não lê gate
+  editado por aqui.
 
 Clicar numa etapa da trilha abre a janela dela: como funciona, o que recebeu, o que fez e as provas,
 em abas, com a escolha da tentativa. `←` e `→` trocam de etapa, `1` a `9` trocam de aba e `Esc` fecha.
@@ -272,7 +276,7 @@ Só lê: transcrição, `state.json`, provas do `/test`, plano e versões da spe
 conversa e o custo aparecem quando ela terminar. Runs de exemplo para abrir no navegador:
 `node scripts/lib/flow-stage-fixture.js <pasta vazia>`.
 
-**Detalhe completo** abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
+**Detalhe completo**, em Opções, abre o detalhe de sempre (replay, transcrições, PRs, contexto e recusa do
 QA) e **Tela nova** volta. O que o Espectro não grava aparece como "sem medição". As contas ficam
 em `public/flow-model.js`; a tela, em `public/flow.js` e `public/screens/flow.css`; as linhas do
 terminal, em `public/flow-term.js`; a janela das etapas, em `public/flow-stage.js`,

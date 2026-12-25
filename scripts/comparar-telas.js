@@ -31,7 +31,8 @@ const COMUNS = { menu: '.app-nav', cabecalho: '.fl-head', trilha: '.fl-trail', m
 const TELAS = {
     run: { pronta: '#fl-term .t-cmd', partes: { ...COMUNS, faixa: '.fl-strip', terminal: '.fl-console', lateral: '.fl-side', equipe: '.fl-crew' } },
     decisao: { tecla: 'd', pronta: '.fl-opts', partes: { ...COMUNS, trilha: '.fl-mini', pergunta: '#fl-q', opcoes: '.fl-opts' } },
-    gates: { tecla: 'g', pronta: '.fl-table', partes: { ...COMUNS, faixa: '.fl-strip', editor: '.fl-editor', tempo: '.fl-grid.gates > .fl-card:first-child', operacao: '.fl-grid.gates > .fl-card:last-child' } },
+    // Gates é tela própria, fora de #detail, e abre em Configurar.
+    gates: { tecla: 'g', pronta: '#view .fl-editor', partes: { ...COMUNS, cabecalho: '#view .fl-head', trilha: '#view .fl-trail', miolo: '#view', editor: '#view .fl-editor' } },
 };
 
 // Não deu para comparar: a mensagem diz o que fazer.
