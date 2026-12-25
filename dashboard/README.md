@@ -251,6 +251,45 @@ arquivos soltos (`*.log`, `watcher-state.json`) ficam de fora.
   quando o run atualiza. Ver [Transcrições por nó](#transcrições-por-nó-post-mortem).
 - Tema claro/escuro segue o sistema; o botão da lua força um dos dois.
 
+### Início (`PRISMA_RUN_FLOW=on`)
+
+Com a flag ligada, é a primeira tela de quem abre o dashboard sem endereço (`#inicio`). Só lê.
+
+- **Aguardando você**: decisões e falhas, PRs para mesclar ou recusados, recusas do QA e tickets
+  parados antes de a run começar. O que espera há mais tempo vem primeiro: âmbar a partir de 1 hora,
+  vermelho a partir de 1 dia. Run arquivada com PR aberto também entra.
+- **Rodando agora**: a etapa em palavras e o tempo nela, com a cor da regra de `node-clock.js`.
+- **Custo de hoje**: soma de `transcripts[].tokenUsage.cost_usd` que terminou hoje no fuso do
+  navegador. Run cujo ticket fechou sai da lista, e o custo dela sai junto.
+- **O que aconteceu**: os últimos eventos em frases. Tipo sem tradução fica de fora.
+
+As contas ficam em `public/home-model.js`; a tela, em `public/home.js` e `public/screens/home.css`.
+
+### Runs (`PRISMA_RUN_FLOW=on`)
+
+No lugar da Lista, do Quadro, da Tabela e da Linha do tempo (`#runs`; os endereços antigos levam a ela).
+
+- **O dia em runs**: uma barra por run que andou desde a meia-noite, até 6 e o resto em "Ver as outras".
+  Cinza é trecho sem hora gravada. Recolher fica guardado no navegador (`prefs.runsDay`).
+- **Lista**: cada run em um só filtro além de Todas. "Esperando você" é a fila do Início (`HomeModel.queue`).
+  `/` busca por número, título e etapa; o nome da coluna ordena, e o que não tem medição vai para o fim.
+- **Teclas**: `↑` `↓` ou `J` `K` andam, `Enter` abre, `X` marca. Marcar uma run mostra comparar, remover e arquivar.
+
+As contas ficam em `public/runs-screen-model.js`; a tela, em `public/runs-screen.js` e
+`public/screens/runs-screen.css`.
+
+### Busca (`PRISMA_RUN_FLOW=on`)
+
+⌘K, Ctrl K ou o campo do menu, em qualquer tela. No lugar da paleta de `ux.js`, que volta com a flag desligada.
+
+- **Sem texto**: até cinco itens da fila do Início, os cinco recentes (`prefs.recent`, só tipo e número) e três ações.
+- **Com texto**: todas as palavras, em qualquer ordem e sem acento, em número, título, etapa e tipo. O número
+  exato vem primeiro. `>` mostra só ações e `#`, só runs.
+- **Fora da lista**: tickets de `/api/graph` que não têm mais run na lista. Abrem o PR ou o Redmine em outra aba.
+  "Entregue" só com PR mesclado e nenhum outro aberto ou em rascunho: o grafo não guarda a situação no Redmine.
+
+As contas ficam em `public/busca-model.js`; a janela, em `public/busca.js` e `public/screens/busca.css`.
+
 ### Telas Run, Decisão e Gates (`PRISMA_RUN_FLOW=on`)
 
 Desligada por padrão. Ligada, abrir uma run mostra duas telas no lugar do detalhe, e o menu lateral ganha Gates:
@@ -261,7 +300,7 @@ Desligada por padrão. Ligada, abrir uma run mostra duas telas no lugar do detal
   descrição, com a saída fechada e as falhas à vista), testes e arquivos. Com a run andando ele abre no log, que só recebe a saída do agente ao fim da etapa.
 - **Decidir** (`D`): uma pergunta, as opções e um botão. `1` a `9` escolhem e ⌘/Ctrl+Enter
   responde. Sem run parada aberta, vai para a que espera há mais tempo. As respostas usam as
-  mesmas rotas do detalhe. Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
+  mesmas rotas do detalhe. A recusa do QA também se responde aqui (`retry-qa-rejection`). Quando a resposta só vale no ticket ou no arquivo, a tela diz onde.
 - **Opções**, no canto direito das duas: comparar com outra run, copiar o link, abrir o detalhe
   completo e ajustar gates. Setas andam no menu e `Esc` fecha.
 - **Gates** (`G` na run, ou Governança no menu lateral): onde as runs podem parar e o valor que vale
@@ -651,6 +690,7 @@ Por baixo, é `scripts/watcher-manager.js`:
 | GET  | `/api/runs/:taskId` | Resumo + `state` + `context` (context.md completo). |
 | GET  | `/api/runs/:taskId/transcript/:nodeId` | Transcrição do nó (aba **Transcrições**): `:nodeId` = `verify` (última tentativa, ou `?attempt=N`) ou `verify-2`. `{ taskId, nodeId, attempt, attempts[], path, sizeBytes, metadata, conversation: [{ role, content, timestamp }] }`, lê `.json` ou `.json.gz`, redigido. Lista de `state.transcripts[]` (fallback `transcripts/index.json`). 404 sem transcrição/run, 400 `nodeId` ou `path` inválido. |
 | GET  | `/api/run-flow` | `{ enabled, shell }`: se `PRISMA_RUN_FLOW=on` e se a moldura nova vale (`PRISMA_NEW_SHELL` diferente de `off`). Sempre 200. |
+| GET  | `/api/pending-tickets` | Tickets parados antes da run: `{ tickets: [{ ticketId, subject, kind: 'spec'\|'question', since, question, missing, file }], unreadable: [ids] }`. Ticket fechado no Redmine fica fora. Com `PRISMA_RUN_FLOW` desligada, 404. |
 | GET  | `/api/runs/:taskId/acceptance` | Critérios ativos da spec com o resultado do `/test`: `{ taskId, stale, generatedAt, unreadable, verification, acs: [{ id, text, status, justification, evidence: [{ description, type, result, test, artifact, level }] }] }`, redigido. `status: null` = sem prova ainda; `level` (`unit`, `integration`, `e2e`) é `null` quando a prova não diz. 404 com `PRISMA_RUN_FLOW` desligada. |
 | GET  | `/api/runs/:taskId/plan` | Plano atual em passos e a nota: `{ taskId, file, steps: [{ title, text, files, acs, check }], total, samePlan, threshold, items, feedback, replans, accepted }`, redigido. `items` só vem quando a conta refeita é do mesmo plano e dá o total gravado. 404 com `PRISMA_RUN_FLOW` desligada. |
 | GET  | `/api/runs/:taskId/spec-versions` | Versões da spec, do changelog dela: `{ taskId, current, versions: [{ version, at, by, approvedBy, reason, summary, thisRun, acs }] }`, redigido. Sem changelog, lista vazia; ilegível, 500 com o motivo. 404 com `PRISMA_RUN_FLOW` desligada. |

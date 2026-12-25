@@ -63,6 +63,22 @@
   const isDone = r => !gateOfStatus(stateOf(r).status) && (r.status === 'committed' || r.kind === 'completed' || r.kind === 'has_pr');
   const isWaiting = r => !!gateOfStatus(stateOf(r).status) || (!isDone(r) && ['needs_human_review', 'failed', 'awaiting_approval'].includes(r.status));
 
+  // Recusa do QA sem pedido de correção, ou com o pedido barrado pelo watcher (qa_retry_blocked). A run já tinha
+  // terminado, por isso isWaiting não a vê: conta à parte.
+  const QA_BLOCKED = { destino_ocupado: 'a pasta desta run está ocupada por outra cópia dela', spec_ausente: 'a spec do ticket não foi encontrada', changelog_invalido: 'o histórico de versões da spec está inválido',
+    state_fora_schema: 'o arquivo da run está fora do formato esperado', ticket_ausente: 'o ticket não foi encontrado no Redmine', worktree_ausente: 'não há pasta de trabalho para este ticket' };
+  const qaStuck = r => !!r?.qaRetryPending && !!r.qaRetryBlocked;
+  const qaWaiting = r => !!r && !isWaiting(r) && (qaStuck(r) || (!!r.qaRejected && !r.qaRetryPending && r.status !== 'running' && stateOf(r).status !== 'running'));
+  // Só a recusa pendente: state.qa_rejection pode ser a anterior, já corrigida. Com o pedido feito e barrado, é dela mesma.
+  const qaRefusal = r => r.qaCycles?.pending || (qaStuck(r) ? stateOf(r).qa_rejection : null);
+  const qaSince = r => (qaStuck(r) ? ms(r.qaRetryBlocked.at) : null) ?? ms(qaRefusal(r)?.rejected_at);
+  // O que a tela Decisão sabe responder ou explicar: portões, falhas e recusa do QA.
+  const asksYou = r => isWaiting(r) || qaWaiting(r);
+  // Sua mensagem já está na fila e é ela que destrava a parada (HUMAN_INPUT_RESUMABLE_STATUSES do watcher): falta
+  // só o Espectro ler. Se ele leu e ficou na dúvida, a parada continua pedindo você.
+  const replyQueued = r => !!r?.pendingHumanInput && ['blocked', 'escalated', 'spec-change-rejected'].includes(stateOf(r).status)
+    && (stateOf(r).human_input_interpretations?.at?.(-1)?.action ?? 'resume') === 'resume';
+
   // ------------------------------------------------------------------ espera por você
   const OPENERS = { spec_change_proposed: 'spec-change', plan_escalation: 'plan', churn_escalation: 'churn', pre_build_failed: 'build',
     authorization_requested: 'sql', spec_drift: 'drift', escalation: 'agent' };
@@ -98,7 +114,7 @@
     const s = stateOf(r), opened = (Array.isArray(s.events) ? s.events : []).filter(e => e && openerOf(e)).at(-1);
     return [s.status, r.preBuild?.at, s.interrupted_at, s.interruptedAt, s.churnReport?.detectedAt, s.spec_change_pending?.id, s.spec_change_rejected?.rejected_at,
       s.spec_draft?.since, s.spec_pending_approval?.posted_at, s.pending_authorization?.id, s.light?.question?.asked_at, opened?.ts || opened?.at,
-      (s.human_input_interpretations || []).at(-1)?.at].map(v => v || '').join('|');
+      (s.human_input_interpretations || []).at(-1)?.at, r.qaCycles?.pending?.rejected_at, r.qaRetryPending ? r.qaRetryBlocked?.at : ''].map(v => v || '').join('|');
   }
 
   // Quando a parada atual começou, para o portão que não grava evento.
@@ -174,11 +190,17 @@
       .sort((a, b) => (a.since ?? now) - (b.since ?? now));
   }
 
+  // Tudo o que a tela Decisão responde: a fila acima e as recusas do QA, também de run arquivada.
+  function asks(runs, now = Date.now()) {
+    return [...queue(runs.filter(r => !r.archived), now), ...runs.filter(qaWaiting).map(run => ({ run, gate: null, since: qaSince(run) }))]
+      .sort((a, b) => (a.since ?? now) - (b.since ?? now));
+  }
+
   // ------------------------------------------------------------------ trilha
   // Mesmos formatos que extractPrs() de server.js aceita: um PR só, ou um por repositório.
   const prOf = (repo, x) => {
     const v = typeof x === 'string' ? { url: x } : x || {}, url = v.url || v.pr_url || v.links?.html?.href || null;
-    return { repo: repo || v.repo || '', url, id: v.id ?? v.number ?? (/\/pull(?:-requests?)?\/(\d+)/.exec(url || '') || [])[1] ?? null, status: String(v.status || v.state || '').toUpperCase() || null, openedAt: v.opened_at || null };
+    return { repo: repo || v.repo || '', url, id: v.id ?? v.number ?? (/\/pull(?:-requests?)?\/(\d+)/.exec(url || '') || [])[1] ?? null, status: String(v.status || v.state || '').toUpperCase() || null, openedAt: v.opened_at || null, checkedAt: v.last_checked_at || null };
   };
   function prEntries(s) {
     const pr = s.pull_request;
@@ -314,12 +336,24 @@
   }
 
   // ------------------------------------------------------------------ decisão
+  function qaDecision(r) {
+    const base = { gate: null, options: [], details: [], note: false, mode: 'choose', steps: [] };
+    const quote = String(qaRefusal(r)?.note || '').trim();
+    if (qaStuck(r)) {
+      return { ...base, mode: 'outside', quote, question: 'O pedido de correção do QA está parado',
+        why: `O Espectro não conseguiu começar: ${QA_BLOCKED[r.qaRetryBlocked.reason] || 'o motivo gravado não é conhecido'}.`,
+        steps: ['Resolva o que está acima.', 'O Espectro tenta de novo sozinho no próximo ciclo. Não precisa pedir outra vez.'] };
+    }
+    return { ...base, quote, question: 'O QA recusou a entrega. Mandar corrigir?', why: quote ? 'O comentário do QA está abaixo e vai junto para o agente.' : 'O comentário do QA não está gravado nesta run. Leia no ticket, no Redmine, antes de mandar corrigir.',
+      options: [{ id: 'fix', title: 'Mandar corrigir', text: 'O agente volta para a Implementação nesta mesma run, com o comentário do QA.', next: 'O ticket muda na hora no Redmine: sai de Recusa QA e volta para desenvolvimento', action: 'qa' }] };
+  }
   // { gate, question, why, options: [{ id, title, tag, text, next, action }], note, mode, details }
-  // action: approve | reject | churn | prebuild | aifix | resume | message
+  // action: approve | reject | churn | prebuild | aifix | resume | message | qa
   // mode: 'choose' (cartões), 'write' (resposta livre), 'sql' (caixa de autorização) ou 'outside'
   // (não há como responder pelo dashboard: `steps` diz onde).
   function decision(r) {
     const s = stateOf(r);
+    if (qaWaiting(r)) return qaDecision(r);
     if (!isWaiting(r)) return null;
     const station = STATIONS[currentIndex(r)].label;
     const base = { gate: gateOfStatus(s.status), options: [], details: [], note: false, mode: 'choose', why: '', steps: [] };
@@ -439,7 +473,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
+  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, qaWaiting, qaSince, asksYou, replyQueued, asks, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

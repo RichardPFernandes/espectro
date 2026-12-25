@@ -212,6 +212,28 @@ test('addView: grupo inexistente é ignorado e não cria visão', () => {
     assert.equal(ui.context.window.Views.current(), 'runs');
 });
 
+// Tela Início (home.js, PRISMA_RUN_FLOW): setHome chega depois da carga, quando a API responde que a flag está ligada.
+const withHome = (o, before = () => {}) => { const ui = boot(o); ui.context.window.Home = { render: () => element('hm') }; before(ui); ui.context.window.Views.setHome('Início', 'M0 0'); return ui; };
+test('Início: abre sem endereço, mesmo que a última visita tenha terminado em outra tela, e é o primeiro do menu', () => {
+    for (const prefs of [{}, { view: 'redmine' }, { view: 'coordenacao' }]) {
+        const ui = withHome({ prefs });
+        assert.equal(ui.context.window.Views.current(), 'inicio');
+        assert.match(ui.group('Trabalho'), /^[\s\S]*?data-view="inicio"[\s\S]*data-view="runs"/);
+    }
+    assert.equal(withHome({ hash: '#endereco-que-nao-existe' }).context.window.Views.current(), 'inicio');
+});
+test('Início: link de run ou de tela continua valendo, e quem já trocou de tela não é puxado de volta', () => {
+    assert.equal(withHome({ hash: '#redmine' }).context.window.Views.current(), 'redmine');
+    const run = withHome({ hash: '#run/t1' });
+    assert.deepEqual([run.context.window.Views.current(), run.context.location.hash], ['runs', '#run/t1']);
+    assert.equal(withHome({}, ui => ui.setView('redmine')).context.window.Views.current(), 'redmine');
+});
+test('sem a flag, nada de Início: a carga e o menu seguem iguais', () => {
+    const ui = boot({ prefs: { view: 'redmine' } });
+    assert.equal(ui.context.window.Views.current(), 'redmine');
+    assert.doesNotMatch(ui.tabs(), /data-view="inicio"/);
+});
+
 test('addView com create: o grupo novo entra no fim do menu, com nome também na moldura nova', () => {
     const ui = boot();
     const V = ui.context.window.Views;
@@ -250,4 +272,16 @@ test('firstView: link direto ou última visão, até a pessoa trocar de tela', (
     const ui = boot({ hash: '#gates' });
     ui.setView('prs');
     assert.equal(ui.context.window.Views.firstView(), null);
+});
+
+test('tela Runs nova: Quadro, Tabela e Linha do tempo levam a ela, e o endereço da lista é #runs', () => {
+    const ui = boot(), body = ui.context.document.body;
+    Object.assign(ui.context, { runOpen: false, renderDetail() {} });
+    ui.setView('quadro');
+    assert.equal(body.dataset.view, 'quadro'); // desligada, segue como antes
+    ui.context.window.RunsScreen = { isOn: () => true, changed() {} };
+    for (const old of ['quadro', 'tabela', 'timeline']) {
+        ui.setView('prs'); ui.setView(old);
+        assert.deepEqual([body.dataset.view, ui.context.location.hash], ['runs', '#runs']);
+    }
 });

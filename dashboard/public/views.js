@@ -31,10 +31,13 @@
     if (v === 'tickets') return 'redmine';
     if (v === 'coordenacao') return 'runs';
     if (v === 'medicao-modelo') return 'roteamento';
+    if (['quadro', 'tabela', 'timeline'].includes(v) && window.RunsScreen?.isOn()) return 'runs'; // a tela Runs nova faz o papel das três
     return v;
   };
+  // Endereço pedido na carga ('' sem nenhum), lido antes de a página reescrevê-lo.
+  const asked = location.hash.slice(1);
   // Link direto ou última visão, para a que só entra depois (addView). Some quando a pessoa troca de tela antes disso.
-  let firstView = location.hash.slice(1) || prefs.view, loaded = false;
+  let firstView = asked || prefs.view, loaded = false, home = false;
   let view = VIEWS.some(([k]) => k === alias(location.hash.slice(1))) ? alias(location.hash.slice(1))
     : location.hash.startsWith('#run/') ? 'runs' : (VIEWS.some(([k]) => k === alias(prefs.view)) ? alias(prefs.view) : 'runs');
   const table = Object.assign({ sort: 'updated', dir: -1, status: 'all', node: 'all', pr: 'all', hidden: false }, prefs.table || {});
@@ -101,6 +104,8 @@
       if (g) setGroupOpen(g.key, true);
     }
     setView('runs');
+    // Na tela nova não existe painel ao lado da lista: escolher uma run abre a tela dela.
+    if (window.RunsScreen?.isOn()) { select(taskId, { open: true }); return; }
     select(taskId);
   }
 
@@ -182,7 +187,7 @@
         !open && sum ? `<span class="nav-count" title="${sum} pedem você">${sum}</span>` : ''}</button>
       <div class="nav-group-items" id="${id}" role="tablist" aria-orientation="vertical" aria-labelledby="${id}-h"${open ? '' : ' hidden'}>
       ${items.map(([k, label, d]) => `<button type="button" role="tab" class="nav-item" data-view="${k}" aria-selected="${k === cur}">${icon(d)}<span>${label}</span>${
-        k === 'runs' && waiting ? `<span class="nav-count" title="${waiting} pedem você">${waiting}</span>` : ''}</button>`).join('')}
+        k === 'runs' && waiting && !home ? `<span class="nav-count" title="${waiting} pedem você">${waiting}</span>` : ''}</button>`).join('')}
       </div>
     </div>`;
     }).join(''));
@@ -202,7 +207,7 @@
   function renderStatusKeys() {
     const el = $('helpBtn');
     if (!el) return;
-    const k = STATUS_KEYS[view] || STATUS_KEYS[navKeyOf(view) === 'runs' ? 'quadro' : ''] || '⌘K buscar · R atualizar · ? atalhos · Esc fechar';
+    const k = (view === 'runs' && window.RunsScreen?.isOn() ? '⌘K buscar · ↑ ↓ navegar · / filtrar · X marcar · R atualizar · ? atalhos' : '') || STATUS_KEYS[view] || STATUS_KEYS[navKeyOf(view) === 'runs' ? 'quadro' : ''] || '⌘K buscar · R atualizar · ? atalhos · Esc fechar';
     if (el.textContent !== k) el.textContent = k;
   }
   // Segmento Lista · Quadro · Tabela · Linha do tempo no topo, só nas visões de Runs.
@@ -218,7 +223,7 @@
     view = v; prefs.view = v; openNavGroupOf(v); persist();
     // Saiu de Runs com o detalhe aberto: o detalhe fecha (a run continua selecionada).
     if (v !== 'runs' && typeof runOpen !== 'undefined' && runOpen) { runOpen = false; document.body.classList.remove('run-open'); window.RunFlow?.leave(); if (window.RunFlow?.isOn()) renderDetail(); } // sem isto, a tela da run sobra ao lado da lista
-    const want = v === 'runs' ? (selected ? `#run/${encodeURIComponent(selected)}` : '') : `#${v}`;
+    const want = v === 'runs' ? (window.RunsScreen?.isOn() && !runOpen ? '#runs' : selected ? `#run/${encodeURIComponent(selected)}` : '') : `#${v}`;
     if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
     document.body.dataset.view = v;
     renderTabs();
@@ -237,10 +242,12 @@
       prefs.navClosed = navClosed; persist(); renderTabs();
       return;
     }
-    const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view);
+    const b = e.target.closest('[data-view]');
+    // Com a run aberta, "Runs" no menu volta para a lista.
+    if (b?.dataset.view === 'runs' && view === 'runs' && runOpen && window.RunsScreen?.isOn()) backToList(); else if (b) setView(b.dataset.view);
   });
   $('runViews').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
-  window.addEventListener('hashchange', () => { const v = alias(location.hash.slice(1)) || 'runs'; if (VIEWS.some(([k]) => k === v)) setView(v); });
+  window.addEventListener('hashchange', () => { const v = alias(location.hash.slice(1)) || (home ? 'inicio' : 'runs'); if (VIEWS.some(([k]) => k === v)) setView(v); });
   // #run/<id> é tratado em ux.js.
 
   $('view').addEventListener('click', e => {
@@ -545,6 +552,8 @@
   let pending = false;
   function refresh() {
     renderTabs(); // contador "pedem você" do item Runs acompanha os runs
+    if (view === 'runs') window.RunsScreen?.changed();
+    window.Busca?.changed();
     if (view === 'runs' || pending) return;
     pending = true;
     requestAnimationFrame(() => {
@@ -560,13 +569,14 @@
         versao: window.VersionView,
         computador: window.OnboardingView,
         redmine: window.RedmineView,
+        inicio: window.Home, // home.js: só entra com PRISMA_RUN_FLOW
         gates: window.RunFlow?.gatesView, // flow.js: só existe com PRISMA_RUN_FLOW
         comparar: window.Compare, // compare.js: nó persistente (select aberto e foco não caem)
       }[view];
       // Visão que devolve sempre o mesmo nó (formulário do onboarding) não é remontada: manter foco e digitação.
       const domNode = domView?.render();
       if (domNode) { if (el.firstChild !== domNode || el.lastChild !== domNode) el.replaceChildren(domNode); }
-      else el.innerHTML = view in { roteamento: 1, versao: 1, computador: 1, redmine: 1, comparar: 1 }
+      else el.innerHTML = view in { roteamento: 1, versao: 1, computador: 1, redmine: 1, comparar: 1, inicio: 1 }
         ? '<div class="vempty">Carregando…</div>' : RENDER[view]();
       el.scrollTop = keepY;
       if (focusKey) el.querySelector(`[data-tfilter="${focusKey}"]`)?.focus();
@@ -577,18 +587,28 @@
   // weekly-report.js: estado da consulta em lote (Redmine/Bitbucket), falhas e segmentos do agent_log.
   window.Views = {
     refresh, openRun, setView, loadAll, firstView: () => firstView, current: () => view, segmentsOf,
+    screens: () => NAV.flatMap(([group, items]) => items.map(([key, label]) => ({ key, label, group }))), // o menu, para a Busca
     // Aba que só existe quando o servidor a liga (flag): ui-verify.js (PRI-361) chama depois de a API
     // responder 200. Entra no grupo existente do menu. Link direto `#verificacoes-ui` na carga não abre a
     // aba: o hash já foi reescrito antes de ela existir; vale a navegação pelo menu.
     // `create`: o grupo que ainda não existe entra no fim do menu; sem isso, é ignorado.
-    addView(key, label, group, d, { create = false } = {}) {
+    addView(key, label, group, d, { create = false, first = false } = {}) {
       if (VIEWS.some(([k]) => k === key)) return;
       let g = NAV.find(([name]) => name === group);
       if (!g && create) { g = [group, []]; NAV.push(g); titled.add(group); }
       if (!g) return;
       VIEWS.push([key, label]);
-      g[1].push([key, label, d]);
+      if (first) g[1].unshift([key, label, d]); else g[1].push([key, label, d]);
       renderTabs();
+    },
+    // Início (home.js): primeiro item do menu e a tela de quem abre sem endereço, mesmo que a última visita
+    // tenha terminado em outra. Link para uma run ou tela continua valendo.
+    setHome(label, d) {
+      if (home) return;
+      const known = asked && asked !== 'inicio' && (/^run\/./.test(asked) || VIEWS.some(([k]) => k === alias(asked)));
+      home = true;
+      window.Views.addView('inicio', label, 'Trabalho', d, { first: true });
+      if (firstView !== null && !known) setView('inicio');
     },
     bulkState: () => ({ ...bulk }),
     // 503 = integração não configurada (não é falha de consulta; o dado só fica sem medição).

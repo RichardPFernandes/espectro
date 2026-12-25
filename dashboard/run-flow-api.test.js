@@ -136,3 +136,50 @@ test('modal: correção no texto sem versão nova não vira mudança da versão 
     const spec = await (await fetch(`http://localhost:${dash.server.address().port}/api/runs/4300-filtro/spec-versions`)).json();
     assert.deepEqual(spec.versions[1].acs, { 'AC-01': 'igual', 'AC-02': 'igual', 'AC-03': 'entrou' });
 });
+
+// ---------------------------------------------------------------- Início: tickets parados antes da run
+test('tickets parados: spec recusada e pergunta sem resposta, só com a flag; ilegível não derruba os outros', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-pending-')), runs = path.join(dir, 'memory', 'runs');
+    fs.mkdirSync(path.join(runs, '4174-com-run'), { recursive: true });
+    const put = (name, v) => fs.writeFileSync(path.join(runs, name), typeof v === 'string' ? v : JSON.stringify(v));
+    const invalid = { status: 'spec-invalid', errors: [{ code: 'MISSING_SECTION', section: '## Critérios de aceite' }, { code: 'CODIGO_NOVO' }] };
+    put('4170-spec-gate.json', { ...invalid, subject: 'Exportar /home/ana/x segredo-que-nao-vaza' }); put('4170-spec-gate.notified.json', { notified_at: '2026-12-24T10:00:00.000Z' });
+    put('4171-pretask-question.md', '## Pergunta\nQual tela recebe o aviso? Ver /home/dev/x/a.ts e ' + dir + '/src/b.ts\n\n## Resposta\n');
+    put('4172-spec-gate.json', '{ quebrado');
+    put('4173-pretask-question.md', '## Pergunta\nJá respondida?\n\n## Resposta\nSim\n');
+    put('4174-spec-gate.json', invalid); put('4174-com-run/state.json', { task_id: '4174-com-run', status: 'running', node: 'plan', redmine_ticket: { id: 4174 } });
+    put('4175-spec-gate.json', { ...invalid, accepted_at: '2026-12-24T11:00:00.000Z' });
+    put('4176-spec-gate.json', { status: 'approved' });
+    fs.mkdirSync(path.join(runs, '4177-quebrada')); put('4177-quebrada/state.json', '{ quebrado');
+    const boot = flag => new Promise(r => { const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: flag, REDMINE_URL: '', REDMINE_API_KEY: '' } }); dash.server.listen(0, '127.0.0.1', async () => { await dash.ready; r({ dash, base: `http://localhost:${dash.server.address().port}` }); }); });
+    const closed = await boot(''), open = await boot('on');
+    t.after(() => { closed.dash.close(); open.dash.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    assert.equal((await fetch(`${closed.base}/api/pending-tickets`)).status, 404);
+    const before = fs.readdirSync(runs).sort(), raw = await (await fetch(`${open.base}/api/pending-tickets`)).text(), body = JSON.parse(raw);
+    assert.doesNotMatch(raw, /segredo-que-nao-vaza|\/home\/|run-flow-pending-/);
+    assert.deepEqual(body.unreadable, [4172]);
+    const all = await (await fetch(`${open.base}/api/runs`)).json();
+    assert.deepEqual((all.runs || all).filter(r => r.stateUnreadable).map(r => r.taskId), ['4177-quebrada']);
+    assert.deepEqual(body.tickets.map(x => [x.ticketId, x.kind, x.since]).sort(), [[4170, 'spec', '2026-12-24T10:00:00.000Z'], [4171, 'question', null]]);
+    assert.deepEqual(body.tickets.find(x => x.ticketId === 4170).missing, ['falta a parte “Critérios de aceite”', 'um ponto da spec não passou na conferência']);
+    assert.equal(body.tickets.find(x => x.ticketId === 4171).file, 'memory/runs/4171-pretask-question.md');
+    assert.deepEqual(fs.readdirSync(runs).sort(), before);
+    // Aviso de antes do arquivo é de outra pergunta; o de depois vale.
+    const asked = async at => { put('4171-pretask-question.notified.json', { notified_at: at }); return (await (await fetch(`${open.base}/api/pending-tickets`)).json()).tickets.find(x => x.ticketId === 4171).since; };
+    const later = new Date(Date.now() + 60000).toISOString();
+    assert.deepEqual([await asked('2020-01-01T00:00:00.000Z'), await asked(later)], [null, later]);
+    put('4171-pretask-question.md', '## Pergunta\nQual?\n\n## Resposta\nA do carrinho\n');
+    assert.deepEqual((await (await fetch(`${open.base}/api/pending-tickets`)).json()).tickets.map(x => x.ticketId), [4170]);
+});
+
+test('tickets parados: com o Redmine fora do ar, a rota diz quantos ficaram sem conferir e de quando é a leitura', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-redmine-')), runs = path.join(dir, 'memory', 'runs');
+    fs.mkdirSync(runs, { recursive: true });
+    fs.writeFileSync(path.join(runs, '4170-pretask-question.md'), '## Pergunta\nQual?\n\n## Resposta\n');
+    // Porta 9 não responde.
+    const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: 'on', REDMINE_URL: 'http://127.0.0.1:9', REDMINE_API_KEY: 'x' } });
+    await new Promise(r => dash.server.listen(0, '127.0.0.1', r)); await dash.ready;
+    t.after(() => { dash.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    const body = await (await fetch(`http://localhost:${dash.server.address().port}/api/pending-tickets`)).json();
+    assert.deepEqual([body.tickets.map(x => x.ticketId), body.unchecked], [[4170], { tickets: 1, oldest: null }]);
+});

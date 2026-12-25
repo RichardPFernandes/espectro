@@ -116,7 +116,52 @@ function specVersions(taskId, state, log) {
     };
 }
 
-function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf }) {
+// Ticket parado antes da run, que /api/runs não mostra: spec recusada na conferência ou pergunta do agente
+// (gravadas pelo watcher e pelo /fetch-ticket ao lado das runs). Os textos são da tela Início.
+const PENDING_FILE = /^(\d+)-(pretask-question\.md|spec-gate\.json)$/;
+const MISSING = {
+    MISSING_REQUIRED_SECTION: s => `falta a parte “${s}”`, MISSING_SECTION: s => `falta a parte “${s}”`,
+    SECTION_NOT_FILLED: s => `a parte “${s}” está sem texto`, EMPTY_SECTION: s => `a parte “${s}” está sem texto`,
+    NO_ACCEPTANCE_CRITERIA: () => 'faltam critérios de aceite', INSUFFICIENT_ACCEPTANCE_CRITERIA: () => 'faltam critérios de aceite',
+    AC_IDS_MISSING: () => 'os critérios de aceite precisam de número (AC-01, AC-02)', TOO_SHORT: () => 'o texto está curto demais',
+    TEMPLATE_COMMENTS_PRESENT: () => 'sobraram instruções do modelo no texto', UNSUPPORTED_TEMPLATE_VERSION: () => 'a versão do modelo da spec não é conhecida',
+};
+const missingOf = errors => [...new Set((Array.isArray(errors) ? errors : []).map(e => (MISSING[e?.code] && (e.section || MISSING[e.code].length === 0)
+    ? MISSING[e.code](String(e.section || '').replace(/^#+\s*/, '')) : 'um ponto da spec não passou na conferência')))];
+// A mesma regra do watcher (pretaskAnswerPending): pendente é ter a seção "## Resposta" e ela estar vazia.
+function pendingQuestion(text) {
+    const at = text.indexOf('## Resposta'), line = text.indexOf('\n', at);
+    if (at < 0 || (line >= 0 && text.slice(line + 1).trim())) return null;
+    return text.slice(0, at).replace(/^\s*##[^\n]*\n/, '').trim();
+}
+function readTicket(dir, id, names, dispatching) {
+    const read = name => (names.has(name) ? fs.readFileSync(path.join(dir, name), 'utf8') : null);
+    const gateText = read(`${id}-spec-gate.json`), noted = (() => { try { return JSON.parse(gateText || 'null'); } catch { return undefined; } })();
+    const since = kind => { try { const at = JSON.parse(read(`${id}-${kind}.notified.json`))?.notified_at; return Number.isFinite(Date.parse(at)) ? at : null; } catch { return null; } };
+    const base = { ticketId: id, subject: typeof noted?.subject === 'string' ? noAbs(noted.subject) : null };
+    const text = read(`${id}-pretask-question.md`), question = text == null ? null : pendingQuestion(text);
+    // O watcher não refaz o aviso de uma segunda pergunta: aviso mais velho que o arquivo é de outra.
+    if (question != null) {
+        const asked = since('pretask-question'), born = fs.statSync(path.join(dir, `${id}-pretask-question.md`)).birthtimeMs || 0;
+        return { ...base, kind: 'question', since: asked && Date.parse(asked) >= Math.floor(born) ? asked : null, question: noAbs(question), missing: [], file: `memory/runs/${id}-pretask-question.md` };
+    }
+    if (noted === undefined) throw new Error('spec-gate ilegível');
+    if (noted?.status !== 'spec-invalid' || noted.accepted_at || dispatching(noted)) return null;
+    return { ...base, kind: 'spec', since: since('spec-gate'), question: null, missing: missingOf(noted.errors), file: noted.source === 'generated_spec' ? `memory/spec/${id}-spec.md` : null };
+}
+// { tickets, unreadable }: o arquivo ruim de um ticket vira o número dele em `unreadable`, sem derrubar os outros.
+function pendingTickets(dir, { withRun = new Set(), dispatching = () => false } = {}) {
+    let list;
+    try { list = fs.readdirSync(dir); } catch (e) { if (e.code === 'ENOENT') return { tickets: [], unreadable: [] }; throw e; }
+    const names = new Set(list), tickets = [], unreadable = [];
+    for (const id of new Set(list.map(n => PENDING_FILE.exec(n)?.[1]).filter(Boolean).map(Number))) {
+        if (withRun.has(id)) continue;
+        try { const t = readTicket(dir, id, names, dispatching); if (t) tickets.push(noRoot(t, path.resolve(dir, '..', '..'))); } catch { unreadable.push(id); }
+    }
+    return { tickets, unreadable };
+}
+
+function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, unchecked, dispatching }) {
     const on = () => env.PRISMA_RUN_FLOW === 'on';
     // A página pergunta a cada carga: desligada, responde 200 `{enabled:false}` (um 4xx reprovaria o /verify-ui).
     app.get('/api/run-flow', (req, res) => res.json({ enabled: on(), shell: env.PRISMA_NEW_SHELL !== 'off' }));
@@ -129,6 +174,16 @@ function register(app, { env, withRun, readSpec, readRunState, readJson, redactD
         const file = run.pretask ? null : path.join(run.dir, 'acceptance-evidence.json'), matrix = file ? readJson(file) : null;
         // Matriz ilegível não é "sem prova": o modal diz que não deu para ler.
         res.json(redactDeep({ ...(run.pretask ? acceptance(run.taskId, parsed, matrix) : noRoot(acceptance(run.taskId, parsed, matrix), rootOf(run))), unreadable: !!file && !matrix && fs.existsSync(file) }));
+    });
+    // Início (public/home.js). Ticket fechado no Redmine sai; sem resposta dele em 2 s, o ticket fica.
+    app.get('/api/pending-tickets', async (req, res) => {
+        if (!on()) return res.status(404).json({ error: 'not found' });
+        try {
+            const { tickets, unreadable } = pendingTickets(memoryDir, { withRun: ticketsWithRun(), dispatching });
+            const slow = new Promise(r => { setTimeout(r, 2000, null).unref(); });
+            const closed = await Promise.all(tickets.map(t => Promise.race([issueStatus(t.ticketId).catch(() => null), slow]).then(s => !!s?.closed)));
+            res.json(redactDeep({ tickets: tickets.filter((t, i) => !closed[i]), unreadable, unchecked: unchecked() }));
+        } catch (e) { res.status(500).json({ error: noAbs(e.message) }); }
     });
     // Modal das etapas (public/flow-stage.js): só arquivo da própria run e o changelog da spec dela.
     const stageRoute = (name, build) => app.get(`/api/runs/:taskId/${name}`, (req, res) => {
@@ -150,4 +205,4 @@ function register(app, { env, withRun, readSpec, readRunState, readJson, redactD
     });
 }
 
-module.exports = { register, acceptance, plan, specVersions, noAbs };
+module.exports = { register, pendingTickets, acceptance, plan, specVersions, noAbs };

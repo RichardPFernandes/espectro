@@ -7,7 +7,7 @@ const path = require('node:path');
 const { writeTranscriptSync } = require('./transcript-writer');
 
 const MIN = 60000;
-const TAREFAS = { run: '4120-filtro-de-pedidos-por-status', decisao: '4100-desconto-progressivo-no-carrinho', gates: '4120-filtro-de-pedidos-por-status' };
+const TAREFAS = { inicio: '4110-frete-por-faixa-de-cep', runs: '4130-checkout-com-pix', busca: '4110-frete-por-faixa-de-cep', run: '4120-filtro-de-pedidos-por-status', decisao: '4100-desconto-progressivo-no-carrinho', gates: '4120-filtro-de-pedidos-por-status' };
 const ORDEM = ['fetch_ticket', 'plan', 'implement', 'review', 'test', 'verify', 'commit'];
 
 const SPEC_FILTRO = `# Filtro de pedidos por status
@@ -121,6 +121,12 @@ function gravar(repo, iniciarEstado, agora = Date.now()) {
     }));
     grava('4130-checkout-com-pix', estado('4130-checkout-com-pix', 'Checkout com Pix', agora, { ate: 'implement', status: 'running', comecou: 90, eventos: [['churn_escalation', 80, ''], ['churn_accepted', 45, '']] }));
     grava('4140-paginacao-de-clientes', estado('4140-paginacao-de-clientes', 'Paginação de clientes', agora, { ate: 'review', status: 'running', comecou: 70 }));
+
+    // Só na fila do Início: um PR esperando o merge e um ticket que parou antes de a run começar.
+    const entregue = estado(TAREFAS.inicio, 'Frete por faixa de CEP', agora, { ate: 'commit', status: 'committed', comecou: 120, extra: { pull_request: { 'app-exemplo': { url: 'https://bitbucket.org/exemplo/app-exemplo/pull-requests/241', status: 'OPEN', opened_at: new Date(agora - 11 * MIN).toISOString() } } } });
+    grava(TAREFAS.inicio, entregue);
+    fs.writeFileSync(path.join(runs, '4150-spec-gate.json'), JSON.stringify({ status: 'spec-invalid', subject: 'Exportação de relatórios em CSV', errors: [{ code: 'NO_ACCEPTANCE_CRITERIA' }] }));
+    fs.writeFileSync(path.join(runs, '4150-spec-gate.notified.json'), JSON.stringify({ notified_at: new Date(agora - 65 * MIN).toISOString() }));
 }
 
 module.exports = { TAREFAS, gravar };

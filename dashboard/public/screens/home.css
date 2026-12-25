@@ -1,0 +1,94 @@
+/* screens/home.css — tela Início (home.js). Cores e botões vêm de screens/flow.css (.fl); aqui só o que é dela. */
+body[data-view="inicio"] .topbar { display: none; }
+body[data-view="inicio"] .view { padding: 0; background: var(--fl-bg); }
+
+.hm-live { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; color: var(--fl-text3); font-size: 12px; }
+.hm-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--fl-am); }
+.hm-live i.on { background: var(--fl-ok); }
+.hm .fl-strip.hm-numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm .fl-kpi { justify-content: flex-start; padding-bottom: 10px; }
+/* O texto que explica o número quebra a linha em vez de ser cortado. */
+.hm .fl-kpi > :is(span, b, small) { overflow: visible; white-space: normal; }
+.hm .fl-kpi > small.wait { color: var(--fl-am-text); }
+.hm .fl-kpi > b.idle { color: var(--fl-text2); }
+.hm-off:empty { display: none; }
+.hm-off { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--fl-am-edge); background: var(--fl-am-bg); color: var(--fl-am-text); }
+.hm-off p { flex: 1; min-width: 0; }
+
+.hm-cols { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+.hm-main { min-width: 0; display: flex; flex-direction: column; }
+.hm-side { min-width: 0; padding-bottom: 16px; border-left: 1px solid var(--fl-line); }
+.hm-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 12px 20px 8px; }
+.hm-h h2 { font-size: 14px; line-height: 20px; font-weight: 600; }
+.fl .hm-empty { padding: 4px 20px 16px; color: var(--fl-text2); }
+.fl .hm-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 20px; }
+
+/* fila */
+.hm-list { border-top: 1px solid var(--fl-line); }
+.fl .hm-item { color: var(--fl-text); --tone: var(--fl-am); --tone-text: var(--fl-am-text); display: flex; align-items: flex-start; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--fl-line); }
+.fl .hm-item.fail { --tone: var(--fl-red); --tone-text: var(--fl-red-text); }
+.fl .hm-item.now { --tone: var(--fl-vi); --tone-text: var(--fl-vi-text); }
+.hm-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent); }
+.hm-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hm-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; color: var(--fl-text3); }
+.hm-kind { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent); background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone-text); }
+.hm-num { flex: none; color: var(--fl-vi-text); }
+.hm-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-age { flex: none; margin-left: auto; padding-left: 8px; }
+.hm-age.fail, .hm-run-f .fail { color: var(--fl-red-text); }
+.hm-item h3 { font-size: 15px; line-height: 22px; font-weight: 500; }
+.hm-why { color: var(--fl-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Texto cortado abre com o foco no botão do item; com o mouse, a dica mostra inteiro. */
+.hm-item:focus-within :is(.hm-why, .hm-title) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.hm-prs { color: var(--fl-text3); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.hm-prs a { color: var(--fl-vi-text); text-decoration: underline; }
+.hm-item > .fl-pbtn { flex: none; min-width: 168px; text-decoration: none; }
+.hm-steps { margin-top: 8px; padding: 12px 16px; border: 1px solid var(--fl-edge); border-radius: 8px; background: var(--fl-panel); overflow-wrap: anywhere; }
+.fl .hm-steps h4 { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fl-text3); }
+.fl .hm-steps :is(ul, ol, .hm-q) + h4 { margin-top: 12px; }
+.fl .hm-steps ul { list-style: disc; padding-left: 18px; }
+.fl .hm-steps ol { list-style: decimal; padding-left: 18px; }
+.hm-steps code { font-family: var(--mono); font-size: 12px; color: var(--fl-text); }
+.hm-q { white-space: pre-wrap; }
+.hm-none { display: flex; align-items: center; gap: 14px; margin: 4px 20px 20px; padding: 20px; border: 1px solid var(--fl-line); border-radius: 8px; background: var(--fl-card); }
+.hm-none > span { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--fl-ok-bg); color: var(--fl-ok); }
+.hm-none h3 { font-size: 15px; line-height: 22px; font-weight: 500; }
+.hm-none p { color: var(--fl-text2); }
+
+/* rodando agora */
+.fl .hm-runs { display: flex; flex-direction: column; gap: 8px; padding: 0 20px; }
+.fl .hm-run { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--fl-line); border-radius: 8px; background: var(--fl-card); }
+.fl .hm-run:hover { border-color: var(--fl-edge2); background: var(--fl-hover); }
+.hm-run-h { display: flex; gap: 8px; }
+.hm-run-h b { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.hm-trail { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.hm-trail i { height: 4px; border-radius: 2px; background: var(--fl-edge); }
+.hm-trail i.done { background: var(--fl-ok); }
+.hm-trail i:is(.now, .waiting) { background: var(--fl-vi); }
+.hm-trail i.skipped { background: transparent; box-shadow: inset 0 0 0 1px var(--fl-edge); }
+.hm-run-f { display: flex; gap: 8px; justify-content: space-between; color: var(--fl-text2); font-size: 12px; line-height: 16px; }
+.hm-run-f .num { flex: none; }
+.hm-stalled { margin: 12px 20px 0; padding-top: 12px; border-top: 1px solid var(--fl-line); color: var(--fl-text2); font-size: 12px; }
+
+/* o que aconteceu */
+.hm-feed-s { padding-bottom: 16px; }
+.hm-queue + .hm-feed-s .hm-h { padding-top: 16px; }
+.fl .hm-feed button { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; width: 100%; padding: 4px 20px; }
+.fl .hm-feed button:hover { background: var(--fl-raise); }
+.hm-feed time { color: var(--fl-text3); font-size: 12px; }
+.hm-fact { color: var(--fl-text2); overflow-wrap: anywhere; }
+.hm-fact b { font-weight: 400; color: var(--fl-vi-text); }
+.hm-fact span { color: var(--fl-text); }
+.fl .hm-more { margin: 8px 20px 0; }
+
+/* comentário do QA na tela Decisão (flow.js) */
+.fl-quote { max-width: 90ch; max-height: 220px; overflow: auto; margin: 12px 0 0; padding: 10px 14px; border-left: 3px solid var(--fl-red); border-radius: 0 6px 6px 0; background: var(--fl-raise); font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (min-width: 2400px) { .hm-cols { grid-template-columns: minmax(0, 1fr) 640px; } }
+@media (max-width: 1100px) { .hm-cols { grid-template-columns: minmax(0, 1fr); } .hm-side { border-left: 0; border-top: 1px solid var(--fl-line); } }
+@media (max-width: 720px) {
+  .hm .fl-strip.hm-numbers { grid-template-columns: minmax(0, 1fr); }
+  .hm .fl-kpi + .fl-kpi { border-left: 0; border-top: 1px solid var(--fl-line); }
+  .hm-item { flex-wrap: wrap; } .hm-item > .fl-pbtn { width: 100%; }
+  .hm-meta { flex-wrap: wrap; } .hm-age { margin-left: 0; padding-left: 0; }
+}

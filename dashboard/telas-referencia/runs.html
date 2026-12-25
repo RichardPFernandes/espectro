@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><style>
+body{margin:0;background:#0A0A0B}
+a{color:#B4A9FF;text-decoration:none}a:hover{color:#D4CCFF}
+.n{font-variant-numeric:tabular-nums}
+.m{font-family:'JetBrains Mono',monospace;font-size:12px}
+.btn:hover{background:#161618;border-color:#3A3A40}
+.pbtn:hover{background:#7C6AF5}
+.tr:hover{background:#111113}
+.th:hover{color:#EDEDEF}
+.hov:hover{border-color:#3A3A40 !important;background:#141417 !important}
+.hov[aria-pressed="true"]:hover{border-color:#7C6AF5 !important;background:#1B1833 !important}
+kbd{font-family:'JetBrains Mono',monospace;font-size:11px;line-height:16px;padding:0 4px;border:1px solid #26262A;border-radius:4px;color:#8A8A93;background:#0D0D0F}
+.pbtn kbd{border-color:rgba(255,255,255,.36);color:#FFFFFF;background:transparent}
+dt{color:#8A8A93}dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid #B4A9FF;outline-offset:-2px}
+@keyframes md-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.md-in{animation:md-in .2s ease-out both}
+@keyframes blink{50%{opacity:0}}
+.cur{animation:blink 1s steps(1) infinite}
+@media (prefers-reduced-motion: reduce){.cur,.md-in{animation:none}}
+/* tela grande (monitor ultrawide em tela cheia): amplia tudo e mantém a barra de status no fim */
+@media (min-width: 2400px) and (min-height: 1100px) { html { zoom: 1.1 } [style*="min-height: 100vh"] { min-height: calc(100vh / 1.1) !important } }
+@media (min-width: 2400px) and (min-height: 1300px) { html { zoom: 1.2 } [style*="min-height: 100vh"] { min-height: calc(100vh / 1.2) !important } }
+
+body{margin:0}</style></head><body>
+
+<div style="width: 100%; min-height: 100vh; display: flex; flex-direction: column; background: #0A0A0B; color: #EDEDEF; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px">
+  <div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+    <div data-parte="menu">
+
+<nav aria-label="Navegação" style="width: 232px; height: 100%; min-height: 860px; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; border-right: 1px solid #1C1C1F; background: #0A0A0B; color: #EDEDEF; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px; box-sizing: border-box">
+  <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; margin-bottom: 6px; border-radius: 6px; color: #EDEDEF; text-decoration: none; font-weight: 600">
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path d="M6.1 15 A20 20 0 0 1 41.9 15 Z" fill="#B4A9FF"></path><path d="M4.9 18 H43.1 A20 20 0 0 1 43.1 30 H4.9 A20 20 0 0 1 4.9 18 Z" fill="#7C6AF5"></path><path d="M6.1 33 H41.9 A20 20 0 0 1 6.1 33 Z" fill="#4B3DB0"></path></svg>
+    Espectro
+    <span style="margin-left: auto; color: #8A8A93; font-weight: 400">app-exemplo</span>
+  </a>
+  <button type="button" style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; margin-bottom: 10px; border: 1px solid #26262A; border-radius: 6px; background: transparent; color: #8A8A93; font: inherit; cursor: pointer; text-align: left">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+    Buscar ou executar
+    <kbd style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px">⌘K</kbd>
+  </button>
+  
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg>
+      Início
+      <span style="margin-left: auto; color: #8A8A93; font-variant-numeric: tabular-nums"></span>
+    </a>
+  
+    <a href="Decisao.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 4h16v12H4zM8 20h8"></path></svg>
+      Caixa de entrada
+      <span style="margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #7C6AF5; color: #0A0A0B; font-size: 11px; font-weight: 600; text-align: center; box-sizing: border-box; font-variant-numeric: tabular-nums">8</span>
+    </a>
+  
+    <a href="Runs.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; background: #1B1833; color: #EDEDEF; box-shadow: inset 2px 0 0 #7C6AF5">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
+      Runs
+      <span style="margin-left: auto; color: #8A8A93; font-variant-numeric: tabular-nums">4</span>
+    </a>
+  
+    <a href="Containers.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"></path></svg>
+      Containers
+      <span style="margin-left: auto; color: #8A8A93; font-variant-numeric: tabular-nums">5</span>
+    </a>
+  
+    <a href="PullRequests.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M6 3v12M18 9v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"></path></svg>
+      Pull requests
+      <span style="margin-left: auto; color: #8A8A93; font-variant-numeric: tabular-nums">2</span>
+    </a>
+  
+    <a href="Specs.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"></path></svg>
+      Specs
+      <span style="margin-left: auto; color: #8A8A93; font-variant-numeric: tabular-nums"></span>
+    </a>
+  
+    <a href="Decisions.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"></path></svg>
+      Decisões
+      <span style="margin-left: auto; color: #8A8A93; font-variant-numeric: tabular-nums"></span>
+    </a>
+  
+  <div style="margin: 16px 8px 4px; color: #8A8A93; font-size: 12px">Rodando agora</div>
+  
+    <a href="Run.dc.html" style="display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: 6px; color: #A1A1AA; text-decoration: none">
+      <span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; background: #7C6AF5"></span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8A8A93">R-412</span>
+      <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Filtro de pedidos</span>
+    </a>
+  
+    <a href="Run.dc.html" style="display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: 6px; color: #A1A1AA; text-decoration: none">
+      <span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; background: #E5484D"></span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8A8A93">R-413</span>
+      <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Checkout com Pix</span>
+    </a>
+  
+    <a href="Run.dc.html" style="display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: 6px; color: #A1A1AA; text-decoration: none">
+      <span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; background: #7C6AF5"></span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8A8A93">R-414</span>
+      <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Paginação de clientes</span>
+    </a>
+  
+    <a href="Run.dc.html" style="display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: 6px; color: #A1A1AA; text-decoration: none">
+      <span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; background: #E5A13A"></span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8A8A93">R-411</span>
+      <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Exportação em CSV</span>
+    </a>
+  
+  <div style="margin: 16px 8px 4px; color: #8A8A93; font-size: 12px">Áreas</div>
+  
+    <a href="AgentFleet.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>Operação</a>
+  
+    <a href="AccessControl.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z"></path></svg>Governança</a>
+  
+    <a href="Providers.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"></path></svg>Agentes e modelos</a>
+  
+    <a href="Environments.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"></path></svg>Infraestrutura</a>
+  
+    <a href="ProductMap.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg>Produto</a>
+  
+    <a href="ProjectsHub.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"></path></svg>Projetos</a>
+  
+    <a href="Settings.dc.html" style="display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: #A1A1AA">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>Configurações</a>
+  
+  <div style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 0; border-top: 1px solid #1C1C1F">
+    <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 50%; background: #6A57E8; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600">R</span>
+    <span>Richard</span><span style="margin-left: auto; color: #8A8A93">Coordenador</span>
+  </div>
+</nav>
+</div>
+    <main style="position: relative; flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column" tabindex="-1">
+
+      <header style="display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px; border-bottom: 1px solid #1C1C1F; flex-wrap: wrap; box-sizing: border-box" data-parte="cabecalho">
+        <h1 style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">Runs</h1>
+        <span style="color: #8A8A93; font-size: 12px">app-exemplo · hoje, 22/12</span>
+        <span style="margin-left: auto"></span>
+        <a href="RunCompare.dc.html" class="btn" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; box-sizing: border-box; border: 1px solid #26262A; background: transparent; color: #EDEDEF">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M8 3v18M16 3v18M3 8h5M16 16h5"></path></svg>Comparar runs</a>
+        <a href="Capacity.dc.html" class="btn" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; box-sizing: border-box; border: 1px solid #26262A; background: transparent; color: #EDEDEF">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Fila e capacidade</a>
+        <button type="button" class="pbtn" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; box-sizing: border-box; border: 0; background: #6A57E8; color: #FFFFFF">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nova run<kbd>⇧N</kbd></button>
+      </header>
+
+      
+
+      <section aria-labelledby="tl-h" style="border-bottom: 1px solid #1C1C1F; padding-bottom: 10px" data-parte="dia">
+        <div style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 20px; box-sizing: border-box; flex-wrap: wrap">
+          <h2 id="tl-h" style="margin: 0; font-size: 14px; font-weight: 600">O dia em runs</h2>
+          <span style="color: #8A8A93; font-size: 12px">09:00 até agora · cada barra é uma run · clique para ver o detalhe</span>
+          <div aria-label="Legenda" style="margin-left: auto; display: flex; gap: 14px; flex-wrap: wrap; color: #A1A1AA; font-size: 12px">
+            
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 8px; border-radius: 2px; background: #2F5E46"></span>Passou</span>
+            
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 8px; border-radius: 2px; background: #7C6AF5"></span>Rodando</span>
+            
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 8px; border-radius: 2px; background: #E5A13A"></span>Esperando você</span>
+            
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 8px; border-radius: 2px; background: #E5484D"></span>Falhou</span>
+            
+              <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 8px; border-radius: 2px; border: 1px dashed #52525B; box-sizing: border-box"></span>Na fila</span>
+            
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 220px minmax(0, 1fr); padding: 0 20px">
+          <span></span>
+          <div style="position: relative; height: 18px">
+            <span class="n" style="position: absolute; top: 0; font-size: 11px; color: #8A8A93; left: 0.00%">09:00</span><span class="n" style="position: absolute; top: 0; font-size: 11px; color: #8A8A93; left: 33.33%">10:00</span><span class="n" style="position: absolute; top: 0; font-size: 11px; color: #8A8A93; left: 66.67%">11:00</span><span class="n" style="position: absolute; top: 0; font-size: 11px; color: #8A8A93; left: 100.00%; transform: translateX(-100%)">12:00</span>
+          </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-415</span><span class="ell">Aviso de entrega por WhatsApp</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-415 queue de 150 a 154 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 83.33%; width: 2.22%; background: transparent; border: 1px dashed #52525B; box-sizing: border-box"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(85.56% + 6px); font-size: 11px; white-space: nowrap; color: #52525B"></span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-414</span><span class="ell">Paginação da lista de clientes v2</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-414 run de 146 a 150 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 81.11%; width: 2.22%; background: #7C6AF5"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(83.33% + 6px); font-size: 11px; white-space: nowrap; color: #7C6AF5">build</span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-413</span><span class="ell">Checkout com Pix</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-413 ok de 119 a 137 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 66.11%; width: 10.00%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-413 fail de 137 a 142 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 76.11%; width: 2.78%; background: #E5484D"></button>
+              
+                <button type="button" aria-label="R-413 ok de 142 a 148 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 78.89%; width: 3.33%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-413 run de 148 a 150 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 82.22%; width: 1.11%; background: #7C6AF5"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(83.33% + 6px); font-size: 11px; white-space: nowrap; color: #E5484D">2 falhas</span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-412</span><span class="ell">Filtro de pedidos por status</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-412 run de 132 a 150 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 73.33%; width: 10.00%; background: #7C6AF5"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(83.33% + 6px); font-size: 11px; white-space: nowrap; color: #7C6AF5">31 de 38</span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-411</span><span class="ell">Exportação de relatórios em CSV</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-411 ok de 20 a 90 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 11.11%; width: 38.89%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-411 wait de 90 a 150 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 50.00%; width: 33.33%; background: #E5A13A"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(83.33% + 6px); font-size: 11px; white-space: nowrap; color: #E5A13A">spec para revisar</span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-410</span><span class="ell">Desconto progressivo no carrinho</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-410 ok de 112 a 136 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 62.22%; width: 13.33%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-410 fail de 136 a 141 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 75.56%; width: 2.78%; background: #E5484D"></button>
+              
+                <button type="button" aria-label="R-410 ok de 141 a 146 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 78.33%; width: 2.78%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-410 wait de 146 a 150 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 81.11%; width: 2.22%; background: #E5A13A"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(83.33% + 6px); font-size: 11px; white-space: nowrap; color: #E5A13A">gate APP-218</span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-409</span><span class="ell">Retry no webhook de frete</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-409 ok de 42 a 108 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 23.33%; width: 36.67%; background: #2F5E46"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(60.00% + 6px); font-size: 11px; white-space: nowrap; color: #4CB782"></span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-408</span><span class="ell">Máscara de CPF no cadastro</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-408 ok de 65 a 82 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 36.11%; width: 9.44%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-408 fail de 82 a 88 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 45.56%; width: 3.33%; background: #E5484D"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(48.89% + 6px); font-size: 11px; white-space: nowrap; color: #E5484D"></span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-407</span><span class="ell">Paginação da lista de clientes</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-407 ok de 12 a 66 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 6.67%; width: 30.00%; background: #2F5E46"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(36.67% + 6px); font-size: 11px; white-space: nowrap; color: #4CB782"></span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-406</span><span class="ell">Ajuste de fuso no relatório</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-406 ok de 30 a 68 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 16.67%; width: 21.11%; background: #2F5E46"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(37.78% + 6px); font-size: 11px; white-space: nowrap; color: #4CB782"></span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-405</span><span class="ell">Merge de PR #241 no checkout</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-405 ok de 40 a 92 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 22.22%; width: 28.89%; background: #2F5E46"></button>
+              
+                <button type="button" aria-label="R-405 wait de 139 a 150 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 77.22%; width: 6.11%; background: #E5A13A"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(83.33% + 6px); font-size: 11px; white-space: nowrap; color: #E5A13A">espera seu merge</span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-404</span><span class="ell">Busca de produtos por SKU</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-404 ok de 5 a 58 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 2.78%; width: 29.44%; background: #2F5E46"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(32.22% + 6px); font-size: 11px; white-space: nowrap; color: #4CB782"></span>
+            </div>
+          
+            <button type="button" class="th" style="display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 0; border: 0; border-top: 1px solid #111113; background: transparent; font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0; color: #8A8A93"><span class="m" style="flex: 0 0 auto; color: #A1A1AA">R-403</span><span class="ell">Exportar pedido em PDF</span></button>
+            <div style="position: relative; height: 22px; border-top: 1px solid #111113">
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 33.33%"></span><span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #161618; left: 66.67%"></span>
+              <span aria-hidden="true" style="position: absolute; top: 0; bottom: 0; width: 1px; background: #B4A9FF; opacity: .6; left: 83.33%"></span>
+              
+                <button type="button" aria-label="R-403 cancel de 2 a 20 min" style="position: absolute; top: 5px; height: 12px; padding: 0; border: 0; cursor: pointer; border-radius: 3px; left: 1.11%; width: 10.00%; background: #52525B"></button>
+              
+              <span class="n" style="position: absolute; top: 1px; left: calc(11.11% + 6px); font-size: 11px; white-space: nowrap; color: #52525B"></span>
+            </div>
+          
+        </div>
+      </section>
+
+      <section aria-label="Runs" style="flex: 1; display: flex; flex-direction: column" data-parte="lista">
+        
+
+        
+
+        
+          <div role="tabpanel" aria-label="Todas as runs" style="display: flex; flex-direction: column">
+            <div style="display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 20px; box-sizing: border-box; flex-wrap: wrap">
+              
+                <div role="group" aria-label="Filtrar por estado" style="display: flex; gap: 4px; flex-wrap: wrap">
+                  
+                    <button type="button" aria-pressed="true" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #3A3270; background: #1B1833; color: #EDEDEF"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #8A8A93"></span>Todas<span class="n" style="color: #8A8A93">14</span></button>
+                  
+                    <button type="button" aria-pressed="false" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #26262A; background: transparent; color: #A1A1AA"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5A13A"></span>Esperando você<span class="n" style="color: #8A8A93">3</span></button>
+                  
+                    <button type="button" aria-pressed="false" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #26262A; background: transparent; color: #A1A1AA"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #7C6AF5"></span>Rodando<span class="n" style="color: #8A8A93">2</span></button>
+                  
+                    <button type="button" aria-pressed="false" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #26262A; background: transparent; color: #A1A1AA"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5484D"></span>Falhou<span class="n" style="color: #8A8A93">2</span></button>
+                  
+                    <button type="button" aria-pressed="false" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #26262A; background: transparent; color: #A1A1AA"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #52525B"></span>Na fila<span class="n" style="color: #8A8A93">2</span></button>
+                  
+                    <button type="button" aria-pressed="false" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #26262A; background: transparent; color: #A1A1AA"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #4CB782"></span>Concluídas<span class="n" style="color: #8A8A93">5</span></button>
+                  
+                </div>
+              
+              
+              <label style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid #26262A; border-radius: 6px; background: #0D0D0F; box-sizing: border-box">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8A8A93" stroke-width="1.75" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+                <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Filtrar runs</span>
+                <input type="search" value="" placeholder="run, equipe, agente" style="width: 140px; border: 0; background: transparent; color: #EDEDEF; font: inherit; font-size: 12px; outline: none">
+                <kbd>/</kbd>
+              </label>
+            </div>
+            <div style="overflow-x: auto">
+              <div role="table" aria-label="Todas as runs" style="min-width: 900px">
+                <div role="row" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #1C1C1F; background: #0D0D0F">
+                  <span role="columnheader"><button type="button" role="checkbox" aria-checked="false" aria-label="Selecionar todas visíveis" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                  
+                    <span role="columnheader" aria-sort="descending" style=""><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #EDEDEF">Run<span aria-hidden="true" style="color: #B4A9FF"> ↓</span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style=""><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">O que é<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style=""><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">Equipe<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style=""><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">Agente<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style=""><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">Nós e etapa<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style=""><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">Testes<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style="text-align: right"><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">Custo<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                    <span role="columnheader" aria-sort="none" style="text-align: right"><button type="button" class="th" style="padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; color: #8A8A93">Duração<span aria-hidden="true" style="color: #B4A9FF"></span></button></span>
+                  
+                </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-416" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #52525B"></span><a href="Capacity.dc.html" class="m" style="color: #EDEDEF">R-416</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Ajuste de fuso nos relatórios v2</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Dados</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">—</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket não rodou, plan não rodou, implement não rodou, test não rodou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">bloqueada pela R-411</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">—</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-415" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #52525B"></span><a href="Capacity.dc.html" class="m" style="color: #EDEDEF">R-415</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Aviso de entrega por WhatsApp</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Pedidos</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">—</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket não rodou, plan não rodou, implement não rodou, test não rodou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">fila · 1º, em ~4 min</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">—</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-414" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #7C6AF5"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-414</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Paginação da lista de clientes v2</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Clientes</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-3</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement rodando, test não rodou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #7C6AF5"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #B4A9FF">implement · build</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 0,62</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">4 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-413" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5484D"></span><a href="RunMaquina.dc.html" class="m" style="color: #EDEDEF">R-413</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Checkout com Pix</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Checkout</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">tester-1</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test falhou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #E5484D"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #F0A3A5">test · retry #2 · 2 falhas</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #F0A3A5">118/164</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 6,02</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">31 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-412" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #7C6AF5"></span><a href="Run.dc.html" class="m" style="color: #EDEDEF">R-412</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Filtro de pedidos por status</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Pedidos</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-2</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test rodando, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #7C6AF5"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #B4A9FF">test · 31 de 38</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">31/38</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 3,40</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">18 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-411" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5A13A"></span><a href="SpecDetail.dc.html" class="m" style="color: #EDEDEF">R-411</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Exportação de relatórios em CSV</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Dados</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">spec-writer-1</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan esperando, implement não rodou, test não rodou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #E5A13A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #F0C27A">plan · spec para revisar</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 5,12</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">1 h 12</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-410" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5A13A"></span><a href="RunEsteira.dc.html" class="m" style="color: #EDEDEF">R-410</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Desconto progressivo no carrinho</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Checkout</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-1</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement falhou, test esperando, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #E5484D"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #E5A13A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #F0C27A">implement · gate APP-218</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">46/52</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 4,86</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">38 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-409" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #4CB782"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-409</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Retry no webhook de frete</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Frete</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-2</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test ok, review ok, verify ok, commit ok" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">concluída 10:48</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">96/96</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 7,85</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">1 h 06</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-408" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5484D"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-408</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Máscara de CPF no cadastro</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Cadastro</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-3</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test falhou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #E5484D"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #F0A3A5">falhou no test · 3 de 3</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #F0A3A5">61/64</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 2,10</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">23 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-407" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #4CB782"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-407</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Paginação da lista de clientes</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Clientes</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-3</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test ok, review ok, verify ok, commit ok" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">concluída 10:06</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">58/58</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 6,30</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">54 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-406" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #4CB782"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-406</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Ajuste de fuso no relatório</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Dados</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-1</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test ok, review ok, verify ok, commit ok" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">concluída 10:08</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">41/41</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 4,02</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">38 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-405" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #E5A13A"></span><a href="PullRequests.dc.html" class="m" style="color: #EDEDEF">R-405</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Merge de PR #241 no checkout</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Checkout</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">pr-bot-1</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test ok, review ok, verify ok, commit esperando" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #E5A13A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #F0C27A">commit · espera seu merge</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">140/140</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 6,90</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">1 h 03</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-404" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #4CB782"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-404</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Busca de produtos por SKU</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Catálogo</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-4</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement ok, test ok, review ok, verify ok, commit ok" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">concluída 09:58</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">37/37</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 3,15</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">53 min</span>
+                  </div>
+                
+                  <div role="row" class="tr" aria-selected="false" style="display: grid; grid-template-columns: 28px 84px minmax(0, 1.5fr) 88px 116px minmax(200px, 1.2fr) 80px 80px 64px; gap: 12px; align-items: center; padding: 0 20px; height: 32px; border-bottom: 1px solid #141416">
+                    <span role="cell"><button type="button" role="checkbox" aria-checked="false" aria-label="Marcar R-403" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 4px; cursor: pointer; box-sizing: border-box; border: 1px solid #3A3A40; background: transparent"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" aria-hidden="true"><path d=""></path></svg></button></span>
+                    <span role="cell" style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #52525B"></span><a href="Runs.dc.html" class="m" style="color: #EDEDEF">R-403</a></span>
+                    <span role="cell" class="ell" style="color: #EDEDEF">Exportar pedido em PDF</span>
+                    <span role="cell" class="ell" style="color: #A1A1AA">Pedidos</span>
+                    <span role="cell" class="m ell" style="color: #A1A1AA">implementer-4</span>
+                    <span role="cell" aria-label="Nós: fetch-ticket ok, plan ok, implement cancelado, test não rodou, review não rodou, verify não rodou, commit não rodou" style="display: flex; align-items: center; gap: 2px">
+                      <span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #4CB782"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #52525B"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span><span aria-hidden="true" style="display: block; flex: 0 0 10px; height: 6px; border-radius: 2px; background: #26262A"></span>
+                      <span class="ell" style="margin-left: 8px; font-size: 12px; color: #8A8A93">cancelada por Richard</span>
+                    </span>
+                    <span role="cell" class="n" style="color: #A1A1AA">—</span>
+                    <span role="cell" class="n" style="text-align: right; color: #A1A1AA">US$ 0,84</span>
+                    <span role="cell" class="n" style="text-align: right; color: #8A8A93">18 min</span>
+                  </div>
+                
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 14px; padding: 8px 20px 12px; color: #8A8A93; font-size: 12px; flex-wrap: wrap">
+              <span><kbd>X</kbd> marcar</span><span><kbd>P</kbd> pausar</span><span><kbd>⇧R</kbd> reexecutar</span><span><kbd>↵</kbd> abrir run</span>
+              <span class="n" style="margin-left: auto">14 de 14 runs · custo somado US$ 51,18</span>
+            </div>
+          </div>
+        
+      </section>
+      
+    </main>
+  </div>
+  <div data-parte="rodape">
+
+<footer style="height: 28px; display: flex; align-items: center; gap: 20px; padding: 0 14px; border-top: 1px solid #1C1C1F; background: #0D0D0F; color: #8A8A93; font-family: Inter, system-ui, sans-serif; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; box-sizing: border-box; white-space: nowrap; overflow: hidden">
+  <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #4CB782"></span>Watcher ativo · tick 412</span>
+  <span style="display: inline-flex; align-items: center; gap: 6px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"></path></svg>3 containers ativos · 2 pausados</span>
+  <span>CPU 55%</span>
+  <span>Memória 5,7 de 12 GB</span>
+  <span style="margin-left: auto; display: inline-flex; align-items: center; gap: 8px">Custo de hoje US$ 42,18
+    <span aria-hidden="true" style="display: inline-block; width: 80px; height: 4px; border-radius: 2px; background: #1C1C1F"><span style="display: block; width: 70%; height: 4px; border-radius: 2px; background: #7C6AF5"></span></span>70% do teto</span>
+  <span>Tokens 1,9 M</span>
+  <span style="font-family: 'JetBrains Mono', monospace">main · a41c9e2</span>
+</footer>
+</div>
+</div>
+</body></html>

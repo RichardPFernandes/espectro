@@ -60,7 +60,7 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
     const gclick = data => { const b = { dataset: data }; gatesView().click({ target: { closest: () => b } }); };
     const clickOutside = () => clicks.forEach(fn => fn({ target: { closest: () => null } }));
     const key = (k, over = {}) => { let stopped = false; keys[0]({ key: k, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...over }); return stopped; };
-    return { F: ctx.RunFlow, ctx, went, views, focused, gclick, clickOutside, gates: () => gatesView().innerHTML, active: () => ctx.document.activeElement?.dataset.fl, authNotes, calls, streams, key, detail, classes, click,
+    return { ctx, F: ctx.RunFlow, ctx, went, views, focused, gclick, clickOutside, gates: () => gatesView().innerHTML, active: () => ctx.document.activeElement?.dataset.fl, authNotes, calls, streams, key, detail, classes, click,
         open: (r, tab) => { ctx.RunFlow.enter(tab); return ctx.RunFlow.render(r); },
         note: value => listeners.input({ target: { id: 'fl-note', value } }),
         answer: async () => { click({ fl: 'answer' }); for (let i = 0; i < 6; i++) await tick(); } };
@@ -544,6 +544,36 @@ test('link direto: a run do link vence a última vista, mesmo com as runs chegan
     assert.deepEqual([pick('#run/43-x%20y'), pick(''), pick('#prs'), pick('#run/%E0%A4%A')], ['43-x y', 'antiga', 'antiga', 'antiga']);
 });
 
+// ---------------------------------------------------------------- recusa do QA
+const rejected = { taskId: '4060', status: 'committed', node: 'commit', archived: true, updatedAt: min(300), qaRejected: true, qaCycles: { main: null, cycles: [], pending: { note: 'O aviso <b>continua</b> aparecendo.', rejected_at: min(120) } },
+    state: { status: 'committed', node: 'commit', history: ['fetch_ticket', 'plan', 'implement', 'review', 'test', 'verify', 'commit'], events: [], pull_request: { api: { url: 'https://bitbucket.org/a/b/pull-requests/1', status: 'OPEN' } } } };
+test('recusa do QA: a Decisão mostra o comentário, avisa do Redmine e manda corrigir pela rota que já existe', async () => {
+    const t = await boot({ list: [rejected] });
+    t.open(rejected, 'chat');
+    assert.match(t.detail.innerHTML, /<blockquote[^>]*>O aviso &lt;b&gt;continua&lt;\/b&gt; aparecendo\./);
+    assert.match(t.detail.innerHTML, /O ticket muda na hora no Redmine/);
+    assert.deepEqual(t.calls, []);
+    t.click({ fl: 'pick', pick: 'fix' });
+    assert.match(t.detail.innerHTML, /data-fl="answer"[^>]*>[\s\S]*?Mandar corrigir/);
+    await t.answer();
+    assert.equal(t.calls.length, 1);
+    assert.equal(t.calls[0][0], '/retry-qa-rejection');
+    assert.equal(t.calls[0][1].expected_state_version, 7);
+    assert.ok(t.calls[0][1].operation_id);
+    assert.equal(t.F.isAnswered(rejected), true);
+});
+test('recusa do QA: se a rota falhar, a pergunta continua aberta e repetir usa a mesma operação', async () => {
+    let fails = 1;
+    const t = await boot({ list: [rejected], fail: () => (fails-- > 0 ? 'o Redmine não respondeu' : null) });
+    t.open(rejected, 'chat'); t.click({ fl: 'pick', pick: 'fix' });
+    await t.answer();
+    assert.equal(t.F.isAnswered(rejected), false);
+    assert.match(t.detail.innerHTML, /o Redmine não respondeu/);
+    await t.answer();
+    assert.equal(t.calls[0][1].operation_id, t.calls[1][1].operation_id);
+    assert.equal(t.F.isAnswered(rejected), true);
+});
+
 test('Run com PR fechado sem merge: topo, resumo e trilha dizem a mesma coisa', async () => {
     const r = { ...running, status: 'committed', kind: 'has_pr', node: 'commit', pr_url: 'https://x/pull/7', state: { status: 'committed', history: ['fetch_ticket', 'plan'], events: [], pull_request: { app: { url: 'https://x/pull/7', status: 'DECLINED' } } } };
     const t = await boot({ list: [r] });
@@ -553,4 +583,26 @@ test('Run com PR fechado sem merge: topo, resumo e trilha dizem a mesma coisa', 
     assert.match(html, /nenhum<\/b><small>o PR foi fechado sem merge/);
     assert.match(html, /O PR foi fechado sem merge e a run está parada/);
     assert.doesNotMatch(html, /o caminho terminou|PR esperando você|espera o seu merge/);
+});
+
+test('recusa do QA com o watcher parado: diz que o ticket muda na hora, sem falar em resposta guardada', async () => {
+    const t = await boot({ list: [rejected], watcher: 'off' });
+    t.open(rejected, 'chat'); t.click({ fl: 'pick', pick: 'fix' });
+    assert.match(t.detail.innerHTML, /O ticket muda no Redmine na hora, mas a correção só começa quando ele voltar/);
+    assert.doesNotMatch(t.detail.innerHTML, /fica guardada/);
+    await t.answer();
+    assert.match(t.detail.innerHTML, /A correção só começa quando ele voltar/);
+    assert.doesNotMatch(t.detail.innerHTML, /fica guardada/);
+});
+
+test('Esc: run aberta pelo Início volta ao Início; pela lista, volta às runs', async () => {
+    const t = await boot({ list: [rejected] }), went = [];
+    t.ctx.Home = { back: () => went.push('início'), changed() {} }; t.ctx.backToList = () => went.push('runs');
+    t.open(rejected, 'chat'); t.F.cameFromHome();
+    assert.match(t.detail.innerHTML, /voltar ao Início/);
+    t.key('Escape');
+    t.F.leave(); t.open(rejected, 'chat');
+    assert.match(t.detail.innerHTML, /voltar às runs/);
+    t.key('Escape');
+    assert.deepEqual(went, ['início', 'runs']);
 });

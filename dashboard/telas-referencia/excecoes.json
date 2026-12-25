@@ -7,6 +7,90 @@
     "motivo": "É a linha do teto de custo. O Espectro não grava teto, então a tela não mostra."
   },
   {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(161, 161, 170)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 72, 77)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(76, 183, 130)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "abas",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "É o contador da aba. A tela não tem abas: a outra é a tela Runs."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "O desenho marca WARN e ERROR do log. O ticket pede frases, sem nível de log."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "O desenho marca WARN e ERROR do log. O ticket pede frases, sem nível de log."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 72, 77)",
+    "motivo": "O desenho marca WARN e ERROR do log. O ticket pede frases, sem nível de log."
+  },
+  {
+    "tela": "inicio",
+    "parte": "rodando",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "São os testes ao vivo e a cobertura média, que o Espectro não mede. No código, a cor é do tempo na etapa, e as runs de exemplo estão dentro do limite."
+  },
+  {
+    "tela": "inicio",
+    "parte": "rodando",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 194, 122)",
+    "motivo": "São os testes ao vivo e a cobertura média, que o Espectro não mede. No código, a cor é do tempo na etapa, e as runs de exemplo estão dentro do limite."
+  },
+  {
+    "tela": "inicio",
+    "parte": "rodape",
+    "medida": "largura",
+    "canvas": "1440 px",
+    "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(212, 212, 216)",
+    "motivo": "A paleta do código tem um só tom de texto principal, rgb(237, 237, 239), que também muda no tema claro."
+  },
+  {
     "tela": "gates",
     "parte": "miolo",
     "medida": "cor de texto",
@@ -96,5 +180,40 @@
     "medida": "tamanho de letra",
     "canvas": "10 px",
     "motivo": "São a contagem de paradas e a etiqueta de projeto em cada gate. A contagem está no Histórico; gate por projeto não existe."
+  },
+  {
+    "tela": "runs",
+    "parte": "dia",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 72, 77)",
+    "motivo": "Vermelho é só de run que não passou, e nenhuma run de exemplo está assim. A cor existe no código e aparece quando há uma."
+  },
+  {
+    "tela": "runs",
+    "parte": "lista",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "Vermelho é só de run que não passou, e nenhuma run de exemplo está assim. A cor existe no código e aparece quando há uma."
+  },
+  {
+    "tela": "runs",
+    "parte": "rodape",
+    "medida": "largura",
+    "canvas": "1440 px",
+    "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
+  },
+  {
+    "tela": "busca",
+    "parte": "previa",
+    "medida": "cor de texto",
+    "canvas": "rgb(161, 161, 170)",
+    "motivo": "É o estado, que o desenho repete na prévia. O ticket tirou a repetição: ele já está na linha."
+  },
+  {
+    "tela": "busca",
+    "parte": "rodape",
+    "medida": "largura",
+    "canvas": "1440 px",
+    "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
   }
 ]

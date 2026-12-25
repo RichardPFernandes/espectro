@@ -513,6 +513,7 @@ function createDashboard(options = {}) {
             nodes: nodeStatuses(state),
             ticket: state?.redmine_ticket || null,
             updatedAt: state?.updated_at || state?.started_at || null,
+            stateUnreadable: !run.pretask && !state && fs.existsSync(path.join(run.dir, 'state.json')), // Início avisa em vez de sumir com ela
             pendingHumanInput: !run.pretask && fs.existsSync(path.join(run.dir, 'human-input.md')),
             pretask: run.pretask === true,
             kind: deriveRunKind(state),
@@ -625,6 +626,7 @@ function createDashboard(options = {}) {
     // que já se sabia. Mesma regra de validade; em falha, vale o último status conhecido.
     const ISSUE_CACHE_FILE = path.join(memoryDir, '_archive', 'dashboard-issue-status.json');
     const issueCache = new Map(); // ticketId -> { at, status, closed, assigned_to }
+    const issueFailed = new Map(); // ticketId -> { at: última falha, seen: última leitura boa ou null }
     {
         const saved = readJson(ISSUE_CACHE_FILE);
         if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
@@ -679,15 +681,22 @@ function createDashboard(options = {}) {
             const name = issue?.status?.name || '';
             const closed = typeof issue?.status?.is_closed === 'boolean' ? issue.status.is_closed : CLOSED_STATUS_RE.test(name);
             const entry = { at: Date.now(), status: name, closed, assigned_to: issue?.assigned_to?.name || null };
-            issueCache.set(ticketId, entry);
+            issueCache.set(ticketId, entry); issueFailed.delete(ticketId);
             issueCacheDirty = true;
             return entry;
         } catch (e) {
             // Ticket removido do Redmine conta como fechado; erro de rede mantém o último valor
             // e, sem valor conhecido, devolve UNKNOWN (nunca null, que é "sem Redmine configurado").
-            if (e.status === 404) { const entry = { at: Date.now(), status: 'não encontrado', closed: true }; issueCache.set(ticketId, entry); issueCacheDirty = true; return entry; }
+            if (e.status === 404) { issueFailed.delete(ticketId); const entry = { at: Date.now(), status: 'não encontrado', closed: true }; issueCache.set(ticketId, entry); issueCacheDirty = true; return entry; }
+            issueFailed.set(ticketId, { at: Date.now(), seen: hit?.at ?? null });
             return hit || ISSUE_UNKNOWN;
         }
+    }
+
+    // Tickets que o Redmine não confirmou na última rodada: a situação deles é a da última leitura boa.
+    function unchecked() {
+        const now = Date.now(), failed = [...issueFailed.values()].filter(f => now - f.at < 2 * ISSUE_TTL_OPEN_MS + 60000), seen = failed.map(f => f.seen).filter(Boolean);
+        return failed.length ? { tickets: failed.length, oldest: seen.length ? new Date(Math.min(...seen)).toISOString() : null } : null;
     }
 
     async function scanArchivedOpen() {
@@ -741,6 +750,18 @@ function createDashboard(options = {}) {
         const a = archivedOpen.get(taskId);
         return a && fs.existsSync(a.dir) ? { taskId, dir: a.dir, root: a.root, copies: 1, archived: true, demand: a.demand } : null;
     }
+    // Tickets que já têm run no lugar (fora de _archive).
+    function ticketsWithRun() {
+        const withRun = new Set();
+        const reg = readRegistry();
+        for (const [taskId, candidates] of collectCandidates()) {
+            if (archivedAway(taskId, candidates, reg)) continue;
+            const chosen = pickCandidate(taskId, candidates);
+            const id = chosen && ticketIdOf(taskId, readJson(path.join(chosen.dir, 'state.json')));
+            if (id) withRun.add(id);
+        }
+        return withRun;
+    }
     // ---------------------------------------------------------------------------
     // Pré-task: spec da descrição do ticket rejeitada ANTES do /fetch-ticket, com draft
     // do auto-repair (scripts/lib/spec-repairer.js) aguardando aprovação. Ainda não há
@@ -751,14 +772,7 @@ function createDashboard(options = {}) {
     function pretaskRuns() {
         let names = [];
         try { names = fs.readdirSync(memoryDir); } catch { return []; }
-        const withRun = new Set();
-        const reg = readRegistry();
-        for (const [taskId, candidates] of collectCandidates()) {
-            if (archivedAway(taskId, candidates, reg)) continue;
-            const chosen = pickCandidate(taskId, candidates);
-            const id = chosen && ticketIdOf(taskId, readJson(path.join(chosen.dir, 'state.json')));
-            if (id) withRun.add(id);
-        }
+        const withRun = ticketsWithRun();
         const out = [];
         for (const name of names) {
             const m = SPEC_GATE_FILE_RE.exec(name);
@@ -1396,7 +1410,7 @@ function createDashboard(options = {}) {
         res.end(png);
     });
 
-    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf }); // PRISMA_RUN_FLOW
+    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, unchecked, dispatching: gate => !!fetchDispatchOf(gate) }); // PRISMA_RUN_FLOW
 
     // memory/patterns.md (scripts/memory-consolidator.js) pra aba "Padrões" — arquivo
     // + metadata de quando/quantos runs a última consolidação analisou. Sem token
