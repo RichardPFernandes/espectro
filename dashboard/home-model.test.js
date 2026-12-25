@@ -97,6 +97,12 @@ test('custo de hoje: só o que terminou hoje, sem contar duas vezes, com aviso d
     assert.equal(cost([], [ended('plan', HOUR)]).kind, 'unmeasured');
     assert.equal(cost([], [ended('plan', 16 * HOUR)]).kind, 'none');
     assert.equal(cost([t('test', HOUR, 0)], [ended('test', HOUR)]).usd, 0);
+    // Plano em sessão própria, sem transcrição: a da Implementação não o cobre, com ou sem o registro de custo.
+    const ends = [ended('fetch_ticket', 2 * HOUR), ended('plan', 2 * HOUR), ended('implement', HOUR)];
+    const own = nodes => H.costToday([run('4130-a', {}, { transcripts: [t('implement', HOUR, 3)], events: ends, cost_tracking: { nodes } })], NOW);
+    assert.deepEqual(own({ plan: { cost_usd: 1.92, also_covers: ['fetch_ticket'] }, implement: { cost_usd: 3 } }), { kind: 'ok', usd: 3, partial: true });
+    assert.equal(own({ implement: { cost_usd: 3, also_covers: ['fetch_ticket', 'plan'] } }).partial, false);
+    assert.equal(cost([t('implement', HOUR, 3)], ends).partial, true);
 });
 
 test('fatos: frases dos eventos que o watcher grava, o mais recente primeiro; tipo desconhecido fica fora', () => {

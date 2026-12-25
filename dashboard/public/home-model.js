@@ -122,8 +122,12 @@
 
   // ------------------------------------------------------------------ custo de hoje
   const startOfDay = now => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
-  // Etapa que terminou na mesma sessão de outra: a transcrição é uma só, com o nome da última.
-  const SAME_SESSION = { fetch_ticket: ['plan', 'implement'], plan: ['implement'] };
+  // Etapa que terminou na mesma sessão de outra: a transcrição é uma só, com o nome da última. Vale o que o watcher
+  // gravou em `also_covers`; sem esse registro, só a Spec divide sessão, com o Plano ou, na Run Leve, a Implementação.
+  function sharedWith(s, node) {
+    const nodes = s.cost_tracking?.nodes || {};
+    return F.STATIONS.map(x => x.node).filter(x => x !== node && (nodes[x] ? [].concat(nodes[x].also_covers || []).includes(node) : node === 'fetch_ticket' && ['plan', 'implement'].includes(x)));
+  }
   // { kind: 'none' (nada terminou hoje) | 'unmeasured' | 'ok', usd, partial }. Dia no fuso de quem olha.
   function costToday(runs, now = Date.now()) {
     const from = startOfDay(now), seen = new Set();
@@ -144,7 +148,7 @@
       for (const e of list(stateOf(r).events)) if (e.agent !== 'watcher' && (e.type === 'node_end' || (e.type === 'node_error' && 'exit_code' in e)) && atOf(e) >= from) ends[e.node] = (ends[e.node] || 0) + 1;
       for (const [node, n] of Object.entries(ends)) {
         ended += n;
-        const shared = Math.max(0, ...(SAME_SESSION[node] || []).map(x => covered[x] || 0));
+        const shared = Math.max(0, ...sharedWith(stateOf(r), node).map(x => covered[x] || 0));
         unmeasured += Math.max(0, n - Math.max(covered[node] || 0, shared));
       }
     }
