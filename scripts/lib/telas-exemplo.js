@@ -7,7 +7,7 @@ const path = require('node:path');
 const { writeTranscriptSync } = require('./transcript-writer');
 
 const MIN = 60000;
-const TAREFAS = { inicio: '4110-frete-por-faixa-de-cep', run: '4120-filtro-de-pedidos-por-status', decisao: '4100-desconto-progressivo-no-carrinho', gates: '4120-filtro-de-pedidos-por-status' };
+const TAREFAS = { inicio: '4110-frete-por-faixa-de-cep', runs: '4130-checkout-com-pix', run: '4120-filtro-de-pedidos-por-status', decisao: '4100-desconto-progressivo-no-carrinho', gates: '4120-filtro-de-pedidos-por-status' };
 const ORDEM = ['fetch_ticket', 'plan', 'implement', 'review', 'test', 'verify', 'commit'];
 
 const SPEC_FILTRO = `# Filtro de pedidos por status

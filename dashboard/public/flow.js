@@ -821,6 +821,7 @@
     if (on && window.Views) {
       window.Views.addView('gates', 'Gates', 'Governança', ICONS.gate, { create: true });
       window.Home?.start(); // tela inicial; precisa de Gates já no menu, por causa do link direto
+      window.RunsScreen?.start(); // depois do Início, que decide a tela de abertura
       if (window.Views.firstView() === 'gates') window.Views.setView('gates'); // link direto
       window.Views.refresh(); // o menu passa a contar pelas telas novas
     }

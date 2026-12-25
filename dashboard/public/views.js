@@ -31,6 +31,7 @@
     if (v === 'tickets') return 'redmine';
     if (v === 'coordenacao') return 'runs';
     if (v === 'medicao-modelo') return 'roteamento';
+    if (['quadro', 'tabela', 'timeline'].includes(v) && window.RunsScreen?.isOn()) return 'runs'; // a tela Runs nova faz o papel das três
     return v;
   };
   // Endereço pedido na carga ('' sem nenhum), lido antes de a página reescrevê-lo.
@@ -103,6 +104,8 @@
       if (g) setGroupOpen(g.key, true);
     }
     setView('runs');
+    // Na tela nova não existe painel ao lado da lista: escolher uma run abre a tela dela.
+    if (window.RunsScreen?.isOn()) { select(taskId, { open: true }); return; }
     select(taskId);
   }
 
@@ -204,7 +207,7 @@
   function renderStatusKeys() {
     const el = $('helpBtn');
     if (!el) return;
-    const k = STATUS_KEYS[view] || STATUS_KEYS[navKeyOf(view) === 'runs' ? 'quadro' : ''] || '⌘K buscar · R atualizar · ? atalhos · Esc fechar';
+    const k = (view === 'runs' && window.RunsScreen?.isOn() ? '⌘K buscar · ↑ ↓ navegar · / filtrar · X marcar · R atualizar · ? atalhos' : '') || STATUS_KEYS[view] || STATUS_KEYS[navKeyOf(view) === 'runs' ? 'quadro' : ''] || '⌘K buscar · R atualizar · ? atalhos · Esc fechar';
     if (el.textContent !== k) el.textContent = k;
   }
   // Segmento Lista · Quadro · Tabela · Linha do tempo no topo, só nas visões de Runs.
@@ -220,7 +223,7 @@
     view = v; prefs.view = v; openNavGroupOf(v); persist();
     // Saiu de Runs com o detalhe aberto: o detalhe fecha (a run continua selecionada).
     if (v !== 'runs' && typeof runOpen !== 'undefined' && runOpen) { runOpen = false; document.body.classList.remove('run-open'); window.RunFlow?.leave(); if (window.RunFlow?.isOn()) renderDetail(); } // sem isto, a tela da run sobra ao lado da lista
-    const want = v === 'runs' ? (selected ? `#run/${encodeURIComponent(selected)}` : '') : `#${v}`;
+    const want = v === 'runs' ? (window.RunsScreen?.isOn() && !runOpen ? '#runs' : selected ? `#run/${encodeURIComponent(selected)}` : '') : `#${v}`;
     if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
     document.body.dataset.view = v;
     renderTabs();
@@ -239,7 +242,9 @@
       prefs.navClosed = navClosed; persist(); renderTabs();
       return;
     }
-    const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view);
+    const b = e.target.closest('[data-view]');
+    // Com a run aberta, "Runs" no menu volta para a lista.
+    if (b?.dataset.view === 'runs' && view === 'runs' && runOpen && window.RunsScreen?.isOn()) backToList(); else if (b) setView(b.dataset.view);
   });
   $('runViews').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
   window.addEventListener('hashchange', () => { const v = alias(location.hash.slice(1)) || (home ? 'inicio' : 'runs'); if (VIEWS.some(([k]) => k === v)) setView(v); });
@@ -547,6 +552,7 @@
   let pending = false;
   function refresh() {
     renderTabs(); // contador "pedem você" do item Runs acompanha os runs
+    if (view === 'runs') window.RunsScreen?.changed();
     if (view === 'runs' || pending) return;
     pending = true;
     requestAnimationFrame(() => {

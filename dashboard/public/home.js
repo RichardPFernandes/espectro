@@ -83,7 +83,7 @@
   }
   // O ticket pode ter mudado desde então: a fila pode ter um a mais ou a menos.
   function uncheckedText({ tickets, oldest }) {
-    return `O Redmine não respondeu sobre ${plural(tickets, 'ticket', 'tickets')}. ${oldest ? `A situação ${tickets === 1 ? 'dele' : 'deles'} aqui é a da última leitura, a mais antiga de ${whenOf(Date.parse(oldest))}` : 'A situação deles não é conhecida'}: a fila pode estar desatualizada.`;
+    return `O Redmine não respondeu sobre ${plural(tickets, 'ticket', 'tickets')}. ${oldest ? `A situação ${tickets === 1 ? 'dele' : 'deles'} aqui é a da última leitura, a mais antiga de ${whenOf(Date.parse(oldest))}` : `A situação ${tickets === 1 ? 'dele' : 'deles'} não é conhecida`}: a fila pode estar desatualizada.`;
   }
   function queueHtml() {
     const now = Date.now(), { items: list, broken } = items(), wait = notReady('queue'), p = st.pending;
@@ -156,6 +156,7 @@
   function changed() {
     if (!on) return;
     if (window.Views.current() === 'inicio') paint();
+    window.RunsScreen?.changed();
     window.FlowShell?.paintStatus();
     updateTitle();
   }
@@ -216,5 +217,7 @@
     changed();
   }
   window.Home = { start, isOn: () => on, count, running: () => H.running(visible()).list.length, changed, back, render: paint,
+    // A tela Runs usa a mesma fila, o mesmo estado de leitura e os mesmos avisos.
+    queue: items, visible, status: () => st.runs, unchecked: () => (st.pending.unchecked ? uncheckedText(st.pending.unchecked) : ''), retry: retryAll, ui: { icon, live: liveHtml, off: offHtml },
     loaded() { st.runs = 'ready'; changed(); if (on) loadPending(); }, failed() { st.runs = 'error'; changed(); } };
 })();

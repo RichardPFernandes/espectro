@@ -2,7 +2,7 @@
 'use strict';
 /* global document, getComputedStyle, NodeFilter, innerWidth, innerHeight */ // só dentro das funções que rodam na página
 // Compara uma tela do código com o desenho aprovado no canvas (referência em dashboard/telas-referencia/):
-//   node scripts/comparar-telas.js <inicio|run|decisao|gates|todas>
+//   node scripts/comparar-telas.js <inicio|runs|run|decisao|gates|todas>
 // Sobe um dashboard próprio, só leitura, com runs de exemplo numa pasta temporária, mede as partes das duas
 // páginas e grava .prisma/telas/<tela>.png (canvas à esquerda, código à direita) e <tela>.json.
 // Exit: 0 sem diferença fora das exceções · 1 com diferença · 2 não deu para comparar.
@@ -32,6 +32,8 @@ const COMUNS = { menu: '.app-nav', cabecalho: '.fl-head', trilha: '.fl-trail', m
 const TELAS = {
     // No desenho, "abas" é a fila. A frota não entrou na tela (o Espectro não tem agente com nome) e saiu da referência.
     inicio: { endereco: 'inicio', pronta: '.hm-item', partes: { menu: '.app-nav', cabecalho: '.fl-head', numeros: '#hm-numbers', abas: '#hm-queue', rodando: '#hm-running', atividade: '#hm-feed', rodape: '#appStatus' } },
+    // Os números e as abas do desenho não entraram: a contagem está nos filtros. Saíram da referência.
+    runs: { endereco: 'runs', pronta: '#rn-list tbody tr', partes: { menu: '.app-nav', cabecalho: '#runsScreen .fl-head', dia: '#rn-day', lista: '#rn-list', rodape: '#appStatus' } },
     run: { pronta: '#fl-term .t-cmd', partes: { ...COMUNS, faixa: '.fl-strip', terminal: '.fl-console', lateral: '.fl-side', equipe: '.fl-crew' } },
     decisao: { tecla: 'd', pronta: '.fl-opts', partes: { ...COMUNS, trilha: '.fl-mini', pergunta: '#fl-q', opcoes: '.fl-opts' } },
     // Gates é tela própria, fora de #detail, e abre em Configurar.
@@ -89,7 +91,7 @@ function medirNaPagina(seletores) {
     }
     const soma = (mapa, chave, n) => mapa.set(chave, (mapa.get(chave) || 0) + n);
     const partes = {};
-    const lista = seletores ? Object.entries(seletores).map(([p, s]) => [p, document.querySelector(s)]) : [...document.querySelectorAll('[data-parte]')].map(e => [e.dataset.parte, e]);
+    const lista = seletores ? Object.entries(seletores).map(([p, s]) => [p, [...document.querySelectorAll(s)].find(visivel)]) : [...document.querySelectorAll('[data-parte]')].map(e => [e.dataset.parte, e]);
     for (const [parte, el] of lista) {
         const caixa = el?.getBoundingClientRect();
         if (!el || !caixa.width || !caixa.height || !visivel(el)) continue;
@@ -227,7 +229,7 @@ async function abrirCodigo(ctx, url, tela, altura) {
     try {
         await page.setViewportSize({ width: LARGURA, height: altura });
         await page.goto(`${url}/#${endereco || `run/${exemplo.TAREFAS[tela]}`}`);
-        await page.waitForSelector('.fl', { timeout: 15000 });
+        await page.waitForSelector('.fl:visible', { timeout: 15000 });
         if (tecla) await page.keyboard.press(tecla);
         await page.waitForSelector(pronta, { timeout: 15000 });
         await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());

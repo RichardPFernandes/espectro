@@ -4,7 +4,10 @@
 (() => {
   const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const MOD = IS_MAC ? '⌘' : 'Ctrl';
-  const VIEW_KEYS = [['runs', 'Runs'], ['quadro', 'Quadro'], ['tabela', 'Tabela'], ['timeline', 'Linha do tempo'], ['metricas', 'Relatório semanal'], ['redmine', 'Tickets']];
+  const ALL_VIEWS = [['runs', 'Runs'], ['quadro', 'Quadro'], ['tabela', 'Tabela'], ['timeline', 'Linha do tempo'], ['metricas', 'Relatório semanal'], ['redmine', 'Tickets']];
+  // Com a tela Runs nova (runs-screen.js), Quadro, Tabela e Linha do tempo não são mais telas.
+  const newRuns = () => !!window.RunsScreen?.isOn();
+  const viewKeys = () => ALL_VIEWS.filter(([k]) => !newRuns() || !['quadro', 'tabela', 'timeline'].includes(k));
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const currentView = () => document.body.dataset.view || 'runs';
   // Lista, Quadro, Tabela e Linha do tempo são a mesma tela (Runs): os dígitos de visão só valem nela.
@@ -24,7 +27,7 @@
   // ------------------------------------------------------------------ link direto
   function route(taskId) {
     if (currentView() !== 'runs') return;
-    const want = taskId ? `#run/${encodeURIComponent(taskId)}` : '';
+    const want = taskId ? `#run/${encodeURIComponent(taskId)}` : newRuns() ? '#runs' : '';
     if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
   }
   function runFromHash() {
@@ -182,13 +185,13 @@
     out.sort((a, b) => a.rank - b.rank);
     const home = window.Home?.isOn(); // o Início toma o lugar da visão geral
     if (home) out.push({ group: 'Visões', label: 'Ir para Início', sub: 'o que espera você, o que está rodando e o custo de hoje', run: () => Views.setView('inicio') });
-    for (const [k, label] of VIEW_KEYS) out.push({ group: 'Visões', label: `Ir para ${label}`, sub: `tecla ${VIEW_KEYS.findIndex(v => v[0] === k) + 1} na tela Runs`, run: () => Views.setView(k) });
+    for (const [i, [k, label]] of viewKeys().entries()) out.push({ group: 'Visões', label: `Ir para ${label}`, sub: `tecla ${i + 1} na tela Runs`, run: () => Views.setView(k) });
     const act = (label, sub, run) => out.push({ group: 'Ações', label, sub, run });
     if (!home) act('Abrir visão geral', 'quem precisa de você, atividade recente e o que está andando', () => setOverview(true));
     act('Alternar tema claro/escuro', '', () => $('theme').click());
-    act('Recolher todos os grupos', 'lista lateral', () => { Views.setView('runs'); GROUPS.forEach(g => setGroupOpen(g.key, false)); renderSidebar(); });
-    act('Expandir todos os grupos', 'lista lateral', () => { Views.setView('runs'); GROUPS.forEach(g => setGroupOpen(g.key, true)); renderSidebar(); });
-    act('Selecionar vários runs', 'para remover da lista', () => { Views.setView('runs'); setSelecting(true); });
+    if (!newRuns()) act('Recolher todos os grupos', 'lista lateral', () => { Views.setView('runs'); GROUPS.forEach(g => setGroupOpen(g.key, false)); renderSidebar(); });
+    if (!newRuns()) act('Expandir todos os grupos', 'lista lateral', () => { Views.setView('runs'); GROUPS.forEach(g => setGroupOpen(g.key, true)); renderSidebar(); });
+    if (!newRuns()) act('Selecionar vários runs', 'para remover da lista', () => { Views.setView('runs'); setSelecting(true); });
     act('Consultar Redmine e Bitbucket', 'abre Tickets', () => Views.setView('redmine'));
     act(prefs.notify ? 'Desativar notificações' : 'Ativar notificações do sistema', 'quando um run parar esperando você', toggleNotify);
     if (!home) act('Voltar para a visão geral', 'fecha o run aberto', () => { Views.setView('runs'); selected = null; prefs.selected = null; persist(); route(null); renderSidebar(); renderDetail(); });
@@ -246,9 +249,9 @@
       <table>
         ${row([MOD, 'K'], 'Ir para qualquer run, ticket, visão ou ação')}
         ${row(['/'], 'Filtrar a lista e as visões')}
-        ${row(['1', '…', '6'], 'Na tela Runs: trocar de aba (Runs, Quadro, Tabela, Linha do tempo, Relatório semanal, Tickets)')}
-        ${row(['V'], 'Na tela Runs: alternar Lista, Quadro, Tabela e Linha do tempo')}
-        ${row(['X'], 'Na lista de Runs: marcar a run aberta para a seleção')}
+        ${row(['1', '…', String(viewKeys().length)], `Na tela Runs: trocar de ${newRuns() ? 'tela' : 'aba'} (${viewKeys().map(v => v[1]).join(', ')})`)}
+        ${newRuns() ? '' : row(['V'], 'Na tela Runs: alternar Lista, Quadro, Tabela e Linha do tempo')}
+        ${row(['X'], newRuns() ? 'Na lista de Runs: marcar a run em foco' : 'Na lista de Runs: marcar a run aberta para a seleção')}
         ${row(['↑', '↓'], 'Trocar de run na lista (também j e k)')}
         ${row([MOD, '↵'], 'Enviar a mensagem ao agente')}
         ${row([MOD, 'clique'], 'Começar a selecionar vários runs')}
@@ -318,7 +321,7 @@
     // Com o detalhe da run aberto, 1–6 pulam entre os grupos de abas dele (index.html).
     // Só na tela Runs: em outra tela (ex.: Tickets) o "3" não pode cair em #tabela.
     if (!RUN_SCREEN.has(currentView())) return;
-    if (n >= 1 && n <= VIEW_KEYS.length && !selecting && !(document.body.classList.contains('run-open') && currentView() === 'runs')) { e.preventDefault(); Views.setView(VIEW_KEYS[n - 1][0]); }
+    if (n >= 1 && n <= viewKeys().length && !selecting && !(document.body.classList.contains('run-open') && currentView() === 'runs')) { e.preventDefault(); Views.setView(viewKeys()[n - 1][0]); }
   }, true);
 
   window.UX = { overview, overviewOpen, setOverview, route, notifyNeedsYou, openPalette, openHelp };
