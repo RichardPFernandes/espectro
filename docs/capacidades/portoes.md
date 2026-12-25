@@ -4,7 +4,7 @@ tipo: capacidade
 resumo: Conferências entre nós do fluxo, como plano, build, churn, revisão, evidência dos ACs e UI.
 situacao: ligada
 spec: viva
-flags: [PRISMA_UI_VERIFY, SKIP_PRE_BUILD_VALIDATION, WATCHER_RUN_LEVEL]
+flags: [PRISMA_TEST_LEVEL, PRISMA_UI_VERIFY, SKIP_PRE_BUILD_VALIDATION, WATCHER_RUN_LEVEL]
 modulos:
   - scripts/lib/plan-scorer.js
   - scripts/lib/run-level*
@@ -50,7 +50,7 @@ trava para sempre nem decide por ela. O que ele não conseguiu conferir aparece 
 | PORTOES-R04 | Problema de ambiente (Maven ausente, JDK errado, dependência local velha) pula o portão de build com o motivo gravado e aviso no log. | Não diz nada sobre o código. |
 | PORTOES-R05 | A cada volta ao `implement`, conta-se em quantas rodadas cada arquivo mudou. Com 3 (6 para teste), a Run para e pede aceite; depois do aceite, a contagem recomeça dali. Falha de git não para a Run. | Arquivo que não converge costuma ser conflito entre spec e código. |
 | PORTOES-R06 | A revisão tem duas dimensões, aderência à spec e engenharia, e só passa com as duas em PASS. Decisão técnica sem registro, ou que muda comportamento, reprova. | Código bom que não faz o pedido não é entrega. |
-| PORTOES-R07 | Cada AC ativo precisa de evidência, conferida contra o arquivo e o relatório de teste, não só contra o resultado declarado. FAIL e BLOCKED reprovam; não automatizado com justificativa vira aviso. | "Passou" escrito pelo agente não prova que rodou. |
+| PORTOES-R07 | Cada AC ativo precisa de evidência, conferida contra o arquivo e o relatório de teste, não só contra o resultado declarado. FAIL e BLOCKED reprovam; não automatizado com justificativa vira aviso. Com `PRISMA_TEST_LEVEL=on`, cada teste leva também o nível (`unit`, `integration` ou `e2e`); o `finalize` tira, com aviso, o que não se sustenta, e nível ausente ou retirado nunca reprova. | "Passou" escrito pelo agente não prova que rodou. O nível mostra de que prova o critério depende. |
 | PORTOES-R08 | Com `PRISMA_UI_VERIFY=on`, diff que toca a interface passa por navegador real; dado ausente nunca vira aprovação. Desligada, o veredito é `SKIPPED`. | O custo só se paga quando há tela. |
 | PORTOES-R09 | Com `WATCHER_RUN_LEVEL` em `observe` ou `on`, a Run ganha nível, sem LLM: Completo se a pessoa pede (linha "Nível da Run: completo" no ticket), se é recusa de QA, se o diff toca área sensível, banco, instrução ou memória, ou configuração, se toca arquivo citado em regra inviolável do consumidor, ou se o ticket cita termo sensível e um arquivo do diff também, no caminho. Termo só no texto do ticket não muda o nível: vira aviso na conferência e no recibo. `.java` só conta como banco se o conteúdo, antes ou depois, tem marca de persistência. Fora disso, Leve. Os motivos ficam gravados em código. | O risco só era classificado no `verify`, depois de quase tudo pago. |
 | PORTOES-R10 | Em `observe` o nível não muda a Run. Em `on`, o ticket novo sem motivo de Completo faz a entrega na mesma sessão do `/fetch-ticket`, e outra sessão, que recebe só a spec, o diff e o caminho dos testes, confere. Com worktree em repo irmão nunca começa Leve. Desligada ou inválida, a flag não deixa campo no estado. | Duas sessões em vez do ciclo inteiro; quem confere não lê o relato de quem fez. |
@@ -69,7 +69,7 @@ trava para sempre nem decide por ela. O que ele não conseguiu conferir aparece 
 
 ## Flags
 
-`SKIP_PRE_BUILD_VALIDATION`, `PRISMA_UI_VERIFY` e `WATCHER_RUN_LEVEL`, em [`docs/flags.md`](../flags.md).
+`SKIP_PRE_BUILD_VALIDATION`, `PRISMA_TEST_LEVEL`, `PRISMA_UI_VERIFY` e `WATCHER_RUN_LEVEL`, em [`docs/flags.md`](../flags.md).
 
 ## Por onde começar
 

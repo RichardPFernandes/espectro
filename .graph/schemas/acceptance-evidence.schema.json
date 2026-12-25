@@ -188,6 +188,15 @@
         "type": {
           "$ref": "#/definitions/evidenceType"
         },
+        "level": {
+          "type": "string",
+          "enum": [
+            "unit",
+            "integration",
+            "e2e"
+          ],
+          "description": "Nível do teste (opcional, só com PRISMA_TEST_LEVEL=on). Ausente = sem marca. O finalize tira o que não se sustenta; não entra em status, summary nem veredito."
+        },
         "result": {
           "$ref": "#/definitions/result"
         },
