@@ -205,7 +205,7 @@
   function criterion(text) {
     const full = String(text || '').replace(/\s+/g, ' ').trim(), given = /(?:^|\s[-–—]\s*|[.:;]\s+)(?=(?:Dad[oa]s?|Given)\s)/i.exec(full);
     const title = given ? full.slice(0, given.index).replace(/[\s:;–—-]+$/, '') : '';
-    const steps = given ? full.slice(given.index + given[0].length).split(/[\s,;]+(?=(?:Quando|Então|When|Then)\s)/).map(x => { const m = /^(\S+)\s+(.*)$/.exec(x); return m ? [m[1], m[2]] : ['', x]; }) : [];
+    const steps = given ? full.slice(given.index + given[0].length).split(/[\s,;]+(?=(?:Quando|Então|When|Then)\s)/).map(x => { const m = /^(\S+)\s+(.*)$/.exec(x); return m ? [m[1], m[2].replace(/[\s,;–—-]+$/, '')] : ['', x]; }) : [];
     if (title) return { title, steps, rest: '' };
     return full.length > 160 ? { title: `${full.slice(0, 140).replace(/\s+\S*$/, '')}…`, steps, rest: steps.length ? '' : full } : { title: full, steps: [], rest: '' };
   }

@@ -48,9 +48,9 @@
 
   // ------------------------------------------------------------------ peças comuns
   function headHtml(r, screen) {
-    const t = titleOf(r), waiting = M.isWaiting(r);
-    const tone = waiting ? 'wait' : r.status === 'running' ? 'now' : M.isDone(r) ? 'done' : 'idle';
-    const label = waiting ? 'Esperando você' : STATUS[r.status] || r.status;
+    const t = titleOf(r), waiting = M.isWaiting(r), declined = M.prState(r) === 'declined';
+    const tone = waiting || declined ? 'wait' : r.status === 'running' ? 'now' : M.isDone(r) ? 'done' : 'idle';
+    const label = waiting ? 'Esperando você' : declined ? 'PR recusado' : STATUS[r.status] || r.status;
     return `<header class="fl-head">
       <nav class="fl-crumbs" aria-label="Caminho"><button type="button" class="fl-crumb" data-fl="back">Runs</button><span aria-hidden="true">/</span>
         ${t.num ? `<span class="mono fl-dim">${esc(t.num)}</span><span aria-hidden="true">/</span>` : ''}</nav>
@@ -131,7 +131,7 @@
     const stopped = M.trail(r).stopped;
     const cost = RunListModel.totalsOf(r).usd;
     return `<section class="fl-strip" aria-label="Resumo da run">
-      ${kpi(stopped ? 'Parou em' : 'Próximo gate', gate ? gate.code : 'nenhum', gate ? gate.name : 'o caminho terminou', stopped ? 'wait' : '')}
+      ${kpi(stopped ? 'Parou em' : 'Próximo gate', gate ? gate.code : 'nenhum', gate ? gate.name : M.prState(r) === 'declined' ? 'o PR foi fechado sem merge' : 'o caminho terminou', stopped ? 'wait' : '')}
       ${kpi('Critérios provados', c.measured ? `${c.proved} de ${c.total}` : null, c.measured ? (c.stale ? 'a spec mudou depois destes testes' : c.failed ? `${c.failed} falhou` : c.tests ? `${c.testsPassed} de ${c.tests} testes passaram` : 'sem teste automático') : c.total ? `${c.total} na spec, sem prova ainda` : 'a prova chega depois dos Testes', c.failed || c.stale ? 'wait' : 'done', c.measured && c.total ? (c.proved / c.total) * 100 : null)}
       ${kpi('Custo até agora', usd(cost), cost == null ? 'o custo entra quando uma etapa termina' : 'esta run não tem teto')}
       ${kpi('Quem pega depois', next ? next.label : 'ninguém', next ? next.does : 'não há próxima etapa', 'now')}

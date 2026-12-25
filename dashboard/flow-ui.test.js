@@ -321,3 +321,14 @@ test('link direto: a run do link vence a última vista, mesmo com as runs chegan
     const pick = hash => { const ctx = { prefs: { selected: 'antiga' }, location: { hash } }; vm.runInNewContext(line, ctx); return ctx.prefs.selected; };
     assert.deepEqual([pick('#run/43-x%20y'), pick(''), pick('#prs'), pick('#run/%E0%A4%A')], ['43-x y', 'antiga', 'antiga', 'antiga']);
 });
+
+test('Run com PR fechado sem merge: topo, resumo e trilha dizem a mesma coisa', async () => {
+    const r = { ...running, status: 'committed', kind: 'has_pr', node: 'commit', pr_url: 'https://x/pull/7', state: { status: 'committed', history: ['fetch_ticket', 'plan'], events: [], pull_request: { app: { url: 'https://x/pull/7', status: 'DECLINED' } } } };
+    const t = await boot({ list: [r] });
+    t.open(r, 'summary');
+    const html = t.detail.innerHTML;
+    assert.match(html, /<span class="fl-chip wait"><i aria-hidden="true"><\/i>PR recusado/);
+    assert.match(html, /nenhum<\/b><small>o PR foi fechado sem merge/);
+    assert.match(html, /O PR foi fechado sem merge e a run está parada/);
+    assert.doesNotMatch(html, /o caminho terminou|PR esperando você|espera o seu merge/);
+});
