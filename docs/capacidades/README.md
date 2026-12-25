@@ -69,7 +69,7 @@ Um sentido por termo. Nesta pasta, "gate" só nomeia nível de revisão (G0–G3
 - **portão**: a conferência que o watcher faz entre dois nós, como a nota do plano, o build e a evidência dos ACs.
 - **gate (G0–G3)**: o nível de revisão de uma mudança no desenvolvimento do Espectro; G3 é a revisão por outro agente em contexto limpo.
 - **spec de ticket**: o que entregar num ticket (`memory/spec/<ticket>-spec.md`, no consumidor); o plano diz como.
-- **spec viva**: a página de uma capacidade que descreve o que ela faz hoje e é atualizada com a mudança; `spec`, `grafo` e `estado` já têm a sua, e as outras nascem quando uma mudança as toca.
+- **spec viva**: a página de uma capacidade que descreve o que ela faz hoje e é atualizada com a mudança; `spec`, `grafo`, `estado` e `ferramentas` já têm a sua, e as outras nascem quando uma mudança as toca.
 - **SPEC de fatia**: o documento de até duas páginas que descreve uma fatia do roadmap antes de ela começar; vale até o merge.
 - **SDD**: desenvolvimento guiado por spec, o método em que a spec vem antes do código e é a fonte do que se entrega.
 - **writer de SDD**: o módulo que controla versão e ativação de uma SDD por projeto; está congelado e nenhum código de produção o chama.
@@ -78,6 +78,7 @@ Um sentido por termo. Nesta pasta, "gate" só nomeia nível de revisão (G0–G3
 - **AUTORIZO**: a palavra do Richard que libera uma ação que afeta o consumidor, como ligar uma flag ou subir o checkout; não é a aprovação do dashboard.
 - **lease**: a marca que o watcher põe no nó em execução, para recuperar o nó que ficou órfão no tick seguinte.
 - **Attempt**: uma tentativa de executar um nó, admitida com dono e snapshot presos; retry, timeout e resume abrem outro Attempt.
+- **EARS leve**: convenção para o texto da coluna Comportamento, em requisito novo ou alterado. Cada linha diz quando vale (sempre, Quando, Enquanto, Se..., então) e o que se observa; specs existentes não se reescrevem. As formas estão em "Delta de capacidade" de `templates/fatia-spec.md.template`.
 
 ## Capacidades
 
@@ -87,7 +88,8 @@ cortado fica como "(removido em AAAA-MM-DD: motivo)". Mudança de comportamento 
 "Delta de capacidade" de [`templates/fatia-spec.md.template`](../../templates/fatia-spec.md.template))
 e atualiza a página no mesmo PR; o `processo-check` avisa, sem reprovar, quando o código de uma
 capacidade com spec muda e a página dela não. Spec viva cabe numa página, que aqui quer dizer até 80
-linhas de arquivo (as outras páginas ficam em 40); o teto é conferido por `scripts/capability-map.test.js`.
+linhas de arquivo (as outras páginas ficam em 40), sem contar a seção "Ligações", que é gerada; o teto é
+conferido por `scripts/capability-map.test.js`.
 
 <!-- capacidades:inicio -->
 | Capacidade | Tipo | Situação | Spec | O que faz |
