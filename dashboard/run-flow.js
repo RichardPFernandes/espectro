@@ -41,6 +41,10 @@ function verificationOf(v) {
     };
 }
 
+// Nome de teste vem do relatório XML e pode trazer a entidade crua (&quot;). A página escapa de novo ao mostrar.
+const ENTITY = { quot: '"', apos: "'", '#39': "'", lt: '<', gt: '>', amp: '&' };
+const plain = text => noAbs(String(text ?? '').replace(/&(quot|apos|#39|lt|gt|amp);/g, (_, e) => ENTITY[e]));
+
 // Texto dos critérios ativos da spec + matriz do /test (acceptance-evidence.json). Sem matriz,
 // status null: a tela diz "sem prova ainda".
 function acceptance(taskId, parsed, matrix) {
@@ -53,8 +57,8 @@ function acceptance(taskId, parsed, matrix) {
         acs: parsed.acIds.map((id, i) => ({ id, text: noAbs(parsed.criteria[i]) })).filter(a => !REMOVED.test(a.text)).map(a => ({
             ...a, status: coverage[a.id]?.status || null, justification: coverage[a.id]?.justification ? noAbs(coverage[a.id].justification) : null,
             evidence: (Array.isArray(coverage[a.id]?.evidence) ? coverage[a.id].evidence : [])
-                .map(e => ({ description: noAbs(e?.description), type: e?.type || null, result: e?.result || null,
-                    test: e?.test ? noAbs(e.test) : null, artifact: e?.artifact ? noAbs(e.artifact) : null, level: LEVELS.includes(e?.level) ? e.level : null })),
+                .map(e => ({ description: plain(e?.description), type: e?.type || null, result: e?.result || null,
+                    test: e?.test ? plain(e.test) : null, artifact: e?.artifact ? noAbs(e.artifact) : null, level: LEVELS.includes(e?.level) ? e.level : null })),
         })),
     };
 }
