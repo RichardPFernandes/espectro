@@ -639,6 +639,7 @@
       return false;
     }
     if (st.taskId !== r.taskId) window.FlowStage?.close(false);
+    if (st.taskId !== r.taskId) window.Busca?.sawRun(r);
     if (st.taskId !== r.taskId) Object.assign(st, { taskId: r.taskId, screen: st.next || 'run', modal: null, menu: false, error: '', html: '' });
     else if (st.next) st.screen = st.next;
     st.next = null;
@@ -694,6 +695,8 @@
     if (html !== gt.html) { const refocus = keepFocus(gt.node); gt.html = html; gt.node.innerHTML = html; refocus(); }
     return gt.node;
   }
+  // A run aberta na tela, se houver uma.
+  const current = () => (on && document.body.classList.contains('flow-open') && document.body.dataset.view === 'runs' ? st.taskId : null);
   function gatesBack() { const f = gt.from; if (f && runs.get(f.id)) { go(f.screen, f.id); if (f.home) cameFromHome(); } }
   function onGatesClick(e) {
     const b = e.target.closest('[data-fl]');
@@ -822,6 +825,7 @@
       window.Views.addView('gates', 'Gates', 'Governança', ICONS.gate, { create: true });
       window.Home?.start(); // tela inicial; precisa de Gates já no menu, por causa do link direto
       window.RunsScreen?.start(); // depois do Início, que decide a tela de abertura
+      window.Busca?.start(); // no lugar da paleta de ux.js
       if (window.Views.firstView() === 'gates') window.Views.setView('gates'); // link direto
       window.Views.refresh(); // o menu passa a contar pelas telas novas
     }
@@ -831,6 +835,6 @@
 
   // O modal das etapas usa os mesmos critérios já lidos pela tela.
   window.FlowStage?.attach({ acs: id => { const r = runs.get(id); if (r) loadAcs(r); return st.acs.get(id); }, reloadAcs: id => { st.acs.delete(id); const r = runs.get(id); if (r) loadAcs(r); } });
-  window.RunFlow = { render, enter, leave, cameFromHome, probe, isOn: () => on, isAnswered: r => !!answeredOf(r) || M.replyQueued(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
+  window.RunFlow = { render, enter, leave, cameFromHome, probe, isOn: () => on, current, gates: () => (current() ? openGates() : window.Views.setView('gates')), isAnswered: r => !!answeredOf(r) || M.replyQueued(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
   probe();
 })();
