@@ -75,6 +75,7 @@ test('trail: G-Merge só passa com o PR mesclado e para com o PR aberto', () => 
     assert.equal(merge(done({ status: 'fully_merged' })), 'passed');
     assert.equal(merge(done({ status: 'handed_back_qa' })), 'skipped');
     assert.equal(merge(done({})), 'armed');
+    assert.equal(merge(done({ pull_request: { app: { url: 'https://x/1', status: 'DECLINED' } } })), 'declined');
 });
 
 test('gateValue: usa o valor gravado na run e diz quando é o padrão', () => {
@@ -150,4 +151,15 @@ test('yourTime: portão que não grava a abertura fica sem medição, não com z
 test('waits: PRs irmãos divergentes em run entregue não são parada', () => {
     const r = run({ status: 'committed', events: [{ ts: at(9), type: 'escalation', node: 'commit', detail: 'PR inconsistência cross-repo: a MERGED mas b DECLINED' }] }, { status: 'committed' });
     assert.deepEqual(M.waits(r, NOW), []);
+});
+
+test('previewRun: a mais recente que roda ou espera; trail(null) é o caminho sem marcas', () => {
+    const run = (taskId, status, at, state = {}, kind = 'active') => ({ taskId, status, kind, updatedAt: `2026-12-24T${at}:00Z`, state: { status, ...state } });
+    const list = [run('a', 'running', '10:00'), run('b', 'needs_human_review', '11:00', { status: 'blocked' }), run('c', 'committed', '12:00', {}, 'completed'), run('d', 'pending', '13:00')];
+    assert.equal(M.previewRun(list).taskId, 'b');
+    assert.equal(M.previewRun([list[2], list[3]]), null);
+    assert.equal(M.previewRun([]), null);
+    const t = M.trail(null);
+    assert.deepEqual([t.stations.length, t.gates.length, t.stopped], [7, M.GATES.length, null]);
+    assert.ok(t.stations.every(s => s.state === 'next') && t.gates.every(g => g.state === 'armed'));
 });

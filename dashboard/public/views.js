@@ -33,6 +33,8 @@
     if (v === 'medicao-modelo') return 'roteamento';
     return v;
   };
+  // Link direto ou última visão, para a que só entra depois (addView). Some quando a pessoa troca de tela antes disso.
+  let firstView = location.hash.slice(1) || prefs.view, loaded = false;
   let view = VIEWS.some(([k]) => k === alias(location.hash.slice(1))) ? alias(location.hash.slice(1))
     : location.hash.startsWith('#run/') ? 'runs' : (VIEWS.some(([k]) => k === alias(prefs.view)) ? alias(prefs.view) : 'runs');
   const table = Object.assign({ sort: 'updated', dir: -1, status: 'all', node: 'all', pr: 'all', hidden: false }, prefs.table || {});
@@ -127,6 +129,8 @@
     ['Agentes e modelos', [['roteamento', 'Roteamento', 'M4 6h6l4 6h6M4 18h6l4-6M17 3l3 3-3 3M17 15l3 3-3 3']]],
     ['Plataforma', [['versao', 'Sistema', 'M3 5.5h18v6H3zM3 13.5h18v6H3zM7 8.5h.01M7 16.5h.01'], ['computador', 'Este computador', 'M4 5h16v11H4zM2 19h20']]],
   ];
+  // Grupos criados por addView: na moldura nova, que não mostra o nome dos grupos, estes mostram.
+  const titled = new Set();
   const navKeyOf = v => (RUN_VIEWS.some(([k]) => k === v) ? 'runs' : v);
   // Grupos recolhidos (prefs.navClosed: true recolhido, false aberto). Sem escolha salva vale o
   // padrão do AppNav: abertos só Trabalho e o grupo da visão atual. Entrar numa visão abre o grupo
@@ -173,7 +177,7 @@
       const open = navIsOpen(group, hasCurrent);
       const sum = items.some(([k]) => k === 'runs') ? waiting : 0;
       // flow-shell.js: "Rodando ou esperando" depois do primeiro grupo; vazio com PRISMA_RUN_FLOW desligada.
-      return `${i === 1 ? window.FlowShell?.navHtml() || '' : ''}<div class="nav-group${hasCurrent ? ' has-current' : ''}" role="group" aria-labelledby="${id}-h">
+      return `${i === 1 ? window.FlowShell?.navHtml() || '' : ''}${titled.has(group) && window.FlowShell?.isOn() ? `<p class="fl-nav-h" aria-hidden="true">${group}</p>` : ''}<div class="nav-group${hasCurrent ? ' has-current' : ''}" role="group" aria-labelledby="${id}-h">
       <button type="button" class="nav-group-label label" id="${id}-h" data-nav-group="${group}" aria-expanded="${open}" aria-controls="${id}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>${group}</span>${
         !open && sum ? `<span class="nav-count" title="${sum} pedem você">${sum}</span>` : ''}</button>
       <div class="nav-group-items" id="${id}" role="tablist" aria-orientation="vertical" aria-labelledby="${id}-h"${open ? '' : ' hidden'}>
@@ -210,9 +214,10 @@
   }
   function setView(v) {
     v = alias(v);
+    if (loaded) firstView = null;
     view = v; prefs.view = v; openNavGroupOf(v); persist();
     // Saiu de Runs com o detalhe aberto: o detalhe fecha (a run continua selecionada).
-    if (v !== 'runs' && typeof runOpen !== 'undefined' && runOpen) { runOpen = false; document.body.classList.remove('run-open'); window.RunFlow?.leave(); }
+    if (v !== 'runs' && typeof runOpen !== 'undefined' && runOpen) { runOpen = false; document.body.classList.remove('run-open'); window.RunFlow?.leave(); if (window.RunFlow?.isOn()) renderDetail(); } // sem isto, a tela da run sobra ao lado da lista
     const want = v === 'runs' ? (selected ? `#run/${encodeURIComponent(selected)}` : '') : `#${v}`;
     if (location.hash !== want) history.replaceState(null, '', want || location.pathname);
     document.body.dataset.view = v;
@@ -222,6 +227,7 @@
     if (v === 'roteamento') window.RoutingView?.load();
     if (v === 'versao') window.VersionView?.load(false);
     if (v === 'computador') window.OnboardingView?.load();
+    if (v === 'gates') window.RunFlow?.enterGates();
   }
   $('tabs').addEventListener('click', e => {
     const g = e.target.closest('[data-nav-group]');
@@ -554,6 +560,7 @@
         versao: window.VersionView,
         computador: window.OnboardingView,
         redmine: window.RedmineView,
+        gates: window.RunFlow?.gatesView, // flow.js: só existe com PRISMA_RUN_FLOW
         comparar: window.Compare, // compare.js: nó persistente (select aberto e foco não caem)
       }[view];
       // Visão que devolve sempre o mesmo nó (formulário do onboarding) não é remontada: manter foco e digitação.
@@ -569,13 +576,15 @@
 
   // weekly-report.js: estado da consulta em lote (Redmine/Bitbucket), falhas e segmentos do agent_log.
   window.Views = {
-    refresh, openRun, setView, loadAll, current: () => view, segmentsOf,
+    refresh, openRun, setView, loadAll, firstView: () => firstView, current: () => view, segmentsOf,
     // Aba que só existe quando o servidor a liga (flag): ui-verify.js (PRI-361) chama depois de a API
     // responder 200. Entra no grupo existente do menu. Link direto `#verificacoes-ui` na carga não abre a
     // aba: o hash já foi reescrito antes de ela existir; vale a navegação pelo menu.
-    addView(key, label, group, d) {
+    // `create`: o grupo que ainda não existe entra no fim do menu; sem isso, é ignorado.
+    addView(key, label, group, d, { create = false } = {}) {
       if (VIEWS.some(([k]) => k === key)) return;
-      const g = NAV.find(([name]) => name === group);
+      let g = NAV.find(([name]) => name === group);
+      if (!g && create) { g = [group, []]; NAV.push(g); titled.add(group); }
       if (!g) return;
       VIEWS.push([key, label]);
       g[1].push([key, label, d]);
@@ -598,4 +607,5 @@
     if (raw && raw !== 'runs' && alias(raw) === 'runs') history.replaceState(null, '', location.pathname);
     if (prefs.view && prefs.view !== 'runs' && alias(prefs.view) === 'runs') { prefs.view = 'runs'; persist(); }
   }
+  loaded = true;
 })();
