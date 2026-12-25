@@ -213,7 +213,8 @@ body.flow-on .app-main:has(.rd-status) > #appStatus #helpBtn { display: none; }
 .fl-lastline::before { content: '▸ '; color: var(--fl-vi-text); }
 .fl-track-wrap { overflow-x: auto; }
 .fl-track { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)); padding: 48px 0 6px !important; }
-.fl-track > li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+/* duas linhas comuns a todas as etapas: os gates de uma passam por baixo das vizinhas, abaixo do texto mais alto */
+.fl-track > li { position: relative; display: grid; grid-row: span 2; grid-template-rows: subgrid; justify-items: center; align-items: start; text-align: center; min-width: 0; }
 .fl-circle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--fl-edge); background: var(--fl-panel); color: var(--fl-text3); flex: none; }
 li.done .fl-circle { border-color: var(--fl-ok); background: var(--fl-ok-bg); color: var(--fl-ok); }
 li.now .fl-circle { border-color: var(--fl-vi); background: var(--fl-vi-bg); color: var(--fl-vi-text); animation: fl-ring 1.6s ease-out infinite; }
@@ -247,7 +248,7 @@ li.now .fl-st-line { color: var(--fl-vi-text); } li.waiting .fl-st-line { color:
 .fl .fl-gate:hover .fl-dia, .fl .fl-gate[aria-pressed="true"] .fl-dia { box-shadow: 0 0 0 4px color-mix(in srgb, var(--fl-vi) 32%, transparent); }
 .fl .fl-gate[aria-pressed="true"] { color: var(--fl-vi-text); }
 .fl .fl-gate:is(.stopped, .declined), .fl .fl-gate:is(.stopped, .declined) small { color: var(--fl-am-text); }
-.fl-during { display: flex; justify-content: center; gap: 2px 12px; margin-top: 4px; width: max-content; }
+.fl-during { grid-row: 2; display: flex; justify-content: center; gap: 2px 12px; margin-top: 4px; width: max-content; }
 .fl-during .fl-gate, .fl-any .fl-gate { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; }
 .fl-any { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
 .fl-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--fl-text2); font-size: 12px; }
