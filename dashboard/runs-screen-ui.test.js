@@ -27,7 +27,7 @@ function boot({ list = [live, wait, done], tickets = 0, status = 'ready', unchec
         addEventListener(t, fn) { (this.on ||= {})[t] = fn; }, setAttribute() {}, getBoundingClientRect: () => ({}) });
     let node = null;
     const ctx = {
-        console, Date, Math, JSON, Map, Set, esc, setInterval: () => 0, MutationObserver: class { observe() {} }, performance, innerWidth: 1440, innerHeight: 900,
+        console, Date, Math, JSON, Map, Set, esc, setInterval: () => 0, addEventListener() {}, MutationObserver: class { observe() {} }, performance, innerWidth: 1440, innerHeight: 900,
         document: Object.assign(doc, { body, createElement: t => { const el = make(); if (t === 'main') node = el; return el; }, querySelector: s => (s === '.layout' ? { before() {} } : null), addEventListener: (t, fn) => { on[t] = fn; } }),
         location: { hash }, history: { replaceState: (_a, _b, h) => { ctx.location.hash = h; } }, $: () => null, runs: new Map(list.map(r => [r.taskId, r])), picked: new Set(), selected, runOpen: false, prefs: { ...prefs }, persist: () => went.push('guardou'),
         isHidden: r => !!r.hidden, titleOf: r => ({ num: `#${r.ticketId}`, text: r.title }), fmtUsd: v => `US$ ${v}`, ago: () => 'há pouco', when: v => v, updateTitle() {}, renderDetail() {},

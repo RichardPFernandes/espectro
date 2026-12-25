@@ -87,6 +87,25 @@ test('AC-03: run antiga sem hora de cada etapa fica com o trecho sem divisão, e
     assert.match(lost.rows[0].parts[1].text, /fim da espera não gravado/);
 });
 
+test('AC-03: etapa que começou e não tem fim gravado fica em cinza até o próximo fato, sem virar trabalho feito', () => {
+    // Merge sem fim gravado e PR aberto depois: como na run real em que a barra ficava vazia.
+    const merge = run(3, { status: 'committed', node: 'commit', events: [ev('node_start', 'verify', 80), ev('node_end', 'verify', 70), ev('node_start', 'commit', 60)], pull_request: { api: { url: PR, status: 'OPEN', opened_at: iso(45) } } }, { status: 'committed', node: 'commit' });
+    const d = day(merge);
+    assert.deepEqual(parts(d), [['work', '10:10', '10:20'], ['gap', '10:30', '10:45'], ['wait', '10:45', '11:30']]);
+    assert.equal(d.rows[0].parts[1].text, 'Merge, sem fim gravado');
+    // Sem fato nenhum depois, vai só até a última gravação da run, não até agora.
+    assert.deepEqual(parts(day(run(4, { events: [ev('node_start', 'plan', 60)] }, { updatedAt: iso(50) }))), [['gap', '10:30', '10:40']]);
+    // O que está rodando não ganha trecho cinza por baixo.
+    assert.deepEqual(parts(day({ ...live, state: { ...live.state, events: [ev('node_start', 'implement', 10)] } })).map(p => p[0]), ['run']);
+});
+
+test('dia: em janela estreita a escala abre espaço para o texto depois do agora', () => {
+    const d = day(live), w = M.withRoom(d, NOW, 0.4);
+    assert.ok((w.to - NOW) / (w.to - w.from) >= 0.399);
+    assert.equal(w.from, d.from);
+    assert.equal(M.withRoom(d, NOW, 0.01).to, d.to);
+});
+
 test('AC-02: a espera por você fica em âmbar até agora, e a respondida termina na resposta', () => {
     const r = run(1, { status: 'blocked', events: [ev('node_start', 'plan', 90), ev('node_end', 'plan', 80), ev('plan_escalation', 'plan', 80), ev('node_start', 'implement', 50), ev('node_end', 'implement', 40), ev('escalation', 'implement', 40)] }, { status: 'needs_human_review', updatedAt: iso(40) });
     const d = day(r);

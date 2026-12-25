@@ -11,7 +11,7 @@
   const LEGEND = [['work', 'Passou'], ['run', 'Rodando'], ['wait', 'Esperando você'], ['fail', 'Não passou'], ['gap', 'Hora não gravada']];
   const STATION = { done: 'terminou', now: 'agora', waiting: 'parou aqui', next: 'depois', skipped: 'não roda nesta run' };
 
-  let on = false, node = null, tip = null, top = 0, last = null, rowsNow = [], tickets = 0;
+  let on = false, node = null, tip = null, top = 0, last = null, rowsNow = [], tickets = 0, sized = 0;
   const st = { filter: 'all', q: '', sort: null, moreDay: false, html: new Map(), anchor: null };
 
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -36,8 +36,20 @@
     : M.view(rowsNow, st));
 
   // ------------------------------------------------------------------ o dia
+  function noteOf({ row, parts }) {
+    const fails = parts.filter(p => p.kind === 'fail').length;
+    return row.item?.kind === 'decision' ? 'esperando você' : row.bucket === 'wait' || row.bucket === 'run' ? row.text : fails ? plural(fails, 'tentativa não passou', 'tentativas não passaram') : '';
+  }
+  // Largura da área do dia e da coluna dos nomes: em janela larga ela cresce até caber o título mais longo.
+  const dayWidth = () => node.querySelector('#rn-day').clientWidth || innerWidth - 232;
+  const nameWidth = shown => (dayWidth() < 1500 ? 220 : Math.round(Math.min(640, Math.max(220, ...shown.map(d => d.row.title.length * 6.4 + 80)))));
+  // Fração da barra que o texto mais longo ocupa (letra de 11 px), até metade dela.
+  function noteShare(notes, name) {
+    return Math.min(0.5, (Math.max(...notes.map(n => n.length)) * 5.8 + 12) / Math.max(200, dayWidth() - 40 - name));
+  }
   function dayHtml() {
-    const open = dayOpen(), now = Date.now(), d = M.day(rowsNow, now), shown = st.moreDay ? d.rows : d.rows.slice(0, DAY_MAX), left = d.rows.length - DAY_MAX;
+    const open = dayOpen(), now = Date.now(), all = M.day(rowsNow, now), shown = st.moreDay ? all.rows : all.rows.slice(0, DAY_MAX), left = all.rows.length - DAY_MAX;
+    const name = nameWidth(shown), d = open && shown.length ? M.withRoom(all, now, noteShare(shown.map(noteOf), name)) : all;
     const head = `<header class="rn-day-h"><h2 id="rn-d-h"><button type="button" class="rn-fold" data-rn="day" data-key="day" aria-expanded="${open}">${icon('M6 9l6 6 6-6')}O dia em runs</button></h2>
       <span class="fl-dim">${unread() ? 'sem leitura das runs' : !d.rows.length ? 'nenhuma run andou hoje' : `${plural(d.rows.length, 'run andou', 'runs andaram')} hoje${open ? ` · desde ${hhmm(d.from)}` : ''}`}</span>
       ${open && d.rows.length ? `<ul class="rn-legend" aria-label="Legenda">${LEGEND.map(([k, l]) => `<li><i class="k-${k}" aria-hidden="true"></i>${l}</li>`).join('')}</ul>` : ''}</header>`;
@@ -45,15 +57,14 @@
     const pos = t => ((t - d.from) / (d.to - d.from)) * 100, at = t => `${pos(t).toFixed(2)}%`;
     const grid = `${d.ticks.slice(1, -1).map(t => `<i class="rn-tick" style="left:${at(t)}" aria-hidden="true"></i>`).join('')}<i class="rn-now" style="left:${at(now)}" aria-hidden="true"></i>`;
     const bar = ({ row, parts }) => {
-      const name = `${row.num} ${row.title}`, end = Math.max(...parts.map(p => p.to)), fails = parts.filter(p => p.kind === 'fail').length;
-      const note = row.item?.kind === 'decision' ? 'esperando você' : row.bucket === 'wait' || row.bucket === 'run' ? row.text : fails ? plural(fails, 'tentativa não passou', 'tentativas não passaram') : '';
+      const name = `${row.num} ${row.title}`, end = Math.max(...parts.map(p => p.to)), note = noteOf({ row, parts });
       return `<li><button type="button" class="rn-day-n" data-rn="open" data-id="${esc(row.id)}" data-key="day-${esc(row.id)}" data-full="${esc(name)}"><span class="mono">${esc(row.num)}</span><span class="ell">${esc(row.title)}</span></button>
         <div class="rn-lane" role="group" aria-label="${esc(`${name}: ${row.text}`)}">${grid}${parts.map((p, i) => {
           const text = `${p.text} · ${p.began < H0(now) ? 'desde ontem ou antes' : hhmm(p.began)}${p.mark ? '' : ` até ${p.open && p.to >= now ? 'agora' : hhmm(p.to)}`}`;
           return `<button type="button" class="rn-seg k-${p.kind}${p.mark ? ' mark' : ''}" style="left:${at(p.from)};width:${(pos(p.to) - pos(p.from)).toFixed(2)}%" tabindex="${i ? -1 : 0}" data-rn="open" data-id="${esc(row.id)}" data-key="seg-${esc(row.id)}-${i}" data-tip="${esc(text)}" aria-label="${esc(`${row.num}: ${text}`)}"></button>`;
         }).join('')}${note ? `<span class="rn-note-end ${row.bucket === 'idle' || row.bucket === 'done' ? 'fail' : row.tone}" style="left:calc(${at(end)} + 6px)">${esc(note)}</span>` : ''}</div></li>`;
     };
-    return `${head}<div class="rn-day-b"><div class="rn-hours" aria-hidden="true">${d.ticks.map((t, i) => `<span class="num" style="left:${at(t)}${i === d.ticks.length - 1 && pos(t) > 99 ? ';transform:translateX(-100%)' : ''}">${hhmm(t)}</span>`).join('')}</div>
+    return `${head}<div class="rn-day-b" style="--rn-name:${name}px"><div class="rn-hours" aria-hidden="true">${d.ticks.map((t, i) => `<span class="num" style="left:${at(t)}${i === d.ticks.length - 1 && pos(t) > 99 ? ';transform:translateX(-100%)' : ''}">${hhmm(t)}</span>`).join('')}</div>
       <ol class="rn-days">${shown.map(bar).join('')}</ol></div>${left > 0 ? `<button type="button" class="fl-link rn-more" data-rn="moreday" data-key="moreday" aria-expanded="${st.moreDay}">${st.moreDay ? `Mostrar só ${DAY_MAX}` : left === 1 ? 'Ver a outra' : `Ver as outras ${left}`}</button>` : ''}`;
   }
   const H0 = now => window.HomeModel.startOfDay(now); // meia-noite de quem olha
@@ -263,6 +274,7 @@
     document.addEventListener('keydown', onKey, true);
     // "há 3 min" e a linha do agora andam sem evento nenhum.
     setInterval(() => { if (!document.hidden) changed(); }, 30000);
+    window.addEventListener('resize', () => { cancelAnimationFrame(sized); sized = requestAnimationFrame(changed); }); // o texto do dia depende da largura
     for (const [id, what] of [['liveText', { childList: true, characterData: true, subtree: true }], ['sbWatcher', { attributes: true, attributeFilter: ['data-tone'] }]]) if ($(id)) new MutationObserver(changed).observe($(id), what);
     renderDetail();
     changed();
