@@ -214,7 +214,7 @@ body.flow-on .app-main:has(.rd-status) > #appStatus #helpBtn { display: none; }
 .fl-track-wrap { overflow-x: auto; }
 .fl-track { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)); padding: 48px 0 6px !important; }
 /* duas linhas comuns a todas as etapas: os gates de uma passam por baixo das vizinhas, abaixo do texto mais alto */
-.fl-track > li { position: relative; display: grid; grid-row: span 2; grid-template-rows: subgrid; justify-items: center; align-items: start; text-align: center; min-width: 0; }
+.fl-track > li { position: relative; display: grid; grid-row: span 2; grid-template: subgrid / minmax(0, 1fr); justify-items: center; align-items: start; text-align: center; min-width: 0; }
 .fl-circle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--fl-edge); background: var(--fl-panel); color: var(--fl-text3); flex: none; }
 li.done .fl-circle { border-color: var(--fl-ok); background: var(--fl-ok-bg); color: var(--fl-ok); }
 li.now .fl-circle { border-color: var(--fl-vi); background: var(--fl-vi-bg); color: var(--fl-vi-text); animation: fl-ring 1.6s ease-out infinite; }
