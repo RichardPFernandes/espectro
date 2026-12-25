@@ -71,8 +71,21 @@ test('entregue: abre o PR mesclado, ou o Redmine sem PR, e nunca um endereço qu
     assert.deepEqual([done.go.url, done.button, done.state, done.out], ['https://b.test/8', 'Abrir o PR', 'Entregue', true]);
     assert.deepEqual([bare.go.url, bare.button, bare.title], ['http://red.test/issues/4010', 'Abrir no Redmine', 'Ticket sem título gravado']);
     assert.deepEqual(bare.facts, []);
+    assert.deepEqual([bare.state, bare.tone], ['Fora da lista', 'idle']);
     assert.deepEqual([lost.state, lost.out, lost.go], ['Fora da lista', false, { to: 'screen', view: 'grafo' }]);
     assert.deepEqual(B.deliveredItems(undefined, []), []);
+});
+
+test('entregue só com PR mesclado e nenhum à espera; rascunho tem nome próprio', () => {
+    const of = (...status) => B.deliveredItems([{ ticket_id: 1, title: 'x', prs: status.map((s, i) => ({ number: i + 1, status: s, url: `https://b.test/${i}` })) }], [])[0];
+    assert.deepEqual([['merged'], ['merged', 'declined'], ['open'], ['draft', 'draft'], ['merged', 'open'], [null], []].map(x => of(...x).state), ['Entregue', 'Entregue', ...Array(5).fill('Fora da lista')]);
+    assert.match(of('draft').sub, /^PR em rascunho na última leitura/);
+    assert.equal(B.search([of('open')], { text: 'entregue' }).total, 0);
+});
+
+test('recentes: o ticket que já está em "Precisa de você" não se repete', () => {
+    const f = B.search(all(), { recent: [{ t: 'run', n: '4100' }, { t: 'run', n: '4130' }] });
+    assert.deepEqual(f.groups.find(g => g.key === 'recent').items.map(x => x.key), ['run:4130-x']);
 });
 
 test('prévia: só o que foi gravado, até quatro dados', () => {

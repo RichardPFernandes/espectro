@@ -96,7 +96,7 @@ test('entregues chegam depois sem trocar o item escolhido nem o texto', async ()
     let done;
     const t = boot({ graph: () => new Promise(r => { done = r; }) });
     t.ctx.Busca.open(); t.type('40'); // só o entregue tem 40
-    assert.match(t.list(), /Ainda procurando nos entregues/);
+    assert.match(t.list(), /Ainda procurando nos tickets que saíram da lista/);
     t.type('4'); t.key('ArrowDown');
     const before = t.chosen();
     done({ tickets: GRAPH }); await settle();
@@ -107,7 +107,7 @@ test('entregues chegam depois sem trocar o item escolhido nem o texto', async ()
 test('grafo com falha: linha própria, e o resto continua; sem resultado sugere o número', async () => {
     const t = boot({ graph: async () => { throw new Error('500'); } });
     t.ctx.Busca.open(); await settle();
-    assert.match(t.part('bs-notes').html, /tickets já entregues não puderam ser lidos/);
+    assert.match(t.part('bs-notes').html, /tickets que já saíram da lista não puderam ser lidos/);
     assert.equal(t.options().length, 4);
     t.type('zzz');
     assert.match(t.list(), /Nada encontrado para “zzz”[\s\S]*Tente o número do ticket/);

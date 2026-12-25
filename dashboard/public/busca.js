@@ -5,7 +5,7 @@
 (() => {
   'use strict';
   const B = window.BuscaModel;
-  const GRAPH_MS = 60000; // entregues lidos há menos que isto não são lidos de novo
+  const GRAPH_MS = 60000; // tickets do grafo lidos há menos que isto não são lidos de novo
   const ICONS = { run: 'M3 12h4l3-8 4 16 3-8h4', decision: 'M12 3l8 4v6c0 4-3.5 7-8 8-4.5-1-8-4-8-8V7z', screen: 'M3 5h18v14H3zM3 9h18', action: 'M13 2L4 14h7l-1 8 9-12h-7z', find: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4' };
   const icon = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[d]}"/></svg>`;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -43,7 +43,7 @@
       ...B.decisionItems(queue, { titleOf }), ...screens(), ...actions(),
     ];
   }
-  // Os entregues vêm do grafo, que demora mais: entram quando a leitura terminar.
+  // Os tickets que saíram da lista vêm do grafo, que demora mais: entram quando a leitura terminar.
   async function loadGraph() {
     if (graph.state === 'loading' || (graph.state === 'ready' && Date.now() - graph.at < GRAPH_MS)) return;
     const first = graph.state !== 'ready';
@@ -67,7 +67,7 @@
     if (f.groups.length) return f.groups.map(g => `<div role="group" aria-label="${esc(g.title)}"><div class="bs-group" aria-hidden="true">${esc(g.title)}</div>${g.items.map(optionHtml).join('')}${g.left ? optionHtml({ key: `more:${g.key}`, more: g }) : ''}</div>`).join('');
     const typed = B.withoutPrefix(st.text).trim(), kind = B.KINDS.find(([k]) => k === f.filter)?.[1];
     if (!f.words.length) return `<div class="bs-none"><h3>${f.filter === 'decision' ? 'Nada espera você agora' : `Nada em ${esc(kind)}`}</h3></div>`;
-    return `<div class="bs-none"><h3>Nada encontrado para “${esc(typed)}”${kind ? ` em ${esc(kind)}` : ''}</h3><p>${graph.state === 'loading' ? 'Ainda procurando nos entregues.' : 'Tente o número do ticket.'}</p>${kind ? '<button type="button" class="fl-btn" data-filter="all">Procurar em tudo</button>' : ''}</div>`;
+    return `<div class="bs-none"><h3>Nada encontrado para “${esc(typed)}”${kind ? ` em ${esc(kind)}` : ''}</h3><p>${graph.state === 'loading' ? 'Ainda procurando nos tickets que saíram da lista.' : 'Tente o número do ticket.'}</p>${kind ? '<button type="button" class="fl-btn" data-filter="all">Procurar em tudo</button>' : ''}</div>`;
   }
   function previewHtml() {
     const x = flat().find(i => i.key === st.sel);
@@ -81,7 +81,7 @@
   function noteHtml() {
     const state = window.Home.status();
     return [state === 'error' ? (runs.size ? 'As runs são da última leitura: não deu para atualizar.' : 'As runs não puderam ser lidas.') : state === 'loading' && !runs.size ? 'As runs ainda estão carregando.' : '',
-      graph.state === 'error' ? 'Os tickets já entregues não puderam ser lidos.' : ''].filter(Boolean).map(t => `<p>${t}</p>`).join('');
+      graph.state === 'error' ? 'Os tickets que já saíram da lista não puderam ser lidos.' : ''].filter(Boolean).map(t => `<p>${t}</p>`).join('');
   }
   const filtersHtml = () => [['all', 'Tudo'], ...B.KINDS].map(([k, label]) => `<button type="button" data-filter="${k}" aria-pressed="${st.found.filter === k}">${label}</button>`).join('');
   const PARTS = { filters: filtersHtml, list: listHtml, preview: previewHtml, notes: noteHtml, count: () => plural(st.found.total, 'resultado', 'resultados') };

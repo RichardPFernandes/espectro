@@ -47,19 +47,20 @@
     });
   }
 
-  // ------------------------------------------------------------------ entregues, que já saíram da lista
+  // ------------------------------------------------------------------ tickets que já saíram da lista
   const web = u => (/^https?:\/\//i.test(u || '') ? u : null);
-  const DONE = { merged: 'mesclado', open: 'aberto na última leitura', declined: 'recusado', superseded: 'substituído' };
-  // `tickets` de /api/graph. O que ainda tem run na lista aparece só como run.
+  const DONE = { merged: 'mesclado', open: 'aberto na última leitura', draft: 'em rascunho na última leitura', declined: 'recusado', superseded: 'substituído' };
+  // `tickets` de /api/graph. O que ainda tem run na lista aparece só como run. O grafo não guarda a situação do ticket no
+  // Redmine: "Entregue" só com PR mesclado e nenhum outro à espera. O resto está só "Fora da lista".
   function deliveredItems(tickets, runs) {
     const listed = new Set(runs.map(numberOf).filter(Boolean));
     return list(tickets).filter(t => t?.ticket_id != null && !listed.has(String(t.ticket_id))).map(t => {
       const prs = list(t.prs), best = prs.find(p => p.status === 'merged' && web(p.url)) || prs.find(p => web(p.url)), pr = best || prs[0];
-      const lost = prs.length > 0 && prs.every(p => ['declined', 'superseded'].includes(p.status));
+      const done = prs.some(p => p.status === 'merged') && !prs.some(p => ['open', 'draft'].includes(p.status));
       const url = web(best?.url) || web(t.redmine_url), said = pr && DONE[pr.status];
-      return item({ key: `ticket:${t.ticket_id}`, kind: 'run', num: `#${t.ticket_id}`, number: String(t.ticket_id), words: lost ? '' : 'entregue', title: t.title || 'Ticket sem título gravado',
+      return item({ key: `ticket:${t.ticket_id}`, kind: 'run', num: `#${t.ticket_id}`, number: String(t.ticket_id), words: done ? 'entregue' : '', title: t.title || 'Ticket sem título gravado',
         sub: [pr ? `PR ${said || 'sem situação gravada'}` : 'Sem PR gravado', url ? 'abre em outra aba' : ''].filter(Boolean).join(' · '),
-        state: lost ? 'Fora da lista' : 'Entregue', tone: lost ? 'idle' : 'done',
+        state: done ? 'Entregue' : 'Fora da lista', tone: done ? 'done' : 'idle',
         facts: [['PR', pr ? [pr.number ? `nº ${pr.number}` : '', pr.repo].filter(Boolean).join(' · ') : null], ['Situação do PR', said], ['Outros PRs', prs.length > 1 ? prs.length - 1 : null]],
         out: !!url, go: url ? { to: 'url', url } : { to: 'screen', view: 'grafo' }, button: best ? 'Abrir o PR' : url ? 'Abrir no Redmine' : 'Ver no Knowledge Graph' });
     });
@@ -98,7 +99,8 @@
     let groups;
     if (!p.words.length && p.filter === 'all') {
       const need = cut(of('decision'), NEED_MAX, keep), seen = new Set(need.map(x => x.key));
-      const last = recent.map(r => find(all, r)).filter(x => x && !seen.has(x.key) && seen.add(x.key)).slice(0, RECENT_MAX);
+      const asked = x => x.number != null && x.key !== keep && need.some(n => n.number === x.number); // já está logo acima
+      const last = recent.map(r => find(all, r)).filter(x => x && !asked(x) && !seen.has(x.key) && seen.add(x.key)).slice(0, RECENT_MAX);
       groups = [['need', 'Precisa de você', need], ['recent', 'Recentes', last], ['action', 'Ações', of('action').slice(0, ACTIONS_FIRST)]].map(([key, title, items]) => ({ key, title, items, left: 0, total: items.length }));
     } else {
       const exact = x => x.number != null && p.words.includes(x.number);

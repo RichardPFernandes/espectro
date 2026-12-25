@@ -285,7 +285,8 @@ As contas ficam em `public/runs-screen-model.js`; a tela, em `public/runs-screen
 - **Sem texto**: até cinco itens da fila do Início, os cinco recentes (`prefs.recent`, só tipo e número) e três ações.
 - **Com texto**: todas as palavras, em qualquer ordem e sem acento, em número, título, etapa e tipo. O número
   exato vem primeiro. `>` mostra só ações e `#`, só runs.
-- **Entregues**: tickets de `/api/graph` que não têm mais run na lista. Abrem o PR ou o Redmine em outra aba.
+- **Fora da lista**: tickets de `/api/graph` que não têm mais run na lista. Abrem o PR ou o Redmine em outra aba.
+  "Entregue" só com PR mesclado e nenhum outro aberto ou em rascunho: o grafo não guarda a situação no Redmine.
 
 As contas ficam em `public/busca-model.js`; a janela, em `public/busca.js` e `public/screens/busca.css`.
 
