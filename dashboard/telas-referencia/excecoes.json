@@ -91,6 +91,13 @@
     "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
   },
   {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(212, 212, 216)",
+    "motivo": "A paleta do código tem um só tom de texto principal, rgb(237, 237, 239), que também muda no tema claro."
+  },
+  {
     "tela": "gates",
     "parte": "miolo",
     "medida": "cor de texto",
