@@ -449,7 +449,7 @@
     const box = $('sm-scroll'), top = box.scrollTop;
     ui.tab = tab; paint();
     // Aba nova começa do início, com o desenho no lugar em que a pessoa deixou.
-    const at = $('sm-body').offsetTop - box.offsetTop - 60;
+    const at = $('sm-body').offsetTop - box.offsetTop - 116; // título e abas ficam presos no topo
     box.scrollTop = Math.min(top, Math.max(0, at)); $(`sm-tab-${tab}`)?.focus({ preventScroll: true });
   }
   function pickTry(n) { ui.picks[ui.node] = n; paint(); }

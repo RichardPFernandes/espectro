@@ -107,7 +107,7 @@ label.sm-pick { align-items: center; gap: 8px; padding: 3px 3px 3px 12px; }
 .sm-pick select { height: 30px; min-height: 0; padding: 0 8px; border: 1px solid var(--fl-edge); border-radius: 6px; background: var(--fl-raise); color: var(--fl-text); font: inherit; }
 
 /* abas */
-.sm [role="tablist"] { position: sticky; top: -26px; z-index: 3; display: flex; overflow-x: auto; margin: 16px -36px 0; padding: 0 36px; border-bottom: 1px solid var(--fl-line); background: var(--fl-card); scrollbar-width: none; }
+.sm [role="tablist"] { position: sticky; top: 32px; z-index: 3; display: flex; overflow-x: auto; margin: 16px -36px 0; padding: 0 36px; border-bottom: 1px solid var(--fl-line); background: var(--fl-card); scrollbar-width: none; }
 .sm [role="tab"] { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--fl-text2); white-space: nowrap; flex: none; }
 .sm [role="tab"]:hover { color: var(--fl-text); }
 .sm [role="tab"]:focus-visible { outline-offset: -3px; }
@@ -284,7 +284,7 @@ label.sm-pick { align-items: center; gap: 8px; padding: 3px 3px 3px 12px; }
   .sm-in { height: auto; } .sm-flow > ol { padding-top: 0 !important; } .sm-exit { position: static; height: auto; } .sm-outs { display: grid; gap: 8px; }
 }
 @media (max-width: 720px) {
-  #sm-scroll { padding: 18px 16px 24px; } .sm [role="tablist"] { top: -18px; margin-inline: -16px; padding-inline: 16px; } .sm > footer { padding: 10px 16px; }
+  #sm-scroll { padding: 18px 16px 24px; } .sm-title { top: -18px; margin: -8px -16px 0; padding: 8px 16px; } .sm [role="tablist"] { position: static; margin-inline: -16px; padding-inline: 16px; } .sm > footer { padding: 10px 16px; }
   .sm-title { flex-wrap: wrap; } .sm-title > ol { order: 3; margin-left: 0 !important; } .sm-of { order: 4; } .sm .sm-x { margin-left: auto; }
   .sm-flow > ol { grid-auto-flow: row; gap: 12px; } .sm-flow > ol > li { flex-direction: row; gap: 12px; text-align: left; } .sm-flow > ol > li::before { display: none; } .sm-dot { width: 32px; height: 32px; margin: 0; flex: none; }
   .sm-pyr, .sm-checks.grid { grid-template-columns: minmax(0, 1fr) !important; } .sm-list > li { grid-template-columns: minmax(0, 1fr) !important; gap: 4px; } .sm-tests li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
