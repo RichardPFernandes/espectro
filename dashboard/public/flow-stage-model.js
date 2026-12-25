@@ -52,21 +52,24 @@
   function attempts(r, node) {
     const s = r.state || {}, all = allTranscripts(s), mine = all.filter(t => t.nodeId === node), step = T.steps(s, ORDER).find(x => x.node === node);
     const tr = M.trail(r), station = tr.stations[ORDER.indexOf(node)], covers = new Set([node, ...coversOf(s, node)]);
+    const opened = node === 'commit' ? M.prHistory(s).filter(p => at(p.openedAt) != null) : [];
     const starts = arr(s.events).filter(e => e?.type === 'node_start' && covers.has(e.node)).map(e => at(e.ts || e.at)).filter(t => t != null).sort((a, b) => a - b);
     return mine.map((t, i) => {
       const prev = mine[i - 1]?.end ?? null, last = i === mine.length - 1, next = all[all.indexOf(t) + 1] || null;
       const start = starts.find(x => (prev == null || x >= prev) && t.end != null && x <= t.end) ?? null;
       // Rodada da Revisão gravada dentro desta tentativa: liga pelo horário, porque as contagens podem não bater.
       const round = node === 'review' ? arr(s.review_results?.history).filter(h => { const x = at(h?.reviewed_at); return x != null && t.end != null && x <= t.end && (prev == null || x > prev); }).at(-1) || null : null;
-      const crashed = t.status === 'failed' && !(last && (r.nodes?.[node] === 'done' || station.state === 'done'));
+      // Sessão que abriu PR fez o trabalho, mesmo com a transcrição marcada como falha.
+      const prs = opened.filter(p => { const x = at(p.openedAt); return t.end != null && x <= t.end && x > (start ?? prev ?? -Infinity); });
+      const crashed = t.status === 'failed' && !prs.length && !(last && !opened.length && (r.nodes?.[node] === 'done' || station.state === 'done'));
       const went = next && (ORDER.indexOf(next.nodeId) < ORDER.indexOf(node) || (node === 'plan' && next.nodeId === 'plan'));
       // Parada gravada nos eventos entre esta sessão e a seguinte: a transcrição sai como falha, mas o agente não caiu.
       const until = next ? starts.find(x => x > t.end) ?? next.end : Infinity;
       const stop = arr(s.events).filter(e => { const x = at(e?.ts || e?.at); return (['escalation', 'plan_escalation'].includes(e?.type) || (e?.type === 'checkpoint' && /^Pausado para decisão/.test(e.detail || ''))) && covers.has(e.node) && x != null && x >= (start ?? prev ?? t.end) && x <= until; }).at(-1) || null;
       const asked = !!stop, ruled = asked && !!STOP_EXIT[node]?.test(stop.detail || '');
-      const outcome = round ? (round.verdict === 'FAIL' ? 'back' : 'ok') : asked && !(last && station.state === 'done') ? 'wait' : crashed ? 'crash' : went ? 'back'
+      const outcome = round ? (round.verdict === 'FAIL' ? 'back' : 'ok') : prs.length ? 'ok' : asked && !(last && station.state === 'done') ? 'wait' : crashed ? 'crash' : went ? 'back'
         : next?.nodeId === node ? 'again' : !last ? 'ok' : station.state === 'waiting' ? 'wait' : station.state === 'done' ? 'ok' : tr.at < station.index ? 'back' : null;
-      return { n: t.attempt, outcome, ruled: ruled && outcome === 'wait', round, empty: !!step?.empty.includes(t.attempt), finishedAt: t.finishedAt || null, startedAt: start == null ? null : new Date(start).toISOString(),
+      return { n: t.attempt, outcome, ruled: ruled && outcome === 'wait', prs, round, empty: !prs.length && !!step?.empty.includes(t.attempt), finishedAt: t.finishedAt || null, startedAt: start == null ? null : new Date(start).toISOString(),
         ms: start == null || t.end == null ? null : t.end - start, messages: num(t.messages), usage: t.tokenUsage || null, usd: num(t.tokenUsage?.cost_usd) };
     });
   }
@@ -82,21 +85,22 @@
     const state = lowPlan ? 'waiting' : station.state, ran = list.length > 0 || ['done', 'waiting', 'now'].includes(state);
     // Tentativa antiga escolhida: o desenho conta o que aconteceu nela, não a situação de agora.
     const past = !!chosen && chosen.n !== list.at(-1)?.n, outcome = past ? chosen.outcome : null, pr = M.prState(r);
-    const stoppedHere = state === 'waiting' && ({ fetch_ticket: 'spec', plan: 'plan', implement: 'spec-change' }[node] === tr.stopped?.id);
+    const stoppedHere = state === 'waiting' && !!tr.stopped && ({ fetch_ticket: 'spec', plan: 'plan', implement: 'spec-change' }[node] === tr.stopped?.id);
     const settled = past ? (chosen.ruled ? 'back' : outcome) : state === 'done' ? 'ok' : state === 'waiting' ? (stoppedHere ? 'back' : null) : state === 'next' && cur ? cur.outcome : null;
     let exit = settled === 'ok' ? 0 : settled === 'back' ? 1 : null;
-    if (node === 'commit' && exit === 0 && (past || pr !== 'merged')) exit = null;
+    if (node === 'commit' && exit === 0 && (past ? !(chosen.prs.length && chosen.prs.every(p => p.status === 'MERGED')) : pr !== 'merged')) exit = null;
     const order = tr.stations.filter(x => x.state !== 'skipped'), next = order[order.findIndex(x => x.node === node) + 1] || null;
     return { node, index, label: LABEL[node], state, ran, light: tr.light, attempts: list, work, cur, past, by, exit, settled, next, how: howOf(node, tr.light),
       status: statusOf(r, { node, state, cur, past, work, settled }), covers: coversOf(s, node),
       // Parou por uma regra: o código não foi entregue. Passos só ganham marca com a etapa terminada: o agente não avisa em que passo está.
-      steps: node === 'commit' && pr === 'open' && !past ? ['done', 'waiting'] : howOf(node, tr.light).steps.map((_, i, all) => (settled === 'ok' || (settled === 'back' && !(node === 'implement' && i === all.length - 1)) ? 'done' : 'plain')) };
+      steps: node === 'commit' && !past && ['open', 'declined'].includes(pr) ? ['done', pr === 'open' ? 'waiting' : 'plain'] : howOf(node, tr.light).steps.map((_, i, all) => (settled === 'ok' || (settled === 'back' && !(node === 'implement' && i === all.length - 1)) ? 'done' : 'plain')) };
   }
   const ordinal = n => `${n}ª`;
   function statusOf(r, { node, state, cur, past, work, settled }) {
     const place = cur ? work.findIndex(a => a.n === cur.n) + 1 : 0;
-    if (past) return cur.empty ? { tone: 'idle', text: 'Parou sem trabalhar' } : cur.outcome === 'back' ? { tone: 'bad', text: `Voltou na ${ordinal(place)} tentativa` } : cur.outcome === 'crash' ? { tone: 'bad', text: `Caiu na ${ordinal(place)} tentativa` } : cur.outcome === 'wait' ? { tone: 'wait', text: `Parou na ${ordinal(place)} tentativa` } : cur.outcome === 'again' ? { tone: 'idle', text: 'Rodou de novo depois' } : { tone: 'done', text: `Terminou a ${ordinal(place)} tentativa` };
+    if (past) return cur.empty ? { tone: 'idle', text: 'Parou sem trabalhar' } : cur.outcome === 'back' ? { tone: 'bad', text: `Voltou na ${ordinal(place)} tentativa` } : cur.outcome === 'crash' ? { tone: 'bad', text: `Caiu na ${ordinal(place)} tentativa` } : cur.outcome === 'wait' ? { tone: 'wait', text: `Parou na ${ordinal(place)} tentativa` } : cur.outcome === 'again' ? { tone: 'idle', text: 'Rodou de novo depois' } : { tone: 'done', text: cur.prs.length ? `Abriu o PR na ${ordinal(place)} tentativa` : `Terminou a ${ordinal(place)} tentativa` };
     if (state === 'skipped') return { tone: 'idle', text: 'Fora da Run Leve' };
+    if (node === 'commit' && M.prState(r) === 'declined') return { tone: 'bad', text: 'PR recusado' };
     if (state === 'waiting') return { tone: 'wait', text: 'Esperando você' };
     if (state === 'now') { const live = r.state?.status === 'running' ? at(r.state.node_started_at) : null; return { tone: 'now', text: live == null ? 'Começa no próximo ciclo' : `Rodando há ${M.dur(Math.max(0, Date.now() - live))}` }; }
     if (state === 'done') return node === 'commit' && M.prState(r) === 'handed_back' ? { tone: 'done', text: 'Devolvida ao QA, sem PR' } : { tone: 'done', text: work.length > 1 && place ? `Concluída na ${ordinal(work.length)} tentativa` : 'Concluída' };
@@ -150,8 +154,8 @@
     for (const t of tools(doc)) {
       if (!EDITS.has(t.name) || t.ok !== true) continue;
       const file = relPath(t.input.file_path || t.input.notebook_path);
-      // Nota e plano da própria run não são código.
-      if (/(?:^|\/)memory\/runs\//.test(file)) { own++; continue; }
+      // Nota, plano e spec da própria run não são código.
+      if (/(?:^|\/)memory\/(?:runs|spec)\//.test(file)) { own++; continue; }
       if (!by.has(file)) by.set(file, { file, add: 0, del: 0, exact: true, wrote: false, over: false, hunks: [] });
       const f = by.get(file);
       if (!t.whole || t.name === 'NotebookEdit') { f.exact = false; continue; }
@@ -197,6 +201,14 @@
   }
 
   // ------------------------------------------------------------------ revisão e decisões
+  // "Título - Dado x Quando y Então z" vira título e passos. Sem esse formato, o texto longo vira o começo dele.
+  function criterion(text) {
+    const full = String(text || '').replace(/\s+/g, ' ').trim(), given = /(?:^|\s[-–—]\s*|[.:;]\s+)(?=(?:Dad[oa]s?|Given)\s)/i.exec(full);
+    const title = given ? full.slice(0, given.index).replace(/[\s:;–—-]+$/, '') : '';
+    const steps = given ? full.slice(given.index + given[0].length).split(/[\s,;]+(?=(?:Quando|Então|When|Then)\s)/).map(x => { const m = /^(\S+)\s+(.*)$/.exec(x); return m ? [m[1], m[2]] : ['', x]; }) : [];
+    if (title) return { title, steps, rest: '' };
+    return full.length > 160 ? { title: `${full.slice(0, 140).replace(/\s+\S*$/, '')}…`, steps, rest: steps.length ? '' : full } : { title: full, steps: [], rest: '' };
+  }
   const POINTS = ['Nenhum segredo no código', 'Nada fora do escopo', 'Lint passa', 'Testes relacionados passam', 'Entrada validada', 'Log sem dado sensível', 'Dá para desfazer a mudança', 'Bate com o contrato da API'];
   const CHECKS = { restricoes: 'Restrições respeitadas', escopo: 'Só o que a spec pede', decisoes: 'Decisões de acordo com a spec', comportamento_nao_especificado: 'Nenhum comportamento novo por conta própria' };
   const CATEGORY = { IMPLEMENTATION_BUG: 'O código não faz o que a spec pede', SPEC_CHANGE_REQUIRED: 'Precisaria mudar a spec', SPEC_CHANGE: 'Precisaria mudar a spec', UNREGISTERED_TECHNICAL_DECISION: 'Decisão técnica sem registro' };
@@ -233,18 +245,7 @@
 
   // Eventos da etapa, e os gerais que caíram no meio dela não entram: sem etapa gravada, não dá para afirmar.
   const eventsOf = (s, node) => arr(s.events).filter(e => e && e.node === node).map((e, i) => ({ e, i, t: at(e.ts || e.at) ?? 0 })).sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.e);
-  function pullRequests(s) {
-    const pr = s.pull_request;
-    if (typeof pr === 'string') return pullRequests({ pull_request: { url: pr } });
-    if (!pr || typeof pr !== 'object') return [];
-    // Mesmos formatos que extractPrs() de server.js aceita: um PR só, ou um por repositório.
-    const flat = pr.links || ['url', 'pr_url', 'number', 'id'].some(k => k in pr && typeof pr[k] !== 'object');
-    return (flat ? [['', pr]] : Object.entries(pr)).map(([repo, x]) => {
-      const v = typeof x === 'string' ? { url: x } : x || {}, url = v.url || v.pr_url || v.links?.html?.href || null;
-      return { repo, url, id: v.id ?? v.number ?? (/\/pull(?:-requests?)?\/(\d+)/.exec(url || '') || [])[1] ?? null, status: String(v.status || v.state || '').toUpperCase() || null };
-    }).filter(p => p.url || p.id);
-  }
 
-  const api = { ORDER, LABEL, HOW, POINTS, ORIGIN, KIND, LEVEL_NAME, view, attempts, coveredBy, tools, contextOf, previousNote, diffLines, changes, tests, pyramid, tally, review, decisions, eventsOf, pullRequests, ordinal, isTest };
+  const api = { ORDER, LABEL, HOW, POINTS, ORIGIN, KIND, LEVEL_NAME, view, attempts, coveredBy, tools, contextOf, previousNote, diffLines, changes, tests, pyramid, tally, review, decisions, eventsOf, pullRequests: M.pullRequests, prHistory: M.prHistory, criterion, ordinal, isTest };
   if (inNode) module.exports = api; else root.FlowStageModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

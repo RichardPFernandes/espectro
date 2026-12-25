@@ -175,11 +175,33 @@
   }
 
   // ------------------------------------------------------------------ trilha
+  // Mesmos formatos que extractPrs() de server.js aceita: um PR só, ou um por repositório.
+  const prOf = (repo, x) => {
+    const v = typeof x === 'string' ? { url: x } : x || {}, url = v.url || v.pr_url || v.links?.html?.href || null;
+    return { repo: repo || v.repo || '', url, id: v.id ?? v.number ?? (/\/pull(?:-requests?)?\/(\d+)/.exec(url || '') || [])[1] ?? null, status: String(v.status || v.state || '').toUpperCase() || null, openedAt: v.opened_at || null };
+  };
+  function prEntries(s) {
+    const pr = s.pull_request;
+    if (typeof pr === 'string') return [['', { url: pr }]];
+    if (!pr || typeof pr !== 'object') return [];
+    const flat = pr.links || ['url', 'pr_url', 'number', 'id'].some(k => k in pr && typeof pr[k] !== 'object');
+    return flat ? [['', pr]] : Object.entries(pr);
+  }
+  const pullRequests = s => prEntries(s).map(([repo, x]) => prOf(repo, x)).filter(p => p.url || p.id);
+  // Os de agora e os que cada tentativa anterior abriu.
+  function prHistory(s) {
+    const seen = new Set(), list = v => (Array.isArray(v) ? v : []);
+    return [...prEntries(s).flatMap(([repo, x]) => [prOf(repo, x), ...list(x?.previous).map(p => prOf(repo, p))]), ...list(s.pull_request_history).map(p => prOf('', p))]
+      .filter(p => { const k = p.url || `${p.repo}#${p.id}`; return (p.url || p.id) && !seen.has(k) && seen.add(k); });
+  }
+  // merged | handed_back | declined (todos fechados sem merge) | open | null
   function prState(r) {
     const s = stateOf(r);
     if (s.status === 'fully_merged') return 'merged';
     if (s.status === 'handed_back_qa') return 'handed_back';
-    return r.status === 'committed' && (r.pr_url || s.pull_request) ? 'open' : null;
+    if (r.status !== 'committed' || !(r.pr_url || s.pull_request)) return null;
+    const list = pullRequests(s), closed = p => ['DECLINED', 'SUPERSEDED'].includes(p.status);
+    return list.some(closed) && list.every(p => closed(p) || p.status === 'MERGED') ? 'declined' : 'open';
   }
   function currentIndex(r) {
     if (r.status === 'committed') return STATIONS.length - 1;
@@ -204,7 +226,7 @@
       if (light && (st.node === 'plan' || st.node === 'review')) state = 'skipped';
       else if (pr === 'merged') state = 'done';
       else if (between) state = i <= stopped.after ? 'done' : 'next';
-      else if (i === cur) state = pr === 'open' ? 'waiting' : pr === 'handed_back' ? 'done' : waiting ? 'waiting' : r.status === 'running' ? 'now' : r.status === 'committed' ? 'done' : 'next';
+      else if (i === cur) state = pr === 'open' || pr === 'declined' ? 'waiting' : pr === 'handed_back' ? 'done' : waiting ? 'waiting' : r.status === 'running' ? 'now' : r.status === 'committed' ? 'done' : 'next';
       return { ...st, index: i, state };
     });
     const past = new Set(waits(r).filter(w => w.to != null).map(w => w.gate));
