@@ -40,6 +40,8 @@ const SCHEMA_PATH = path.join(__dirname, '..', '..', '.graph', 'schemas', 'accep
 const RESULTS = ['PASS', 'FAIL', 'NOT_AUTOMATED', 'BLOCKED'];
 const TYPES = ['automated-test', 'regression-test', 'integration-test', 'build', 'static-analysis', 'manual', 'not-applicable'];
 const TEST_TYPES = new Set(['automated-test', 'regression-test', 'integration-test']);
+// Nível do teste, ao lado do tipo. Informa a pirâmide da tela; nunca decide veredito.
+const LEVELS = ['unit', 'integration', 'e2e'];
 const ARTIFACT_REQUIRED = new Set([...TEST_TYPES, 'build', 'static-analysis']);
 // Agregado: o pior resultado vence; NOT_AUTOMATED só quando nada foi executado.
 const PRECEDENCE = ['FAIL', 'BLOCKED', 'PASS', 'NOT_AUTOMATED'];
@@ -514,6 +516,44 @@ function finalize(data, { runId, ticketId, specPath, specHash, specVersion = nul
     return Object.fromEntries([...order.filter(k => k in out).map(k => [k, out[k]]), ...Object.entries(out).filter(([k]) => !order.includes(k))]);
 }
 
+/** O mesmo teste, como o check reconhece: "T#a", "br.com.T#a", "Fora$T#a" e "T#a(String)[1]". Sem Classe#método, a descrição. */
+function sameTest(a, b) {
+    if (!a.target || !b.target) return !a.target && !b.target && a.label === b.label;
+    const [x, y] = [a.target.full, b.target.full];
+    return (nameMatches(x, y) || nameMatches(y, x)) && (classMatches(a.target.cls, b.target.cls) || classMatches(b.target.cls, a.target.cls));
+}
+
+/**
+ * Tira de `coverage` (muda no lugar) o `level` que não se sustenta: teste sem marca é melhor que
+ * marca errada, e marca errada não pode reprovar a run no schema.
+ * @returns {{id, label, reason}[]} as marcas retiradas; vazio com `enabled` false, que tira todas em silêncio.
+ */
+function dropUnsoundLevels(coverage, { enabled }) {
+    const items = [];
+    for (const [id, c] of Object.entries(coverage && typeof coverage === 'object' ? coverage : {})) {
+        for (const ev of Array.isArray(c?.evidence) ? c.evidence : []) {
+            if (!ev || typeof ev !== 'object') continue;
+            if (!enabled) { delete ev.level; continue; }
+            const description = typeof ev.description === 'string' ? ev.description : '';
+            const target = testTarget({ test: typeof ev.test === 'string' ? ev.test : '', description });
+            items.push({ id, ev, target, label: target?.label || short(description || ev.type), level: ev.level, marked: 'level' in ev });
+        }
+    }
+    const tests = items.filter(i => TEST_TYPES.has(i.ev.type));
+    const reasonFor = item => {
+        if (!LEVELS.includes(item.level)) return `nível ${short(JSON.stringify(item.level))} fora de ${LEVELS.join('/')}`;
+        if (!TEST_TYPES.has(item.ev.type)) return `${item.ev.type} não é teste`;
+        const same = tests.filter(t => sameTest(t, item)); // o mesmo teste pode provar vários ACs: um nível só
+        const levels = [...new Set(same.map(t => t.level).filter(l => LEVELS.includes(l)))];
+        if (levels.length > 1) return `o mesmo teste tem níveis diferentes: ${levels.join(', ')}`;
+        const typed = item.level === 'unit' && same.find(t => t.ev.type === 'integration-test');
+        return typed ? `unit, mas o tipo em ${typed.id} é integration-test` : null;
+    };
+    const dropped = items.filter(i => i.marked).map(i => ({ ...i, reason: reasonFor(i) })).filter(i => i.reason);
+    for (const { ev } of dropped) delete ev.level;
+    return dropped.map(({ id, label, reason }) => ({ id, label, reason }));
+}
+
 /** Matriz em markdown (ac-evidence.md — leitura humana; a fonte é o JSON). */
 function renderMarkdown(data, { taskId } = {}) {
     const lines = [
@@ -554,9 +594,9 @@ function scanReports(targets, io = defaultIo) {
 }
 
 module.exports = {
-    FILE, SCHEMA_PATH, SCHEMA_VERSION, RESULTS, TYPES, TEST_TYPES,
+    FILE, SCHEMA_PATH, SCHEMA_VERSION, RESULTS, TYPES, TEST_TYPES, LEVELS,
     validateSchema, parseJUnitXml, testTarget, findCases, checkEvidence, aggregateStatus,
-    summarize, checkMatrix, planStepsFor, finalize, renderMarkdown, scanReports, duplicateAcKeys,
+    summarize, checkMatrix, planStepsFor, finalize, dropUnsoundLevels, renderMarkdown, scanReports, duplicateAcKeys,
 };
 
 // ── CLI ──────────────────────────────────────────────────────────────────────────
@@ -594,6 +634,7 @@ if (require.main === module) {
         if (raw == null) { console.error(`${file} não existe — o /test escreve a matriz antes do finalize.`); process.exit(2); }
         const { data, error } = parse(raw);
         if (error) { console.error(`${FILE} inválido: ${error}`); process.exit(2); }
+        const dropped = dropUnsoundLevels(data?.coverage, { enabled: process.env.PRISMA_TEST_LEVEL === 'on' });
         const currentHash = specContent == null ? null : sa.specHashFor(state, specContent);
         const stamp = require('./spec-version').stampFor(state, currentHash);
         if (stamp.mismatch) console.error(`[acceptance-evidence] ALERTA ${stamp.message} — spec_version gravada como null.`);
@@ -613,6 +654,7 @@ if (require.main === module) {
         const spec = specContent == null ? null : sa.specAcs(specContent);
         const missing = spec ? spec.acs.filter(a => a.active && !out.coverage?.[a.id]).map(a => a.id) : [];
         console.log(`[acceptance-evidence] ${FILE} finalizado: ${out.summary.total} AC(s), ${out.summary.automated_pct}% automatizado(s)${out.spec_version != null ? `, spec v${out.spec_version}` : ''}.`);
+        for (const d of dropped) console.error(`[acceptance-evidence] sem marca de nível: ${d.id} ${d.label} (${d.reason}).`);
         for (const e of errs) console.error(`[acceptance-evidence] schema: ${e}`);
         if (missing.length) console.error(`[acceptance-evidence] ACs ativos da spec fora da matriz: ${missing.join(', ')}`);
         process.exit(errs.length || missing.length ? 1 : 0);
