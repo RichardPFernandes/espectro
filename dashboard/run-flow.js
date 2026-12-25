@@ -140,7 +140,11 @@ function readTicket(dir, id, names, dispatching) {
     const since = kind => { try { const at = JSON.parse(read(`${id}-${kind}.notified.json`))?.notified_at; return Number.isFinite(Date.parse(at)) ? at : null; } catch { return null; } };
     const base = { ticketId: id, subject: typeof noted?.subject === 'string' ? noAbs(noted.subject) : null };
     const text = read(`${id}-pretask-question.md`), question = text == null ? null : pendingQuestion(text);
-    if (question != null) return { ...base, kind: 'question', since: since('pretask-question'), question: noAbs(question), missing: [], file: `memory/runs/${id}-pretask-question.md` };
+    // O watcher não refaz o aviso de uma segunda pergunta: aviso mais velho que o arquivo é de outra.
+    if (question != null) {
+        const asked = since('pretask-question'), born = fs.statSync(path.join(dir, `${id}-pretask-question.md`)).birthtimeMs || 0;
+        return { ...base, kind: 'question', since: asked && Date.parse(asked) >= Math.floor(born) ? asked : null, question: noAbs(question), missing: [], file: `memory/runs/${id}-pretask-question.md` };
+    }
     if (noted === undefined) throw new Error('spec-gate ilegível');
     if (noted?.status !== 'spec-invalid' || noted.accepted_at || dispatching(noted)) return null;
     return { ...base, kind: 'spec', since: since('spec-gate'), question: null, missing: missingOf(noted.errors), file: noted.source === 'generated_spec' ? `memory/spec/${id}-spec.md` : null };
@@ -152,7 +156,7 @@ function pendingTickets(dir, { withRun = new Set(), dispatching = () => false } 
     const names = new Set(list), tickets = [], unreadable = [];
     for (const id of new Set(list.map(n => PENDING_FILE.exec(n)?.[1]).filter(Boolean).map(Number))) {
         if (withRun.has(id)) continue;
-        try { const t = readTicket(dir, id, names, dispatching); if (t) tickets.push(t); } catch { unreadable.push(id); }
+        try { const t = readTicket(dir, id, names, dispatching); if (t) tickets.push(noRoot(t, path.resolve(dir, '..', '..'))); } catch { unreadable.push(id); }
     }
     return { tickets, unreadable };
 }

@@ -21,6 +21,8 @@
   const LABEL = Object.fromEntries(M.STATIONS.map(s => [s.node, s.label]));
   // Com o watcher parado ninguém aplica a resposta: watcher.js já mostra isso no rodapé comum.
   const WATCHER_OFF = 'O watcher está parado neste dashboard. A resposta fica guardada e só vale quando ele voltar.';
+  // Mandar corrigir muda o ticket na hora: só a etapa espera.
+  const WATCHER_OFF_QA = 'O watcher está parado neste dashboard. O ticket muda no Redmine na hora, mas a correção só começa quando ele voltar.';
   const watcherOff = () => $('sbWatcher')?.dataset?.tone === 'off';
 
   let on = false;
@@ -355,7 +357,7 @@
     const going = !M.asksYou(r) && (a.action !== 'qa' || r.state?.status === 'running'), usual = a.gate ? M.yourTime(all()).rows.find(x => x.gate.id === a.gate)?.median : null;
     return `<section class="fl-ok"><span class="fl-ok-i" aria-hidden="true">${icon('check', 24)}</span><div><h2 tabindex="-1" id="fl-q">${going ? 'Respondido. A run voltou a andar.' : esc(a.title)}</h2>
       <p>${esc(going ? sayOf(r) : a.sub)}</p>
-      ${!going && watcherOff() ? `<p class="wait">${WATCHER_OFF}</p>` : ''}
+      ${!going && watcherOff() ? `<p class="wait">${a.action === 'qa' ? 'O watcher está parado neste dashboard. A correção só começa quando ele voltar.' : WATCHER_OFF}</p>` : ''}
       <p class="fl-dim">${[a.waited != null ? `esperou ${M.dur(a.waited)}` : '', usual != null ? `você costuma levar ${M.dur(usual)} neste gate` : ''].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="fl-row">${others.length ? `<button type="button" class="fl-pbtn big" data-fl="decide" data-id="${esc(others[0].run.taskId)}">Próxima decisão: ${esc(numOf(others[0].run))}</button>` : ''}<button type="button" class="fl-btn" data-fl="go" data-to="run">Ver a run</button></div></div></section>`;
   }
@@ -376,7 +378,7 @@
     const hint = st.error ? '' : d.published === false ? 'O Espectro publica a proposta no ticket no próximo ciclo. Aí você já pode responder.'
       : unread ? 'Abra a spec e leia antes de aprovar.' : opt?.needsNote && !note.trim() ? 'Escreva na nota o que o agente precisa entender.'
         : r.pendingHumanInput && !(r.state?.human_input_interpretations || []).length ? 'Já há uma resposta sua na fila. O Espectro lê no próximo ciclo.'
-          : watcherOff() && d.mode !== 'outside' ? WATCHER_OFF : '';
+          : watcherOff() && d.mode !== 'outside' ? (d.options[0]?.action === 'qa' ? WATCHER_OFF_QA : WATCHER_OFF) : '';
     const usual = d.gate ? M.yourTime(all()).rows.find(x => x.gate.id === d.gate.id)?.median : null;
     const label = opt?.action === 'copy' ? 'Copiar' : opt?.action === 'qa' ? 'Mandar corrigir' : 'Responder';
     let body = '';

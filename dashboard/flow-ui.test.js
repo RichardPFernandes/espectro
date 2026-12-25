@@ -584,3 +584,13 @@ test('Run com PR fechado sem merge: topo, resumo e trilha dizem a mesma coisa', 
     assert.match(html, /O PR foi fechado sem merge e a run está parada/);
     assert.doesNotMatch(html, /o caminho terminou|PR esperando você|espera o seu merge/);
 });
+
+test('recusa do QA com o watcher parado: diz que o ticket muda na hora, sem falar em resposta guardada', async () => {
+    const t = await boot({ list: [rejected], watcher: 'off' });
+    t.open(rejected, 'chat'); t.click({ fl: 'pick', pick: 'fix' });
+    assert.match(t.detail.innerHTML, /O ticket muda no Redmine na hora, mas a correção só começa quando ele voltar/);
+    assert.doesNotMatch(t.detail.innerHTML, /fica guardada/);
+    await t.answer();
+    assert.match(t.detail.innerHTML, /A correção só começa quando ele voltar/);
+    assert.doesNotMatch(t.detail.innerHTML, /fica guardada/);
+});

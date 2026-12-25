@@ -3419,7 +3419,7 @@ function connect() {
         const changed = r.pendingHumanInput !== msg.pending;
         r.pendingHumanInput = msg.pending;
         if (changed) lastRunsHash = '';
-        renderSidebar({ views: changed }); if (msg.taskId === selected) renderThread();
+        renderSidebar({ views: changed }); updateTitle(); if (msg.taskId === selected) renderThread();
       }
     } else if (msg.type === 'prebuild_ai_event') appendAiStep(msg.taskId, msg.event);
     else if (msg.type === 'runs_changed') refreshRuns();

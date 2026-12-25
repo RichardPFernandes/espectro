@@ -144,7 +144,7 @@ test('tickets parados: spec recusada e pergunta sem resposta, só com a flag; il
     const put = (name, v) => fs.writeFileSync(path.join(runs, name), typeof v === 'string' ? v : JSON.stringify(v));
     const invalid = { status: 'spec-invalid', errors: [{ code: 'MISSING_SECTION', section: '## Critérios de aceite' }, { code: 'CODIGO_NOVO' }] };
     put('4170-spec-gate.json', { ...invalid, subject: 'Exportar /home/ana/x segredo-que-nao-vaza' }); put('4170-spec-gate.notified.json', { notified_at: '2026-12-24T10:00:00.000Z' });
-    put('4171-pretask-question.md', '## Pergunta\nQual tela recebe o aviso? Ver /home/dev/x/a.ts\n\n## Resposta\n');
+    put('4171-pretask-question.md', '## Pergunta\nQual tela recebe o aviso? Ver /home/dev/x/a.ts e ' + dir + '/src/b.ts\n\n## Resposta\n');
     put('4172-spec-gate.json', '{ quebrado');
     put('4173-pretask-question.md', '## Pergunta\nJá respondida?\n\n## Resposta\nSim\n');
     put('4174-spec-gate.json', invalid); put('4174-com-run/state.json', { task_id: '4174-com-run', status: 'running', node: 'plan', redmine_ticket: { id: 4174 } });
@@ -156,7 +156,7 @@ test('tickets parados: spec recusada e pergunta sem resposta, só com a flag; il
     t.after(() => { closed.dash.close(); open.dash.close(); fs.rmSync(dir, { recursive: true, force: true }); });
     assert.equal((await fetch(`${closed.base}/api/pending-tickets`)).status, 404);
     const before = fs.readdirSync(runs).sort(), raw = await (await fetch(`${open.base}/api/pending-tickets`)).text(), body = JSON.parse(raw);
-    assert.doesNotMatch(raw, /segredo-que-nao-vaza|\/home\//);
+    assert.doesNotMatch(raw, /segredo-que-nao-vaza|\/home\/|run-flow-pending-/);
     assert.deepEqual(body.unreadable, [4172]);
     const all = await (await fetch(`${open.base}/api/runs`)).json();
     assert.deepEqual((all.runs || all).filter(r => r.stateUnreadable).map(r => r.taskId), ['4177-quebrada']);
@@ -164,6 +164,10 @@ test('tickets parados: spec recusada e pergunta sem resposta, só com a flag; il
     assert.deepEqual(body.tickets.find(x => x.ticketId === 4170).missing, ['falta a parte “Critérios de aceite”', 'um ponto da spec não passou na conferência']);
     assert.equal(body.tickets.find(x => x.ticketId === 4171).file, 'memory/runs/4171-pretask-question.md');
     assert.deepEqual(fs.readdirSync(runs).sort(), before);
+    // Aviso de antes do arquivo é de outra pergunta; o de depois vale.
+    const asked = async at => { put('4171-pretask-question.notified.json', { notified_at: at }); return (await (await fetch(`${open.base}/api/pending-tickets`)).json()).tickets.find(x => x.ticketId === 4171).since; };
+    const later = new Date(Date.now() + 60000).toISOString();
+    assert.deepEqual([await asked('2020-01-01T00:00:00.000Z'), await asked(later)], [null, later]);
     put('4171-pretask-question.md', '## Pergunta\nQual?\n\n## Resposta\nA do carrinho\n');
     assert.deepEqual((await (await fetch(`${open.base}/api/pending-tickets`)).json()).tickets.map(x => x.ticketId), [4170]);
 });

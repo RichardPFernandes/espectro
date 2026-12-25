@@ -46,6 +46,7 @@ test('fila: PR mesclado, recusa já em correção e run arquivada no portão fic
     assert.deepEqual(queue([{ ...stopped, archived: true }]), []);
     const blocked = delivered('4060-a', { api: { url: PR, status: 'MERGED' } }, { ...refused, qaRetryPending: true, qaRetryBlocked: { reason: 'dirty', at: iso(MIN) } });
     assert.deepEqual(shape(queue([blocked])), [['qa', 't4060']]);
+    assert.deepEqual(queue([run('4060-a', { qaRejected: true })]), []); // já andando de novo
 });
 
 test('PR: um recusado entre vários vira recusa; a hora cai para o fim do commit e depois para updatedAt', () => {

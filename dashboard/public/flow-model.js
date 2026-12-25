@@ -68,7 +68,7 @@
   const QA_BLOCKED = { destino_ocupado: 'a pasta desta run está ocupada por outra cópia dela', spec_ausente: 'a spec do ticket não foi encontrada', changelog_invalido: 'o histórico de versões da spec está inválido',
     state_fora_schema: 'o arquivo da run está fora do formato esperado', ticket_ausente: 'o ticket não foi encontrado no Redmine', worktree_ausente: 'não há pasta de trabalho para este ticket' };
   const qaStuck = r => !!r?.qaRetryPending && !!r.qaRetryBlocked;
-  const qaWaiting = r => !!r && !isWaiting(r) && (qaStuck(r) || (!!r.qaRejected && !r.qaRetryPending && stateOf(r).status !== 'running'));
+  const qaWaiting = r => !!r && !isWaiting(r) && (qaStuck(r) || (!!r.qaRejected && !r.qaRetryPending && r.status !== 'running' && stateOf(r).status !== 'running'));
   // Só a recusa pendente: state.qa_rejection pode ser a anterior, já corrigida. Com o pedido feito e barrado, é dela mesma.
   const qaRefusal = r => r.qaCycles?.pending || (qaStuck(r) ? stateOf(r).qa_rejection : null);
   const qaSince = r => (qaStuck(r) ? ms(r.qaRetryBlocked.at) : null) ?? ms(qaRefusal(r)?.rejected_at);
