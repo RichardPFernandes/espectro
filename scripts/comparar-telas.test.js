@@ -214,9 +214,9 @@ comNavegador('AC-05: cada referência contra ela mesma, e com todos os textos tr
     } finally { await a.close(); await b.close(); }
 });
 
-comNavegador('AC-01: "todas" grava a imagem e as medidas das quatro; AC-02 e AC-06: sai 1 com diferença e 0 só com exceções', async t => {
+comNavegador('AC-01: "todas" grava a imagem e as medidas de cada tela; AC-02 e AC-06: sai 1 com diferença e 0 só com exceções', async t => {
     const r = await rodar(t, ['todas'], { navegador: emprestado, dashboard: undefined });
-    assert.deepEqual(r.arquivos, ['decisao.json', 'decisao.png', 'gates.json', 'gates.png', 'inicio.json', 'inicio.png', 'run.json', 'run.png']);
+    assert.deepEqual(r.arquivos, ['decisao.json', 'decisao.png', 'gates.json', 'gates.png', 'inicio.json', 'inicio.png', 'run.json', 'run.png', 'runs.json', 'runs.png']);
     assert.match(r.texto, /versão \d+-\w+/);
     const excecoes = [];
     for (const tela of Object.keys(T.TELAS)) {

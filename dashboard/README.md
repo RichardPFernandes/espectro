@@ -265,6 +265,19 @@ Com a flag ligada, é a primeira tela de quem abre o dashboard sem endereço (`#
 
 As contas ficam em `public/home-model.js`; a tela, em `public/home.js` e `public/screens/home.css`.
 
+### Runs (`PRISMA_RUN_FLOW=on`)
+
+No lugar da Lista, do Quadro, da Tabela e da Linha do tempo (`#runs`; os endereços antigos levam a ela).
+
+- **O dia em runs**: uma barra por run que andou desde a meia-noite, até 6 e o resto em "Ver as outras".
+  Cinza é trecho sem hora gravada. Recolher fica guardado no navegador (`prefs.runsDay`).
+- **Lista**: cada run em um só filtro além de Todas. "Esperando você" é a fila do Início (`HomeModel.queue`).
+  `/` busca por número, título e etapa; o nome da coluna ordena, e o que não tem medição vai para o fim.
+- **Teclas**: `↑` `↓` ou `J` `K` andam, `Enter` abre, `X` marca. Marcar uma run mostra comparar, remover e arquivar.
+
+As contas ficam em `public/runs-screen-model.js`; a tela, em `public/runs-screen.js` e
+`public/screens/runs-screen.css`.
+
 ### Telas Run, Decisão e Gates (`PRISMA_RUN_FLOW=on`)
 
 Desligada por padrão. Ligada, abrir uma run mostra duas telas no lugar do detalhe, e o menu lateral ganha Gates:

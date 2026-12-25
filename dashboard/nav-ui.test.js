@@ -273,3 +273,15 @@ test('firstView: link direto ou última visão, até a pessoa trocar de tela', (
     ui.setView('prs');
     assert.equal(ui.context.window.Views.firstView(), null);
 });
+
+test('tela Runs nova: Quadro, Tabela e Linha do tempo levam a ela, e o endereço da lista é #runs', () => {
+    const ui = boot(), body = ui.context.document.body;
+    Object.assign(ui.context, { runOpen: false, renderDetail() {} });
+    ui.setView('quadro');
+    assert.equal(body.dataset.view, 'quadro'); // desligada, segue como antes
+    ui.context.window.RunsScreen = { isOn: () => true, changed() {} };
+    for (const old of ['quadro', 'tabela', 'timeline']) {
+        ui.setView('prs'); ui.setView(old);
+        assert.deepEqual([body.dataset.view, ui.context.location.hash], ['runs', '#runs']);
+    }
+});

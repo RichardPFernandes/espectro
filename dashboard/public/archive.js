@@ -149,7 +149,7 @@
         ${ICON.chevLeft}${esc(monthLabel(m.month))} <span class="count">${m.count}</span></button>${rows}`;
   }
   function paintGroup() {
-    const side = $('sidebar');
+    const side = $('rn-archive') || $('sidebar'); // tela Runs nova (runs-screen.js) ou a lista de sempre
     let el = $('archivedGroup');
     const total = archived.length + rotated.total;
     if (!total) { el?.remove(); return; }
@@ -217,7 +217,7 @@
   `;
   document.head.appendChild(style);
 
-  window.Archive = { archive, restore, loadArchived };
+  window.Archive = { paint: paintGroup, archive, restore, loadArchived };
   loadArchived();
   injectHero();
 })();

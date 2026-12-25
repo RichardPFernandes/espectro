@@ -581,7 +581,7 @@
 <link rel="stylesheet" href="screens/compare.css">
 <link rel="stylesheet" href="screens/onboarding.css">
 <link rel="stylesheet" href="screens/runs-main.css">
-<link rel="stylesheet" href="screens/flow.css"><link rel="stylesheet" href="screens/flow-stage.css"><link rel="stylesheet" href="screens/home.css">
+<link rel="stylesheet" href="screens/flow.css"><link rel="stylesheet" href="screens/flow-stage.css"><link rel="stylesheet" href="screens/home.css"><link rel="stylesheet" href="screens/runs-screen.css">
 </head>
 <body class="app flow-on">
 <nav class="app-nav" aria-label="Navegação principal">
@@ -1621,7 +1621,7 @@ function closeRun() {
 }
 // Do detalhe de volta à lista, com a run ainda selecionada (painel do Main).
 function backToList() {
-  runOpen = false;
+  if (window.RunsScreen?.isOn()) { closeRun(); RunsScreen.back(); return; } runOpen = false;
   renderDetail();
   document.querySelector(`#sidebar .run[data-id="${CSS.escape(selected || '')}"]`)?.focus();
 }
@@ -1639,7 +1639,7 @@ $('detail').addEventListener('click', e => {
   if (e.target.closest('[data-run-close]')) { closeRun(); return; }
   if (e.target.closest('[data-run-back]')) { backToList(); return; }
   if (e.target.closest('[data-run-compare]')) {
-    const id = selected; backToList(); setSelecting(true, { compare: true }); picked.add(id); renderSidebar(); return;
+    const id = selected; if (window.RunsScreen?.isOn()) { Compare.open([id, '']); return; } backToList(); setSelecting(true, { compare: true }); picked.add(id); renderSidebar(); return;
   }
   const tb = e.target.closest('[data-rd-tab], [data-dtab-go]');
   if (tb) setRunTab(tb.dataset.rdTab || tb.dataset.dtabGo);
@@ -3491,7 +3491,7 @@ document.addEventListener('click', async e => {
 <script src="flow-model.js"></script>
 <script src="flow-term.js"></script>
 <script src="flow-stage-model.js"></script><script src="flow-stage.js"></script>
-<script src="flow-shell.js"></script><script src="home-model.js"></script><script src="home.js"></script>
+<script src="flow-shell.js"></script><script src="home-model.js"></script><script src="home.js"></script><script src="runs-screen-model.js"></script><script src="runs-screen.js"></script>
 <script src="flow.js"></script>
 </body>
 </html>
