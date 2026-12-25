@@ -19,6 +19,7 @@
   const CHECK = icon('M5 12l5 5 9-11', 12);
   const hhmm = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const showing = () => on && document.body.dataset.view === 'runs' && !runOpen;
+  const unread = () => !runs.size && window.Home.status() !== 'ready'; // nada lido ainda: não dá para dizer zero
   const dayOpen = () => prefs.runsDay !== 'closed';
   const allRuns = () => [...runs.values()];
   const removed = () => allRuns().filter(isHidden);
@@ -38,7 +39,7 @@
   function dayHtml() {
     const open = dayOpen(), now = Date.now(), d = M.day(rowsNow, now), shown = st.moreDay ? d.rows : d.rows.slice(0, DAY_MAX), left = d.rows.length - DAY_MAX;
     const head = `<header class="rn-day-h"><h2 id="rn-d-h"><button type="button" class="rn-fold" data-rn="day" data-key="day" aria-expanded="${open}">${icon('M6 9l6 6 6-6')}O dia em runs</button></h2>
-      <span class="fl-dim">${!d.rows.length ? 'nenhuma run andou hoje' : `${plural(d.rows.length, 'run andou', 'runs andaram')} hoje${open ? ` · desde ${hhmm(d.from)}` : ''}`}</span>
+      <span class="fl-dim">${unread() ? 'sem leitura das runs' : !d.rows.length ? 'nenhuma run andou hoje' : `${plural(d.rows.length, 'run andou', 'runs andaram')} hoje${open ? ` · desde ${hhmm(d.from)}` : ''}`}</span>
       ${open && d.rows.length ? `<ul class="rn-legend" aria-label="Legenda">${LEGEND.map(([k, l]) => `<li><i class="k-${k}" aria-hidden="true"></i>${l}</li>`).join('')}</ul>` : ''}</header>`;
     if (!open || !d.rows.length) return head;
     const pos = t => ((t - d.from) / (d.to - d.from)) * 100, at = t => `${pos(t).toFixed(2)}%`;
@@ -61,7 +62,7 @@
   const TONE = { all: 'all', wait: 'wait', run: 'now', idle: 'idle', done: 'done' };
   function filtersHtml() {
     const n = M.count(rowsNow);
-    return M.FILTERS.map(([k, label]) => `<button type="button" class="rn-chip" data-rn="filter" data-filter="${k}" data-key="f-${k}" aria-pressed="${st.filter === k}"><i class="${TONE[k]}" aria-hidden="true"></i>${label}<span class="num">${n[k]}</span></button>`).join('')
+    return M.FILTERS.map(([k, label]) => `<button type="button" class="rn-chip" data-rn="filter" data-filter="${k}" data-key="f-${k}" aria-pressed="${st.filter === k}"><i class="${TONE[k]}" aria-hidden="true"></i>${label}<span class="num">${unread() ? '–' : n[k]}</span></button>`).join('')
       + (st.sort ? '<button type="button" class="fl-link" data-rn="unsort" data-key="unsort">Voltar à ordem do começo</button>' : '');
   }
   const link = (act, text) => `<button type="button" class="fl-link" data-rn="${act}" data-key="n-${act}">${text}</button>`;

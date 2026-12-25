@@ -249,7 +249,7 @@
       <table>
         ${row([MOD, 'K'], 'Ir para qualquer run, ticket, visão ou ação')}
         ${row(['/'], 'Filtrar a lista e as visões')}
-        ${row(['1', '…', String(viewKeys().length)], `Na tela Runs: trocar de tela (${viewKeys().map(v => v[1]).join(', ')})`)}
+        ${row(['1', '…', String(viewKeys().length)], `Na tela Runs: trocar de ${newRuns() ? 'tela' : 'aba'} (${viewKeys().map(v => v[1]).join(', ')})`)}
         ${newRuns() ? '' : row(['V'], 'Na tela Runs: alternar Lista, Quadro, Tabela e Linha do tempo')}
         ${row(['X'], newRuns() ? 'Na lista de Runs: marcar a run em foco' : 'Na lista de Runs: marcar a run aberta para a seleção')}
         ${row(['↑', '↓'], 'Trocar de run na lista (também j e k)')}

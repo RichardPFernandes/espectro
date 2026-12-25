@@ -30,6 +30,7 @@
     const list = ids.map(id => runs.get(id)).filter(Boolean);
     const active = list.filter(isActive);
     const many = list.length > 1;
+    const from = document.activeElement; // o foco volta para o botão que abriu
     return new Promise(resolve => {
       const dlg = document.createElement('div');
       dlg.className = 'overlay arch-overlay';
@@ -37,7 +38,7 @@
         <div class="arch-dialog" role="alertdialog" aria-modal="true" aria-labelledby="archTitle" aria-describedby="archBody">
           <h2 id="archTitle">Arquivar ${many ? `${list.length} runs` : esc(num(list[0]))}?</h2>
           <div id="archBody">
-            <p>${many ? 'A pasta de cada run vai' : 'A pasta do run vai'} para <code>memory/runs/_archive/</code>, o mesmo que o <code>/commit</code> faz ao concluir, e sai do dashboard. Dá para restaurar depois em <b>Arquivados</b>, no fim da lista.</p>
+            <p>${many ? 'A pasta de cada run vai' : 'A pasta do run vai'} para <code>memory/runs/_archive/</code>, o mesmo que o <code>/commit</code> faz ao concluir, e sai do dashboard. Dá para restaurar depois em <b>${$('rn-archive') ? 'Ver arquivadas' : 'Arquivados'}</b>, no fim da lista.</p>
             ${active.length ? `<div class="arch-warn"><b>${active.length === 1 ? `${esc(num(active[0]))} ainda está ativo.` : `${active.length} ainda estão ativos: ${active.map(r => esc(num(r))).join(', ')}.`}</b>
               O watcher deixa de acompanhar ${active.length === 1 ? 'esse run' : 'esses runs'}. Se o ticket voltar para Aprovada ou Recusa QA, ele começa um ciclo novo. Se um agente estiver rodando agora, ele pode recriar a pasta, e aí o run reaparece.</div>` : ''}
             <p class="arch-git">Fica uma mudança pendente no git do checkout onde o run está (arquivos movidos em <code>memory/runs</code>).</p>
@@ -48,7 +49,7 @@
             <button type="button" class="arch-go" data-yes>${active.length ? 'Arquivar mesmo assim' : 'Arquivar'}</button>
           </div>
         </div>`;
-      const done = ok => { dlg.remove(); document.removeEventListener('keydown', onKey, true); resolve(ok); };
+      const done = ok => { dlg.remove(); document.removeEventListener('keydown', onKey, true); if (from?.isConnected) from.focus(); resolve(ok); };
       const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); } };
       dlg.addEventListener('click', e => { if (e.target.closest('[data-yes]')) done(true); else if (e.target.closest('[data-no]')) done(false); });
       document.addEventListener('keydown', onKey, true);
@@ -154,14 +155,20 @@
     const total = archived.length + rotated.total;
     if (!total) { el?.remove(); return; }
     const html = `<button class="group-head" type="button" data-arch-toggle aria-expanded="${groupOpen}">
-        ${ICON.chevLeft}Arquivados <span class="count">${total}</span></button>
+        ${ICON.chevLeft}${$('rn-archive') ? 'Ver arquivadas' : 'Arquivados'} <span class="count">${total}</span></button>
       ${groupOpen ? archived.map(a => `<div class="arch-row"><div class="arch-row-main"><span class="arch-row-title">${esc(archTitle(a))}</span>
           <span class="arch-row-sub" title="${esc(when(a.archived_at))}">arquivado ${esc(ago(a.archived_at))}</span></div>
           <button type="button" class="ghost-btn" data-arch-restore="${esc(a.taskId)}">Restaurar</button></div>`).join('')
         + (!rotated.total ? '' : !rotated.full ? '<div class="arch-row arch-loading">Carregando…</div>'
           : `<div class="arch-rotated-note">Rotação automática (memory/archive/), só leitura</div>${rotated.months.map(monthBlock).join('')}`) : ''}`;
     if (!el) { el = document.createElement('div'); el.id = 'archivedGroup'; }
-    if (el.innerHTML !== html) el.innerHTML = html;
+    if (el.painted !== html) {
+      // Redesenhar no meio de uma atualização devolve o foco ao mesmo botão.
+      const act = el.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+      el.painted = html;
+      el.innerHTML = html;
+      if (act) [...el.querySelectorAll('button')].find(b => ['archToggle', 'archMonth', 'archRestore'].every(k => b.dataset[k] === act[k]))?.focus({ preventScroll: true });
+    }
     const bar = side.querySelector('.action-bar');
     if (el.parentNode !== side || (bar ? el.nextSibling !== bar : el !== side.lastElementChild)) {
       bar ? side.insertBefore(el, bar) : side.appendChild(el);

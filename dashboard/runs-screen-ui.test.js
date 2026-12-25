@@ -116,6 +116,11 @@ test('dia: recolher guarda a escolha, e cada trecho diz etapa, começo e fim', (
 test('sem runs, carregando, falha e busca sem resultado: cada um com a própria frase e o próximo passo', () => {
     assert.match(boot({ list: [] }).html('list'), /Nenhuma run ainda[\s\S]*Começar um ticket/);
     assert.match(boot({ list: [], status: 'loading' }).html('list'), /Carregando as runs/);
+    for (const status of ['loading', 'error']) {
+        const t = boot({ list: [], status });
+        assert.match(t.html('day'), /sem leitura das runs/);
+        assert.doesNotMatch(t.html('filters'), /num">0/);
+    }
     const down = boot({ list: [], status: 'error' });
     assert.match(down.html('list'), /Não deu para carregar as runs[\s\S]*Tentar de novo/);
     const old = boot({ status: 'error', unchecked: 'O Redmine não respondeu' });

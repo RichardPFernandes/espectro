@@ -17,11 +17,11 @@ body.runs-new[data-view="runs"]:not(.run-open) #runsScreen { display: flex; flex
 .rn-legend i { width: 14px; height: 8px; border-radius: 2px; }
 .rn-day { --rn-work: #2F5E46; }
 :root[data-theme="light"] .rn-day { --rn-work: #7DBB9A; }
-.rn-day :is(.rn-legend i, .rn-seg):is(.k-work, .k-rough) { background: var(--rn-work); }
+.rn-day :is(.rn-legend i, .rn-seg).k-work { background: var(--rn-work); }
 .rn-day :is(.rn-legend i, .rn-seg).k-run { background: var(--fl-vi); }
 .rn-day :is(.rn-legend i, .rn-seg).k-wait { background: var(--fl-am); }
 .rn-day :is(.rn-legend i, .rn-seg).k-fail { background: var(--fl-red); }
-.rn-day :is(.rn-legend i, .rn-seg).k-gap { background: var(--fl-edge2); }
+.rn-day :is(.rn-legend i, .rn-seg):is(.k-gap, .k-rough) { background: var(--fl-edge2); }
 .rn-day-b { padding: 0 20px; }
 .rn-hours { position: relative; height: 18px; margin-left: 220px; color: var(--fl-text3); font-size: 11px; line-height: 16px; }
 .rn-hours span { position: absolute; top: 0; }
@@ -100,8 +100,18 @@ td .rn-stage { display: flex; align-items: center; gap: 10px; }
 .rn-tip { position: fixed; z-index: 60; max-width: 480px; padding: 4px 8px; border: 1px solid var(--fl-edge2); border-radius: 6px; background: var(--fl-hover); color: var(--fl-text); font: 12px/18px var(--sans); pointer-events: none; }
 .rn-tip[hidden] { display: none; }
 
+/* arquivadas: o grupo de archive.js, no fim da lista */
+.rn-archive .group-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; margin: 0; padding: 0 20px; color: var(--fl-text2); font: 400 12px/16px var(--sans); letter-spacing: 0; text-transform: none; text-align: left; }
+.rn-archive .group-head :is(.chev, .count, svg) { margin: 0; }
+.rn-archive #archivedGroup .arch-month { padding-left: 36px; }
+.rn-archive .arch-row { max-width: 720px; padding: 4px 20px 4px 36px; }
+body.runs-new .arch-dialog { grid-template-columns: minmax(0, 1fr); }
+body.runs-new .arch-dialog h2 { overflow-wrap: anywhere; }
+
 @media (max-width: 1100px) { .rn-table .rn-time, .rn-table td:nth-child(5) { display: none; } th.rn-stage { width: 34%; } }
+@media (max-width: 960px) { .rn-note-end { display: none; } .rn-table .rn-changed, .rn-table td:nth-child(6) { display: none; } }
 @media (max-width: 720px) {
+  th.rn-stage { width: 42%; } .rn-name .mono { min-width: 0; }
   .rn-hours { margin-left: 0; } .fl .rn-days li { grid-template-columns: minmax(0, 1fr); height: auto; } .rn-lane { height: 22px; } .rn-search { width: 100%; }
   .rn-table .rn-cost, .rn-table td:nth-child(4) { display: none; } .rn-blocks { display: none !important; }
 }
