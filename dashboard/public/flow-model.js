@@ -212,7 +212,7 @@
 
   // { stations: [{ node, label, state }], gates: [{ ...gate, state }], at, stopped }
   // estação: done | now | next | waiting (parou aqui) | skipped (Run Leve não roda)
-  // portão: passed | armed | stopped
+  // portão: passed | armed | stopped | skipped | declined (só o G-Merge: PR fechado sem merge)
   // Sem run (null): o caminho que toda run faz, sem marca nenhuma.
   function trail(r) {
     if (!r) return { stations: STATIONS.map((st, i) => ({ ...st, index: i, state: 'next' })), gates: GATES.map(g => ({ ...g, state: 'armed' })), at: 0, stopped: null, light: false };
@@ -239,7 +239,7 @@
       else if (stopped && between && g.after != null && g.after < stopped.after) state = 'passed';
       if (light && g.id === 'plan') state = 'skipped';
       // Merge só passou com o PR mesclado; run devolvida ao QA não tem PR.
-      if (g.id === 'merge' && state !== 'stopped') state = pr === 'merged' ? 'passed' : pr === 'handed_back' ? 'skipped' : 'armed';
+      if (g.id === 'merge' && state !== 'stopped') state = pr === 'merged' ? 'passed' : pr === 'handed_back' ? 'skipped' : pr === 'declined' ? 'declined' : 'armed';
       return { ...g, state };
     });
     // stopped sai da lista com o estado, como os outros portões: a tela Gates mostra os dois.

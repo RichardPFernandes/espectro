@@ -75,6 +75,7 @@ test('trail: G-Merge só passa com o PR mesclado e para com o PR aberto', () => 
     assert.equal(merge(done({ status: 'fully_merged' })), 'passed');
     assert.equal(merge(done({ status: 'handed_back_qa' })), 'skipped');
     assert.equal(merge(done({})), 'armed');
+    assert.equal(merge(done({ pull_request: { app: { url: 'https://x/1', status: 'DECLINED' } } })), 'declined');
 });
 
 test('gateValue: usa o valor gravado na run e diz quando é o padrão', () => {

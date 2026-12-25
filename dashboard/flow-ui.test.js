@@ -307,6 +307,51 @@ test('AC-09 desligada, Gates não entra no menu nem abre por link direto ou por 
     assert.deepEqual(direct.went, [['view', 'gates']]);
 });
 
+test('Gates com o PR recusado: o G-Merge diz isso, e não que ainda está armado', async () => {
+    const r = { ...running, status: 'committed', kind: 'has_pr', node: 'commit', state: { status: 'committed', history: ['fetch_ticket', 'plan'], events: [], pull_request: { app: { url: 'https://x/pull/7', status: 'DECLINED' } } } };
+    const t = await boot({ list: [r] });
+    t.open(r, 'summary'); t.key('g');
+    assert.match(t.gates(), /id="fl-gate-h"><span class="mono fl-dim">G-Merge</);
+    assert.match(t.gates(), /Nesta run: PR recusado\./);
+    assert.doesNotMatch(t.gates(), /Nesta run: armado/);
+    t.gclick({ fl: 'gtab', tab: 'history' });
+    assert.match(t.gates(), /O G-Merge fica de fora/);
+});
+
+test('Gates antes de as runs chegarem: avisa que carrega, sem dizer que não há nenhuma', async () => {
+    const t = await boot({ list: [] });
+    t.ctx.lastRunsHash = '';
+    t.ctx.Views.setView('gates');
+    for (const tab of ['config', 'history']) { t.gclick({ fl: 'gtab', tab }); assert.match(t.gates(), /Carregando as runs…/); assert.doesNotMatch(t.gates(), /Nenhuma run|nenhuma parada/); }
+    t.ctx.lastRunsHash = '[]';
+    t.gclick({ fl: 'gtab', tab: 'config' });
+    assert.match(t.gates(), /Nenhuma run rodando ou esperando/);
+});
+
+test('recarregar em Gates: avisa até o servidor responder; com a flag desligada, volta para Runs', async () => {
+    const seen = async enabled => {
+        const t = await boot({ enabled, list: [running], firstView: 'gates' });
+        t.ctx.document.body.dataset.view = 'runs';
+        const wait = t.F.probe();
+        const during = [t.ctx.document.body.dataset.view, t.ctx.$('view').innerHTML];
+        await wait;
+        return [during, t.ctx.document.body.dataset.view];
+    };
+    const on = await seen(true), off = await seen(false);
+    for (const [during] of [on, off]) { assert.equal(during[0], 'gates'); assert.match(during[1], /role="status">Carregando Gates…/); }
+    assert.deepEqual([on[1], off[1]], ['gates', 'runs']);
+});
+
+test('Detalhe completo: o foco vai para o botão que volta à tela nova', async () => {
+    const t = await boot({ list: [running] });
+    t.open(running, 'summary');
+    const back = { focus() { t.focused.id = 'modern'; }, insertAdjacentHTML() {} }, find = t.detail.querySelector;
+    t.detail.querySelector = sel => (sel === '[data-fl="modern"]' ? back : find(sel));
+    t.click({ fl: 'classic' });
+    await tick();
+    assert.equal(t.focused.id, 'modern');
+});
+
 test('index.html: as telas novas entram antes do detalhe antigo e fecham com a run', () => {
     const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
     const body = html.slice(html.indexOf('function renderDetail()'));

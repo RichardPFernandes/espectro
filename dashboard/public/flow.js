@@ -88,7 +88,7 @@
       <span class="fl-dim">a run para · você decide · ela segue</span>
       <span class="fl-meta fl-dim">${s.started_at ? `<span>começou ${esc(when(s.started_at))}</span>` : ''}${M.trail(r).light ? '<span>Run Leve</span>' : ''}<span class="mono">${esc(r.taskId)}</span></span></div>`;
   }
-  const GATE_WORD = { passed: 'passou', armed: 'armado', stopped: 'parou aqui', skipped: 'não roda' };
+  const GATE_WORD = { passed: 'passou', armed: 'armado', stopped: 'parou aqui', skipped: 'não roda', declined: 'PR recusado' };
   const dia = g => `<span class="fl-dia ${g.state}" aria-hidden="true"></span>`;
   // `shown`: gate aberto na tela Gates; na Run não há escolhido, o botão só leva até lá.
   const gateBtn = (g, shown) => `<button type="button" class="fl-gate ${g.state}" data-fl="gate" data-gate="${g.id}"${shown ? ` aria-pressed="${shown === g.id}"` : ''} aria-label="${esc(`${g.code}, ${g.name}: ${GATE_WORD[g.state]}`)}" title="${esc(`${g.name}: ${GATE_WORD[g.state]}`)}">`;
@@ -391,10 +391,13 @@
   const placeOf = g => (g.after != null ? `Entre ${M.STATIONS[g.after].label} e ${M.STATIONS[g.after + 1].label}` : g.during != null ? `Durante a ${M.STATIONS[g.during].label}` : 'Em qualquer etapa');
   // from: { id, screen } de onde a pessoa veio, ou null pelo menu; next: o mesmo, até a tela abrir.
   const gt = { from: null, next: null, gate: null, tab: 'config', html: '', node: null };
+  // Antes da primeira leitura das runs, "nenhuma run" e zero seriam mentira. lastRunsHash: index.html.
+  const runsLoading = () => !runs.size && typeof lastRunsHash !== 'undefined' && lastRunsHash === '';
+  const LOADING_RUNS = '<p class="fl-empty" role="status">Carregando as runs…</p>';
   const gatesRun = () => (gt.from && runs.get(gt.from.id)) || M.previewRun(all());
   function gatesHtml() {
     const back = gt.from && runs.get(gt.from.id), r = gatesRun(), config = gt.tab === 'config';
-    const t = M.trail(r), g = t.gates.find(x => x.id === gt.gate) || t.stopped || t.gates.find(x => r && x.id === M.nextGate(r)?.id) || t.gates[0];
+    const t = M.trail(r), g = t.gates.find(x => x.id === gt.gate) || t.stopped || t.gates.find(x => x.state === 'declined') || t.gates.find(x => r && x.id === M.nextGate(r)?.id) || t.gates[0];
     const tab = (id, ic, label) => `<button type="button" role="tab" id="fl-g-${id}" aria-selected="${gt.tab === id}" aria-controls="fl-g-pane" tabindex="${gt.tab === id ? 0 : -1}" data-fl="gtab" data-tab="${id}">${icon(ic)}${label}</button>`;
     return `<div class="fl-main"><header class="fl-head"><nav class="fl-crumbs" aria-label="Caminho"><span>Governança</span><span aria-hidden="true">/</span></nav><h1 class="fl-title" id="fl-g-h" tabindex="-1">Gates</h1><span class="fl-dim">Onde as runs param para conferir algo, e o que acontece quando não passa.</span></header>
       ${back ? `<div class="fl-back"><button type="button" class="fl-btn" data-fl="gback">${icon('back')}Voltar à run</button><span>Vindo da <b class="mono">${esc(numOf(back))}</b> · ${esc(titleOf(back).text)}</span></div>` : ''}
@@ -406,7 +409,7 @@
     const v = M.gateValue(g, r), t = M.trail(r);
     const col = (n, h, sub, body) => `<div class="fl-rule"><h3><span class="num fl-n">${n}</span>${h}<small>${sub}</small></h3><p>${body}</p></div>`;
     const preview = r ? `<p class="fl-preview"><span>${came ? 'Prévia com a run de onde você veio' : 'Prévia com a run mais recente'}</span><b class="mono">${esc(numOf(r))}</b><span>${esc(titleOf(r).text)}</span><span>em ${esc(M.STATIONS[t.at].label)}</span></p>`
-      : '<p class="fl-preview"><span>Nenhuma run rodando ou esperando agora: o caminho aparece sem marcas de run.</span></p>';
+      : runsLoading() ? LOADING_RUNS : '<p class="fl-preview"><span>Nenhuma run rodando ou esperando agora: o caminho aparece sem marcas de run.</span></p>';
     return `<section class="fl-trail" aria-labelledby="fl-g-say">${trailHead('Caminho de toda run', preview, 'Clique num gate para ver o que ele confere', 'fl-g-say')}${trailHtml(r, g.id)}</section>
       <section class="fl-editor" aria-labelledby="fl-gate-h"><header>${dia(g)}<div><h2 id="fl-gate-h"><span class="mono fl-dim">${g.code}</span> ${esc(g.name)}${g.locked ? `<small>${icon('lock', 11)}não desliga</small>` : ''}</h2>
           <p>${esc(r ? `Nesta run: ${GATE_WORD[g.state]}${v.now ? `. E ${v.now}` : ''}.` : `${placeOf(g)}.`)}</p></div>${g.state === 'stopped' && g.id !== 'merge' ? `<button type="button" class="fl-abtn" data-fl="decide" data-id="${esc(r.taskId)}">Decidir agora<kbd>D</kbd></button>` : ''}</header>
@@ -414,6 +417,7 @@
         <div class="fl-now ${g.state}"><p><span>Vale hoje:</span> ${esc(`${placeOf(g)}, quando ${low(g.when)}. ${g.then}.`)}</p><p class="fl-dim"><b>Para mudar:</b> ${esc(g.change)}. O Espectro ainda não lê gates editados nesta tela, por isso ela só mostra o que vale hoje.</p></div></section>`;
   }
   function gatesHistoryHtml(g) {
+    if (runsLoading()) return `<div class="fl-gwait">${LOADING_RUNS}</div>`;
     const time = M.yourTime(all()), q = M.queue(all())[0], row = time.rows.find(x => x.gate.id === g.id);
     const slow = Math.max(...time.rows.map(x => x.median || 0), 1), tone = m => (m == null ? '' : m > 30 * 60000 ? 'fail' : m > 10 * 60000 ? 'wait' : 'done');
     return `<section class="fl-strip four" aria-label="Seu tempo">
@@ -424,7 +428,7 @@
       <div class="fl-grid gates"><section class="fl-card" aria-labelledby="fl-time-h"><h2 id="fl-time-h">Seu tempo por gate<small>últimos 7 dias</small></h2>
           <table class="fl-table"><thead><tr><th scope="col">Gate</th><th scope="col">Paradas</th><th scope="col">Resposta (mediana)</th><th scope="col">Esperou ao todo</th></tr></thead><tbody>${time.rows.map(x => `<tr class="${x.gate.id === g.id ? 'on' : ''}"><th scope="row"><button type="button" class="mono" data-fl="gate" data-gate="${x.gate.id}">${x.gate.code}</button></th>
             <td class="num">${x.stops ? `<span class="fl-pts" aria-hidden="true">${'<i></i>'.repeat(Math.min(x.stops, 9))}</span>` : ''}${x.stops ?? 'sem medição'}${x.open ? ` <small class="wait">${x.open} agora</small>` : ''}</td><td class="num"><span class="fl-tbar" aria-hidden="true"><u class="${tone(x.median)}" style="width:${x.median ? Math.max(3, (x.median / slow) * 100) : 0}%"></u></span>${esc(M.dur(x.median) ?? 'sem medição')}</td><td class="num">${esc(x.stops === 0 ? 'nada' : M.dur(x.total) ?? 'sem medição')}</td></tr>`).join('')}</tbody></table>
-          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado, e o G-Sessão guarda só a última interrupção de cada run: o Espectro não grava as outras.</p></section>
+          <p class="fl-dim">Conta do momento em que a run parou até a resposta ser registrada, com noite e fim de semana. O G-Spec só conta enquanto está parado, e o G-Sessão guarda só a última interrupção de cada run: o Espectro não grava as outras. O G-Merge fica de fora: a espera pelo seu merge ainda não é medida.</p></section>
         <section class="fl-card" aria-labelledby="fl-last-h"><h2 id="fl-last-h">Últimas paradas<small>${row?.stops ? `${row.stops} em ${g.code}` : ''}</small></h2>
           ${time.recent.length ? `<ul class="fl-stops">${time.recent.slice(0, 10).map(w => `<li><button type="button" data-fl="open" data-id="${esc(w.run.taskId)}">${dia({ state: w.to == null && !w.unknownEnd ? 'stopped' : 'passed' })}<span class="mono">${esc(numOf(w.run))}</span><span>${esc(titleOf(w.run).text)}</span><span class="mono fl-dim">${M.gateById(w.gate).code}</span><b class="num">${esc(w.to == null && !w.unknownEnd ? `há ${M.dur(w.ms)}` : M.dur(w.ms) ?? 'sem medição')}</b></button></li>`).join('')}</ul>` : '<p class="fl-empty">Nenhuma parada nos últimos 7 dias.</p>'}</section></div>`;
   }
@@ -710,8 +714,8 @@
       st.outs.set(key, open); paint();
     }
     else if (act === 'hint') { st.msgs[st.taskId] = b.dataset.text; const f = $('fl-msg'); if (f) { f.value = b.dataset.text; f.focus(); } }
-    else if (act === 'classic') { st.classic = true; renderDetail(); }
-    else if (act === 'modern') { st.classic = false; renderDetail(); }
+    else if (act === 'classic') { st.classic = true; st.menu = false; renderDetail(); queueMicrotask(() => $('detail').querySelector('[data-fl="modern"]')?.focus({ preventScroll: true })); } // o item do menu sumiu com a tela
+    else if (act === 'modern') { st.classic = false; renderDetail(); $('fl-menu-btn')?.focus({ preventScroll: true }); }
     else if (act === 'link') copy(`${location.origin}${location.pathname}#run/${encodeURIComponent(st.taskId)}`, 'Link copiado.');
     else if (act === 'copy') copy(b.dataset.text, 'Copiado.');
     else if (act === 'pick') { st.pick[st.taskId] = b.dataset.pick; st.error = ''; paint(); }
@@ -781,12 +785,16 @@
 
   // Flag desligada, erro HTTP ou sem rede: o detalhe de sempre continua.
   async function probe() {
+    // Gates só entra depois da resposta: até lá, avisa em vez de mostrar outra tela ou nada.
+    const hold = window.Views?.firstView?.() === 'gates';
+    if (hold) { document.body.dataset.view = 'gates'; $('view').innerHTML = '<div class="vempty" role="status">Carregando Gates…</div>'; }
     let shell = true; // a moldura nova é a padrão; só o servidor a desliga
     try {
       const res = await fetch('/api/run-flow', { cache: 'no-store' });
       const flags = res.ok ? await res.json() : {};
       on = flags.enabled === true; shell = flags.shell !== false;
     } catch { on = false; }
+    if (hold && !on && document.body.dataset.view === 'gates') { document.body.dataset.view = 'runs'; $('view').innerHTML = ''; }
     window.FlowShell?.set(on || shell); // as telas novas usam as cores da moldura
     if (on && window.Views) {
       window.Views.addView('gates', 'Gates', 'Governança', ICONS.gate, { create: true });
