@@ -199,6 +199,7 @@
     return out;
   }
   function openPalette() {
+    if (window.Busca?.isOn()) { window.Busca.open(); return; } // busca.js: só com PRISMA_RUN_FLOW
     openOverlay('palette', `<div class="palette" role="dialog" aria-modal="true" aria-label="Ir para">
       <div class="pal-input"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <input id="palQ" type="text" placeholder="Buscar run, ticket, visão ou ação" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="palList"></div>

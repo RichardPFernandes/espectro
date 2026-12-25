@@ -201,5 +201,19 @@
     "medida": "largura",
     "canvas": "1440 px",
     "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
+  },
+  {
+    "tela": "busca",
+    "parte": "previa",
+    "medida": "cor de texto",
+    "canvas": "rgb(161, 161, 170)",
+    "motivo": "É o estado, que o desenho repete na prévia. O ticket tirou a repetição: ele já está na linha."
+  },
+  {
+    "tela": "busca",
+    "parte": "rodape",
+    "medida": "largura",
+    "canvas": "1440 px",
+    "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
   }
 ]

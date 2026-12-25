@@ -2,7 +2,7 @@
 'use strict';
 /* global document, getComputedStyle, NodeFilter, innerWidth, innerHeight */ // só dentro das funções que rodam na página
 // Compara uma tela do código com o desenho aprovado no canvas (referência em dashboard/telas-referencia/):
-//   node scripts/comparar-telas.js <inicio|runs|run|decisao|gates|todas>
+//   node scripts/comparar-telas.js <inicio|runs|busca|run|decisao|gates|todas>
 // Sobe um dashboard próprio, só leitura, com runs de exemplo numa pasta temporária, mede as partes das duas
 // páginas e grava .prisma/telas/<tela>.png (canvas à esquerda, código à direita) e <tela>.json.
 // Exit: 0 sem diferença fora das exceções · 1 com diferença · 2 não deu para comparar.
@@ -34,6 +34,8 @@ const TELAS = {
     inicio: { endereco: 'inicio', pronta: '.hm-item', partes: { menu: '.app-nav', cabecalho: '.fl-head', numeros: '#hm-numbers', abas: '#hm-queue', rodando: '#hm-running', atividade: '#hm-feed', rodape: '#appStatus' } },
     // Os números e as abas do desenho não entraram: a contagem está nos filtros. Saíram da referência.
     runs: { endereco: 'runs', pronta: '#rn-list tbody tr', partes: { menu: '.app-nav', cabecalho: '#runsScreen .fl-head', dia: '#rn-day', lista: '#rn-list', rodape: '#appStatus' } },
+    // A janela abre por cima do Início; o fundo do desenho é antigo e não entra.
+    busca: { endereco: 'inicio', tecla: 'Control+k', pronta: '#bs-list .bs-item', partes: { menu: '.app-nav', janela: '.bs', previa: '#bs-preview', rodape: '#appStatus' } },
     run: { pronta: '#fl-term .t-cmd', partes: { ...COMUNS, faixa: '.fl-strip', terminal: '.fl-console', lateral: '.fl-side', equipe: '.fl-crew' } },
     decisao: { tecla: 'd', pronta: '.fl-opts', partes: { ...COMUNS, trilha: '.fl-mini', pergunta: '#fl-q', opcoes: '.fl-opts' } },
     // Gates é tela própria, fora de #detail, e abre em Configurar.

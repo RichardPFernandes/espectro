@@ -157,6 +157,7 @@
     if (!on) return;
     if (window.Views.current() === 'inicio') paint();
     window.RunsScreen?.changed();
+    window.Busca?.changed();
     window.FlowShell?.paintStatus();
     updateTitle();
   }
@@ -188,6 +189,20 @@
     window.Views.setView('inicio');
     requestAnimationFrame(() => { if (left) $('view').scrollTop = left.top; ([...node.querySelectorAll('[data-key]')].find(b => b.dataset.key === left?.key) || node.querySelector('#hm-title')).focus({ preventScroll: true }); });
   }
+  // O destino do botão de um item da fila, pedido pela Busca. Esc na run aberta por ela volta para Runs.
+  function answer(key) {
+    const x = items().items.find(i => i.key === key);
+    if (!x) return;
+    if (x.kind === 'ticket') {
+      st.open.add(key); window.Views.setView('inicio'); paint();
+      requestAnimationFrame(() => { const b = [...node.querySelectorAll('[data-key]')].find(i => i.dataset.key === key); b?.focus(); b?.closest('.hm-item')?.scrollIntoView({ block: 'nearest' }); });
+    } else if (['pr', 'declined'].includes(x.kind) && x.url) window.open(x.url, '_blank', 'noopener,noreferrer');
+    else {
+      const asks = !['pr', 'declined'].includes(x.kind);
+      window.Views.openRun(x.run.taskId); openRunDetail(asks ? 'chat' : undefined);
+      $(asks ? 'fl-q' : 'fl-say')?.focus({ preventScroll: true });
+    }
+  }
   function onClick(e) {
     const b = e.target.closest('[data-hm]');
     if (!b) return;
@@ -216,7 +231,7 @@
     for (const [id, what] of [['liveText', { childList: true, characterData: true, subtree: true }], ['sbWatcher', { attributes: true, attributeFilter: ['data-tone'] }]]) if ($(id)) new MutationObserver(changed).observe($(id), what);
     changed();
   }
-  window.Home = { start, isOn: () => on, count, running: () => H.running(visible()).list.length, changed, back, render: paint,
+  window.Home = { start, isOn: () => on, count, running: () => H.running(visible()).list.length, changed, back, answer, render: paint,
     // A tela Runs usa a mesma fila, o mesmo estado de leitura e os mesmos avisos.
     queue: items, visible, status: () => st.runs, unchecked: () => (st.pending.unchecked ? uncheckedText(st.pending.unchecked) : ''), retry: retryAll, ui: { icon, live: liveHtml, off: offHtml },
     loaded() { st.runs = 'ready'; changed(); if (on) loadPending(); }, failed() { st.runs = 'error'; changed(); } };

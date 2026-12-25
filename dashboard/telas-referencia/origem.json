@@ -9,6 +9,7 @@
   "telas": {
     "inicio": "Main.dc.html",
     "runs": "Runs.dc.html",
+    "busca": "CommandPalette.dc.html",
     "run": "Run.dc.html",
     "decisao": "Decisao.dc.html",
     "gates": "VcGates.dc.html"
