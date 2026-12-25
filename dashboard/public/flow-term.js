@@ -299,6 +299,6 @@
     }).join('');
   }
 
-  const api = { kindOf, shortCommand, proseLines, fromTranscript, fromLog, fold, steps, html, shortPath };
+  const api = { kindOf, shortCommand, proseLines, fromTranscript, fromLog, fold, steps, html, shortPath, inputOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FlowTerm = api;
 })(typeof window !== 'undefined' ? window : globalThis);

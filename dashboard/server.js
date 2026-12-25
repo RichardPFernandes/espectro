@@ -1396,7 +1396,7 @@ function createDashboard(options = {}) {
         res.end(png);
     });
 
-    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry }); // PRISMA_RUN_FLOW
+    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf }); // PRISMA_RUN_FLOW
 
     // memory/patterns.md (scripts/memory-consolidator.js) pra aba "Padrões" — arquivo
     // + metadata de quando/quantos runs a última consolidação analisou. Sem token

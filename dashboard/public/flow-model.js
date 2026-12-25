@@ -277,10 +277,13 @@
   function criteria(data) {
     const acs = Array.isArray(data?.acs) ? data.acs : [];
     const isTest = e => /test$/.test(String(e.type || ''));
-    const tests = acs.flatMap(a => (a.evidence || []).filter(isTest));
+    // Cada teste conta uma vez, mesmo provando dois critérios: a mesma conta do modal das etapas.
+    const seen = new Map();
+    for (const e of acs.flatMap(a => (a.evidence || []).filter(isTest))) { const key = e.test || e.description || e; seen.set(key, (seen.get(key) ?? true) && e.result === 'PASS'); }
+    const tests = [...seen.values()];
     return { total: acs.length, proved: acs.filter(a => a.status === 'PASS').length, failed: acs.filter(a => a.status === 'FAIL').length,
       measured: acs.some(a => a.status), stale: data?.stale === true,
-      tests: tests.length, testsPassed: tests.filter(e => e.result === 'PASS').length };
+      tests: tests.length, testsPassed: tests.filter(Boolean).length };
   }
 
   // ------------------------------------------------------------------ decisão
