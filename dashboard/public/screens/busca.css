@@ -1,0 +1,57 @@
+/* screens/busca.css — Busca (busca.js). Cores e botões vêm de screens/flow.css (.fl); aqui só o que é dela. */
+.bs-layer { z-index: 80; padding: 0; }
+.bs-layer:not([hidden]) { display: block; }
+.bs-back { position: fixed; inset: 0; background: rgba(5, 5, 6, .55); }
+:root[data-theme="light"] .bs-back { background: rgba(20, 24, 38, .35); }
+.fl.bs { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: 780px; max-width: calc(100% - 48px); min-height: 0; max-height: calc(100vh - 120px); border: 1px solid var(--fl-edge); border-radius: 10px; background: var(--fl-raise); box-shadow: 0 24px 64px rgba(0, 0, 0, .6); overflow: hidden; }
+:root[data-theme="light"] .fl.bs { background: var(--fl-bg); box-shadow: 0 24px 64px rgba(20, 24, 38, .25); }
+.bs > * { flex: none; }
+.bs-field { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--fl-line); color: var(--fl-text3); }
+.fl .bs-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fl-text); font: inherit; font-size: 15px; }
+.fl.bs .bs-field input:focus-visible { outline: none; } /* o cursor e a linha violeta mostram o foco */
+.bs-field:focus-within { border-bottom-color: var(--fl-vi); }
+.bs-field input::placeholder { color: var(--fl-text3); opacity: 1; }
+.fl.bs .bs-field kbd { padding: 2px 6px; background: none; }
+.bs-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--fl-line); }
+.fl .bs-filters button { height: 26px; padding: 0 10px; border: 1px solid var(--fl-edge); border-radius: 6px; color: var(--fl-text2); font-size: 12px; }
+.fl .bs-filters button:hover { border-color: var(--fl-edge2); background: var(--fl-hover); }
+.fl .bs-filters button[aria-pressed="true"] { border-color: var(--fl-vi); background: var(--fl-vi-bg); color: var(--fl-vi-text); }
+.bs-body { flex: 0 1 452px; display: flex; min-height: 0; height: 452px; }
+.bs-list { flex: 1; min-width: 0; padding: 4px 8px 8px; overflow-y: auto; }
+.bs-group { padding: 10px 8px 4px; color: var(--fl-text3); font-size: 12px; }
+.bs-item { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 44px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.bs-item > svg { color: var(--fl-text2); }
+.bs :is(.bs-item, .bs-more)[aria-selected="true"] { background: var(--fl-vi-bg); box-shadow: inset 2px 0 0 var(--fl-vi); }
+.bs-main { display: flex; flex-direction: column; min-width: 0; }
+.bs-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-name .mono { margin-right: 6px; color: var(--fl-text3); }
+.bs-sub { color: var(--fl-text3); font-size: 12px; }
+.bs-state { display: inline-flex; align-items: center; gap: 6px; color: var(--fl-text2); font-size: 12px; white-space: nowrap; }
+.bs-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--fl-ctl); }
+.bs-state i.wait { background: var(--fl-am); } .bs-state i.now { background: var(--fl-vi); } .bs-state i.fail { background: var(--fl-red); } .bs-state i.done { background: var(--fl-ok); }
+.bs-more { min-height: 32px; padding: 6px 8px 6px 36px; border-radius: 6px; color: var(--fl-vi-text); font-size: 12px; cursor: pointer; }
+.bs-none { padding: 24px 8px; color: var(--fl-text2); }
+.bs-none h3 { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--fl-text); overflow-wrap: anywhere; }
+.bs-none .fl-btn { margin-top: 12px; }
+.bs-preview { flex: 0 0 240px; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-left: 1px solid var(--fl-line); background: var(--fl-panel); overflow-y: auto; }
+.bs-dim, .bs-who .mono { color: var(--fl-text3); }
+.bs-dim { font-size: 12px; }
+.bs-who { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.bs-who b { font-weight: 600; }
+.bs-preview dl { display: grid; gap: 7px; padding-top: 12px; border-top: 1px solid var(--fl-line); }
+.bs-preview dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.bs-preview dl > .long { display: block; }
+.bs-preview dt { flex: none; color: var(--fl-text3); }
+.bs-preview dd { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.bs-preview .long dd { text-align: left; }
+.bs-preview .fl-pbtn { flex: none; margin-top: 4px; }
+.fl.bs .fl-pbtn kbd { padding: 0; border: 0; }
+.bs-notes:empty { display: none; }
+.bs-notes { padding: 6px 16px; border-top: 1px solid var(--fl-line); color: var(--fl-am-text); font-size: 12px; }
+.bs-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 34px; padding: 0 16px; border-top: 1px solid var(--fl-line); color: var(--fl-text3); font-size: 12px; }
+.fl.bs .bs-foot kbd { padding: 0; border: 0; background: none; }
+.bs-count { margin-left: auto; }
+.bs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 899px) { .bs-preview { display: none; } }
+@media (max-width: 560px) { .fl.bs { top: 16px; max-width: calc(100% - 16px); max-height: calc(100vh - 32px); } .bs-state { display: none; } }

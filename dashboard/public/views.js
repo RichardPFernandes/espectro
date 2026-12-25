@@ -553,6 +553,7 @@
   function refresh() {
     renderTabs(); // contador "pedem você" do item Runs acompanha os runs
     if (view === 'runs') window.RunsScreen?.changed();
+    window.Busca?.changed();
     if (view === 'runs' || pending) return;
     pending = true;
     requestAnimationFrame(() => {
@@ -586,6 +587,7 @@
   // weekly-report.js: estado da consulta em lote (Redmine/Bitbucket), falhas e segmentos do agent_log.
   window.Views = {
     refresh, openRun, setView, loadAll, firstView: () => firstView, current: () => view, segmentsOf,
+    screens: () => NAV.flatMap(([group, items]) => items.map(([key, label]) => ({ key, label, group }))), // o menu, para a Busca
     // Aba que só existe quando o servidor a liga (flag): ui-verify.js (PRI-361) chama depois de a API
     // responder 200. Entra no grupo existente do menu. Link direto `#verificacoes-ui` na carga não abre a
     // aba: o hash já foi reescrito antes de ela existir; vale a navegação pelo menu.
