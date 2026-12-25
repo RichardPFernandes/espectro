@@ -40,7 +40,8 @@ body[data-view="inicio"] .view { padding: 0; background: var(--fl-bg); }
 .hm-why { color: var(--fl-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Texto cortado abre com o foco no botão do item; com o mouse, a dica mostra inteiro. */
 .hm-item:focus-within :is(.hm-why, .hm-title) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
-.fl .hm-why a { color: var(--fl-vi-text); text-decoration: underline; }
+.hm-prs { color: var(--fl-text3); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.hm-prs a { color: var(--fl-vi-text); text-decoration: underline; }
 .hm-item > .fl-pbtn { flex: none; min-width: 168px; text-decoration: none; }
 .hm-steps { margin-top: 8px; padding: 12px 16px; border: 1px solid var(--fl-edge); border-radius: 8px; background: var(--fl-panel); overflow-wrap: anywhere; }
 .fl .hm-steps h4 { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fl-text3); }

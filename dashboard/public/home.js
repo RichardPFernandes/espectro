@@ -16,7 +16,7 @@
   const icon = (d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[d]}"/></svg>`;
 
   let on = false, node = null;
-  const st = { runs: 'loading', pending: { list: [], unreadable: [], error: '', loading: false, read: false }, open: new Set(), feed: FEED, html: new Map() };
+  const st = { runs: 'loading', pending: { list: [], unreadable: [], unchecked: null, error: '', loading: false, read: false }, open: new Set(), feed: FEED, html: new Map() };
 
   const visible = () => [...runs.values()].filter(r => !isHidden(r));
   const items = () => H.queue(visible(), st.pending.list, { skip: r => !!window.RunFlow?.isAnswered?.(r) });
@@ -41,7 +41,7 @@
     return `<div class="fl-kpi"><span>${label}</span><b class="num ${value == null ? 'none' : tone}">${esc(value ?? 'sem medição')}</b>${notes.filter(Boolean).map(n => `<small class="${n.tone || ''}">${esc(n.text || n)}</small>`).join('')}</div>`;
   }
   // Lista vazia só quer dizer "nada" quando tudo foi lido.
-  const unknown = broken => (st.pending.error || st.pending.unreadable.length || broken.length || (st.runs === 'error' && runs.size) ? 'leitura incompleta' : st.pending.read ? '' : 'carregando');
+  const unknown = broken => (st.pending.error || st.pending.unchecked || st.pending.unreadable.length || broken.length || (st.runs === 'error' && runs.size) ? 'leitura incompleta' : st.pending.read ? '' : 'carregando');
   function numbersHtml() {
     const blank = l => kpi(l, st.runs === 'loading' ? 'carregando' : 'sem leitura', 'idle', []);
     if (notReady('')) return `${st.pending.list.length ? kpi('Esperando você', plural(st.pending.list.length, 'ticket', 'tickets'), 'wait', ['sem contar as runs, que não foram lidas']) : blank('Esperando você')}${blank('Rodando')}${blank('Custo de hoje')}`;
@@ -79,12 +79,17 @@
           : `<button type="button" class="fl-pbtn" data-hm="run" data-id="${esc(x.run.taskId)}" data-key="${esc(x.key)}">Ver a run</button>`; // PR gravado sem endereço
     return `<li class="hm-item ${TONE[x.kind]}"><span class="hm-ic" aria-hidden="true">${icon(x.kind, 16)}</span>
       <div class="hm-body"><p class="hm-meta"><span class="hm-kind">${k.label}</span><span class="mono hm-num">${esc(num)}</span><span class="hm-title" title="${esc(text)}">${esc(text)}</span>${waitHtml(x, now)}</p>
-        <h3>${esc(x.question)}</h3><p class="hm-why" title="${esc(x.reason)}">${x.links?.length ? `${x.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-key="${esc(`${x.key}-${l.name}`)}">${esc(l.name)}</a>`).join(', ')}. ` : ''}${esc(x.reason)}</p>${open ? stepsHtml(x) : ''}</div>${button}</li>`;
+        <h3>${esc(x.question)}</h3><p class="hm-why" title="${esc(x.reason)}">${esc(x.reason)}</p>${x.links?.length ? `<p class="hm-prs">PRs: ${x.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-key="${esc(`${x.key}-${l.name}`)}">${esc(l.name)}</a>`).join(', ')}</p>` : ''}${open ? stepsHtml(x) : ''}</div>${button}</li>`;
+  }
+  // O ticket pode ter mudado desde então: a fila pode ter um a mais ou a menos.
+  function uncheckedText({ tickets, oldest }) {
+    return `O Redmine não respondeu sobre ${plural(tickets, 'ticket', 'tickets')}. ${oldest ? `A situação ${tickets === 1 ? 'dele' : 'deles'} aqui é a da última leitura, a mais antiga de ${whenOf(Date.parse(oldest))}` : 'A situação deles não é conhecida'}: a fila pode estar desatualizada.`;
   }
   function queueHtml() {
     const now = Date.now(), { items: list, broken } = items(), wait = notReady('queue'), p = st.pending;
     const notes = [
       st.runs === 'error' && runs.size ? failed('runs', 'Não deu para atualizar as runs. A lista é da última leitura.') : '',
+      p.unchecked ? `<p class="hm-fail" role="status"><span class="wait">${esc(uncheckedText(p.unchecked))}</span>${retry('redmine')}</p>` : '',
       p.error ? failed('pending', 'Não deu para ler os tickets parados antes da run.') : '',
       p.unreadable.length ? `<p class="hm-fail"><span class="err">${esc(`${p.unreadable.length === 1 ? 'O aviso de um ticket está ilegível' : `Os avisos de ${p.unreadable.length} tickets estão ilegíveis`}: ${p.unreadable.map(id => `#${id}`).join(', ')}. Confira a pasta das runs.`)}</span></p>` : '',
       broken.length ? `<p class="hm-fail"><span class="err">${esc(`${broken.length === 1 ? 'Uma run ficou' : `${broken.length} runs ficaram`} de fora porque o arquivo dela não pôde ser lido: ${broken.join(', ')}.`)}</span></p>` : '',
@@ -160,14 +165,27 @@
     const p = st.pending;
     if (p.loading) return;
     p.loading = true;
-    try { const data = await api('/api/pending-tickets'); Object.assign(p, { list: data.tickets || [], unreadable: data.unreadable || [], error: '', read: true }); } catch (e) { p.error = e.message || 'erro'; }
+    try { const data = await api('/api/pending-tickets'); Object.assign(p, { list: data.tickets || [], unreadable: data.unreadable || [], unchecked: data.unchecked || null, error: '', read: true }); } catch (e) { p.error = e.message || 'erro'; }
     p.loading = false;
     changed();
   }
-  function openRun(id, tab) {
+  function openRun(id, tab, key) {
     if (!runs.get(id)) return;
+    left = { key, top: $('view')?.scrollTop || 0 };
     window.Views.openRun(id); openRunDetail(tab);
+    window.RunFlow?.cameFromHome?.();
     $(tab === 'chat' ? 'fl-q' : 'fl-say')?.focus({ preventScroll: true });
+  }
+  // A varredura do servidor pergunta de novo ao Redmine; só depois vale reler.
+  async function retryAll() {
+    if (st.pending.unchecked) await api('/api/archived-open/refresh', { method: 'POST' }).catch(() => {});
+    refreshRuns(); loadPending();
+  }
+  // Volta da run aberta por aqui (Esc na tela dela): mesma rolagem, foco no item de onde saiu.
+  let left = null;
+  function back() {
+    window.Views.setView('inicio');
+    requestAnimationFrame(() => { if (left) $('view').scrollTop = left.top; ([...node.querySelectorAll('[data-key]')].find(b => b.dataset.key === left?.key) || node.querySelector('#hm-title')).focus({ preventScroll: true }); });
   }
   function onClick(e) {
     const b = e.target.closest('[data-hm]');
@@ -175,12 +193,12 @@
     const act = b.dataset.hm, id = b.dataset.id;
     if (act === 'runs') window.Views.setView('runs');
     else if (act === 'tickets') window.Views.setView('redmine');
-    else if (act === 'decide') openRun(id, 'chat');
-    else if (act === 'run') openRun(id);
+    else if (act === 'decide') openRun(id, 'chat', b.dataset.key);
+    else if (act === 'run') openRun(id, undefined, b.dataset.key);
     else if (act === 'steps') { const key = b.dataset.key; if (!st.open.delete(key)) st.open.add(key); paint(); }
     else if (act === 'more') { st.feed += FEED_MORE; paint(); }
     else if (act === 'watcher') { e.stopPropagation(); $('sbWatcher')?.click(); }
-    else if (act === 'retry') { refreshRuns(); loadPending(); }
+    else if (act === 'retry') retryAll();
   }
 
   // Chamado uma vez, com a flag ligada (flow.js, probe).
@@ -197,6 +215,6 @@
     for (const [id, what] of [['liveText', { childList: true, characterData: true, subtree: true }], ['sbWatcher', { attributes: true, attributeFilter: ['data-tone'] }]]) if ($(id)) new MutationObserver(changed).observe($(id), what);
     changed();
   }
-  window.Home = { start, isOn: () => on, count, running: () => H.running(visible()).list.length, changed, render: paint,
+  window.Home = { start, isOn: () => on, count, running: () => H.running(visible()).list.length, changed, back, render: paint,
     loaded() { st.runs = 'ready'; changed(); if (on) loadPending(); }, failed() { st.runs = 'error'; changed(); } };
 })();

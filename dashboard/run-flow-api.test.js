@@ -171,3 +171,15 @@ test('tickets parados: spec recusada e pergunta sem resposta, só com a flag; il
     put('4171-pretask-question.md', '## Pergunta\nQual?\n\n## Resposta\nA do carrinho\n');
     assert.deepEqual((await (await fetch(`${open.base}/api/pending-tickets`)).json()).tickets.map(x => x.ticketId), [4170]);
 });
+
+test('tickets parados: com o Redmine fora do ar, a rota diz quantos ficaram sem conferir e de quando é a leitura', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-redmine-')), runs = path.join(dir, 'memory', 'runs');
+    fs.mkdirSync(runs, { recursive: true });
+    fs.writeFileSync(path.join(runs, '4170-pretask-question.md'), '## Pergunta\nQual?\n\n## Resposta\n');
+    // Porta 9 não responde.
+    const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: 'on', REDMINE_URL: 'http://127.0.0.1:9', REDMINE_API_KEY: 'x' } });
+    await new Promise(r => dash.server.listen(0, '127.0.0.1', r)); await dash.ready;
+    t.after(() => { dash.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    const body = await (await fetch(`http://localhost:${dash.server.address().port}/api/pending-tickets`)).json();
+    assert.deepEqual([body.tickets.map(x => x.ticketId), body.unchecked], [[4170], { tickets: 1, oldest: null }]);
+});

@@ -161,7 +161,7 @@ function pendingTickets(dir, { withRun = new Set(), dispatching = () => false } 
     return { tickets, unreadable };
 }
 
-function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, dispatching }) {
+function register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, unchecked, dispatching }) {
     const on = () => env.PRISMA_RUN_FLOW === 'on';
     // A página pergunta a cada carga: desligada, responde 200 `{enabled:false}` (um 4xx reprovaria o /verify-ui).
     app.get('/api/run-flow', (req, res) => res.json({ enabled: on(), shell: env.PRISMA_NEW_SHELL !== 'off' }));
@@ -182,7 +182,7 @@ function register(app, { env, withRun, readSpec, readRunState, readJson, redactD
             const { tickets, unreadable } = pendingTickets(memoryDir, { withRun: ticketsWithRun(), dispatching });
             const slow = new Promise(r => { setTimeout(r, 2000, null).unref(); });
             const closed = await Promise.all(tickets.map(t => Promise.race([issueStatus(t.ticketId).catch(() => null), slow]).then(s => !!s?.closed)));
-            res.json(redactDeep({ tickets: tickets.filter((t, i) => !closed[i]), unreadable }));
+            res.json(redactDeep({ tickets: tickets.filter((t, i) => !closed[i]), unreadable, unchecked: unchecked() }));
         } catch (e) { res.status(500).json({ error: noAbs(e.message) }); }
     });
     // Modal das etapas (public/flow-stage.js): só arquivo da própria run e o changelog da spec dela.

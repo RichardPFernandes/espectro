@@ -138,3 +138,22 @@ test('resposta já na fila do Espectro não volta a pedir você; portão que se 
     assert.equal(F.replyQueued({ ...blocked, state: { ...blocked.state, status: 'needs_human_review' } }), false); // essa parada só se resolve à mão
     assert.equal(F.replyQueued({ ...stopped, pendingHumanInput: true }), false);
 });
+
+// ---------------------------------------------------------------- dados reais (24/12): PRs mesclados, erro repetido, vários recusados
+test('fatos: PR mesclado aparece, e o mesmo erro em seguida vira uma linha com a contagem', () => {
+    const start = m => ({ type: 'node_start', node: 'commit', ts: iso(m * MIN) }), fail = m => ({ type: 'node_error', node: 'commit', exit_code: 1, ts: iso(m * MIN), detail: 'Claude retornou exit code 1' });
+    const events = [ended('verify', 60 * MIN), start(50), fail(49), start(40), fail(39), start(30), fail(29), start(20)];
+    const texts = ev => H.facts([run('4130-a', {}, { events: ev })]).map(f => [f.text, (NOW - f.at) / MIN]);
+    assert.deepEqual(texts(events), [['começou a preparar o PR', 20], ['a etapa Merge terminou com erro, 3 vezes seguidas', 29], ['terminou de conferir os critérios', 60]]);
+    assert.deepEqual(texts([start(50), fail(49)]).map(x => x[0]), ['a etapa Merge terminou com erro', 'começou a preparar o PR']);
+    assert.deepEqual(texts([start(50), fail(49), start(40), ended('commit', 39 * MIN), start(30), fail(29)]).length, 6); // com sucesso no meio, não junta
+    assert.equal(texts([start(50), { type: 'fully_merged', node: 'commit', at: iso(MIN) }])[0][0], 'todos os PRs foram mesclados');
+});
+
+test('vários PRs recusados: a conta é a certa e todos têm link; o motivo do rascunho começa pelo que fazer', () => {
+    const [lost] = queue([delivered('4080-a', { api: { url: PR, status: 'DECLINED' }, web: { url: `${PR}1`, status: 'DECLINED' }, bff: { url: `${PR}2`, status: 'OPEN' } })]);
+    assert.match(lost.question, /^2 PRs foram recusados/);
+    assert.deepEqual(lost.links.map(l => l.name), ['api', 'web']);
+    const [draft] = queue([delivered('4080-a', { api: { url: PR, status: 'OPEN' }, web: { url: `${PR}1`, status: 'OPEN' } }, {}, { pr_status: 'draft' })]);
+    assert.match(draft.reason, /^Estão em rascunho no Bitbucket: tire do rascunho/);
+});

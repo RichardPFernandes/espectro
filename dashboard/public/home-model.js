@@ -36,6 +36,8 @@
     return (list.length || !r.pr_url ? list : [{ repo: '', url: r.pr_url }]).map(p => ({ ...p, url: /^https?:\/\//i.test(p.url || '') ? p.url : null, openedAt: ms(p.openedAt), checkedAt: ms(p.checkedAt) }));
   }
   const CLOSED = ['DECLINED', 'SUPERSEDED', 'MERGED'];
+  // O botão abre o primeiro PR; com mais de um, todos vão também por nome.
+  const linksOf = prs => (prs.length > 1 ? prs.filter(p => p.url).map((p, i) => ({ name: p.repo || `PR ${p.id || i + 1}`, url: p.url })) : []);
   function prItem(r) {
     if (!['open', 'declined'].includes(F.prState(r))) return null;
     const prs = prsOf(r), open = prs.filter(p => !CLOSED.includes(p.status)), refused = prs.filter(p => p.status === 'DECLINED');
@@ -43,16 +45,16 @@
     if (lost.length) {
       const seen = lost.map(p => p.checkedAt).filter(t => t != null);
       return { kind: 'declined', since: null, seenAt: seen.length ? Math.max(...seen) : null, url: lost.find(p => p.url)?.url || null,
-        question: 'O PR foi recusado. Como seguir?', reason: 'Ele foi fechado sem merge, e a run não segue sozinha a partir daí.' };
+        question: lost.length > 1 ? `${lost.length} PRs foram recusados. Como seguir?` : 'O PR foi recusado. Como seguir?', links: linksOf(lost),
+        reason: `${lost.length > 1 ? 'Eles foram fechados' : 'Ele foi fechado'} sem merge, e a run não segue sozinha a partir daí.` };
     }
     if (!open.length) return null;
     const opened = open.map(p => p.openedAt).filter(t => t != null);
     const commit = list(stateOf(r).events).filter(e => e.type === 'node_end' && e.node === 'commit').map(atOf).filter(t => t != null);
     return { kind: 'pr', since: opened.length ? Math.min(...opened) : commit.at(-1) ?? ms(r.updatedAt), url: open.find(p => p.url)?.url || null,
       question: open.length > 1 ? `Os ${open.length} PRs estão prontos. Pode mesclar?` : 'O PR está pronto. Pode mesclar?',
-      reason: stateOf(r).pr_status === 'draft' ? `Os agentes terminaram. ${open.length > 1 ? 'Os PRs estão' : 'O PR está'} em rascunho no Bitbucket: tire do rascunho para mesclar.` : 'Os agentes terminaram o trabalho. Falta só o seu merge.',
-      // Um botão abre o primeiro; os outros vão por nome, no motivo.
-      links: open.length > 1 ? open.filter(p => p.url).map((p, i) => ({ name: p.repo || `PR ${p.id || i + 1}`, url: p.url })) : [] };
+      reason: stateOf(r).pr_status === 'draft' ? `${open.length > 1 ? 'Estão' : 'Está'} em rascunho no Bitbucket: tire do rascunho para mesclar.` : 'Os agentes terminaram o trabalho. Falta só o seu merge.',
+      links: linksOf(open) };
   }
   function runItem(r, now) {
     if (F.isWaiting(r) && !r.archived) {
@@ -161,7 +163,7 @@
     authorization_requested: 'parou: o agente pediu para aplicar SQL no banco', authorization_approved: 'o SQL no banco foi aprovado', authorization_rejected: 'o SQL no banco foi recusado',
     authorization_manual: 'o SQL foi aplicado à mão', authorization_completed: 'o SQL aprovado foi concluído', authorization_failed: 'o SQL aprovado não rodou',
     spec_drift: 'parou: a spec mudou no meio da run', spec_drift_resolved: 'a spec voltou ao texto que o plano leu', spec_change_accepted: 'a mudança na spec foi aceita e a run voltou a andar', spec_drift_replan: 'a spec mudou e o plano vai ser refeito', interrupted: 'o Espectro foi desligado no meio da etapa',
-    qa_handback: 'o ticket voltou para o QA', qa_handback_failed: 'não deu para devolver o ticket ao QA', qa_retry_blocked: 'a correção pedida pelo QA não conseguiu começar', replay: 'a run foi refeita a partir de uma etapa anterior',
+    qa_handback: 'o ticket voltou para o QA', qa_handback_failed: 'não deu para devolver o ticket ao QA', qa_retry_blocked: 'a correção pedida pelo QA não conseguiu começar', replay: 'a run foi refeita a partir de uma etapa anterior', fully_merged: 'todos os PRs foram mesclados',
   };
   // Frase de um evento de state.events, ou null: sem tradução ele fica fora da tela.
   function sentence(e) {
@@ -175,20 +177,35 @@
     if (e.type === 'human_input_interpreted') return /^resume\b/.test(detail) ? 'o Espectro leu a sua resposta e retomou a run' : /^(ask|hold)\b/.test(detail) ? 'o Espectro leu a sua resposta e a run continua parada' : null;
     return Object.hasOwn(SAID, e.type) ? SAID[e.type] : null;
   }
+  // A mesma frase em seguida vira uma linha com a contagem, na hora da última. O começo de cada tentativa que deu
+  // no mesmo erro entra na conta dela. `list`: fatos de uma run, o mais recente primeiro.
+  function squeeze(list) {
+    const out = [];
+    for (let i = 0; i < list.length;) {
+      const f = list[i], start = f.node && f.failed ? DID[f.node]?.[0] : null;
+      let n = 1, end = i + 1;
+      for (let j = i + 1; j < list.length && (list[j].text === f.text || list[j].text === start); j++) if (list[j].text === f.text) { n++; end = j + 1; }
+      if (n > 1 && start && list[end]?.text === start) end++;
+      out.push(n > 1 ? { ...f, text: `${f.text}, ${n} vezes seguidas`, times: n } : f);
+      i = end;
+    }
+    return out;
+  }
   // [{ at, run, text }], o mais recente primeiro.
   function facts(runs) {
-    const out = [];
+    const all = [];
     for (const run of runs) {
-      const s = stateOf(run), events = list(s.events), seen = new Set();
-      const add = (at, text) => { const key = `${Math.floor(at / 1000)}|${text}`; if (at != null && text && !seen.has(key)) { seen.add(key); out.push({ at, run, text }); } };
-      for (const e of events) add(atOf(e), sentence(e));
+      const s = stateOf(run), events = list(s.events), seen = new Set(), out = [];
+      const add = (at, text, e) => { const key = `${Math.floor(at / 1000)}|${text}`; if (at != null && text && !seen.has(key)) { seen.add(key); out.push({ at, run, text, node: e?.node || null, failed: e?.type === 'node_error' }); } };
+      for (const e of events) add(atOf(e), sentence(e), e);
       for (const h of list(s.human_inputs)) add(ms(h.timestamp || h.at), 'você mandou uma mensagem para o agente');
       // Etapa que só ficou no registro do agente, sem evento próprio (run antiga).
       const logged = new Set(events.filter(e => e.type === 'node_end').map(e => e.node));
       for (const a of list(s.agent_log)) for (const n of Array.isArray(a.nodes) ? a.nodes : []) if (!logged.has(n)) add(atOf(a), DID[n]?.[1]);
       add(ms(run.qaCycles?.pending?.rejected_at), 'o QA recusou a entrega');
+      all.push(...squeeze(out.sort((a, b) => b.at - a.at)));
     }
-    return out.sort((a, b) => b.at - a.at);
+    return all.sort((a, b) => b.at - a.at);
   }
 
   const api = { KINDS, HOUR, DAY, plain, prsOf, queue, ageTone, running, costToday, sentence, facts, startOfDay };

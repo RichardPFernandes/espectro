@@ -60,7 +60,7 @@ async function boot({ enabled = true, list = [], fail = () => null, watcher = 'o
     const gclick = data => { const b = { dataset: data }; gatesView().click({ target: { closest: () => b } }); };
     const clickOutside = () => clicks.forEach(fn => fn({ target: { closest: () => null } }));
     const key = (k, over = {}) => { let stopped = false; keys[0]({ key: k, preventDefault() {}, stopImmediatePropagation() { stopped = true; }, ...over }); return stopped; };
-    return { F: ctx.RunFlow, ctx, went, views, focused, gclick, clickOutside, gates: () => gatesView().innerHTML, active: () => ctx.document.activeElement?.dataset.fl, authNotes, calls, streams, key, detail, classes, click,
+    return { ctx, F: ctx.RunFlow, ctx, went, views, focused, gclick, clickOutside, gates: () => gatesView().innerHTML, active: () => ctx.document.activeElement?.dataset.fl, authNotes, calls, streams, key, detail, classes, click,
         open: (r, tab) => { ctx.RunFlow.enter(tab); return ctx.RunFlow.render(r); },
         note: value => listeners.input({ target: { id: 'fl-note', value } }),
         answer: async () => { click({ fl: 'answer' }); for (let i = 0; i < 6; i++) await tick(); } };
@@ -593,4 +593,16 @@ test('recusa do QA com o watcher parado: diz que o ticket muda na hora, sem fala
     await t.answer();
     assert.match(t.detail.innerHTML, /A correção só começa quando ele voltar/);
     assert.doesNotMatch(t.detail.innerHTML, /fica guardada/);
+});
+
+test('Esc: run aberta pelo Início volta ao Início; pela lista, volta às runs', async () => {
+    const t = await boot({ list: [rejected] }), went = [];
+    t.ctx.Home = { back: () => went.push('início'), changed() {} }; t.ctx.backToList = () => went.push('runs');
+    t.open(rejected, 'chat'); t.F.cameFromHome();
+    assert.match(t.detail.innerHTML, /voltar ao Início/);
+    t.key('Escape');
+    t.F.leave(); t.open(rejected, 'chat');
+    assert.match(t.detail.innerHTML, /voltar às runs/);
+    t.key('Escape');
+    assert.deepEqual(went, ['início', 'runs']);
 });

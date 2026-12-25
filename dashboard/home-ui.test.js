@@ -120,7 +120,7 @@ test('atualização sem mudança não redesenha a parte, para não perder rolage
 });
 
 test('o que aconteceu: cinco fatos por vez, com botão para ver mais', async () => {
-    const events = Array.from({ length: 8 }, (_, i) => ({ type: 'node_start', node: 'implement', ts: iso((i + 1) * MIN) }));
+    const events = Array.from({ length: 8 }, (_, i) => ({ type: 'node_start', node: i % 2 ? 'implement' : 'plan', ts: iso((i + 1) * MIN) }));
     const t = await boot({ list: [{ ...running, state: { ...running.state, events: [...events, { type: 'interno_novo', ts: iso(1) }] } }] });
     assert.equal(t.html('feed').match(/<time/g).length, 5);
     assert.doesNotMatch(t.html('feed'), /interno_novo/);
@@ -144,4 +144,13 @@ test('run que espera despacho não aparece como dentro do tempo da etapa', async
     const t = await boot({ watcher: 'off', list: [{ ...running, state: { ...running.state, status: 'in_progress', node_started_at: null } }] });
     assert.match(t.html('numbers'), /espera a próxima etapa começar/);
     assert.doesNotMatch(t.html('numbers'), /dentro do tempo/);
+});
+
+test('Redmine fora do ar: a fila avisa de quando é a leitura, e vazia não diz "nada espera você"', async () => {
+    const old = new Date(2026, 10, 26, 14, 2).toISOString();
+    const t = await boot({ list: [delivered], pending: { tickets: [], unreadable: [], unchecked: { tickets: 12, oldest: old } } });
+    assert.match(t.html('queue'), /O Redmine não respondeu sobre 12 tickets\.[^<]*26\/11 14:02[^<]*a fila pode estar desatualizada[\s\S]*Tentar de novo[\s\S]*#4080/);
+    const empty = await boot({ pending: { tickets: [], unreadable: [], unchecked: { tickets: 1, oldest: null } } });
+    assert.doesNotMatch(empty.html('queue'), /Nada espera você/);
+    assert.match(empty.html('numbers'), /leitura incompleta/);
 });

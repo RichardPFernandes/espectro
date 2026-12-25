@@ -626,6 +626,7 @@ function createDashboard(options = {}) {
     // que já se sabia. Mesma regra de validade; em falha, vale o último status conhecido.
     const ISSUE_CACHE_FILE = path.join(memoryDir, '_archive', 'dashboard-issue-status.json');
     const issueCache = new Map(); // ticketId -> { at, status, closed, assigned_to }
+    const issueFailed = new Map(); // ticketId -> { at: última falha, seen: última leitura boa ou null }
     {
         const saved = readJson(ISSUE_CACHE_FILE);
         if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
@@ -680,15 +681,22 @@ function createDashboard(options = {}) {
             const name = issue?.status?.name || '';
             const closed = typeof issue?.status?.is_closed === 'boolean' ? issue.status.is_closed : CLOSED_STATUS_RE.test(name);
             const entry = { at: Date.now(), status: name, closed, assigned_to: issue?.assigned_to?.name || null };
-            issueCache.set(ticketId, entry);
+            issueCache.set(ticketId, entry); issueFailed.delete(ticketId);
             issueCacheDirty = true;
             return entry;
         } catch (e) {
             // Ticket removido do Redmine conta como fechado; erro de rede mantém o último valor
             // e, sem valor conhecido, devolve UNKNOWN (nunca null, que é "sem Redmine configurado").
-            if (e.status === 404) { const entry = { at: Date.now(), status: 'não encontrado', closed: true }; issueCache.set(ticketId, entry); issueCacheDirty = true; return entry; }
+            if (e.status === 404) { issueFailed.delete(ticketId); const entry = { at: Date.now(), status: 'não encontrado', closed: true }; issueCache.set(ticketId, entry); issueCacheDirty = true; return entry; }
+            issueFailed.set(ticketId, { at: Date.now(), seen: hit?.at ?? null });
             return hit || ISSUE_UNKNOWN;
         }
+    }
+
+    // Tickets que o Redmine não confirmou na última rodada: a situação deles é a da última leitura boa.
+    function unchecked() {
+        const now = Date.now(), failed = [...issueFailed.values()].filter(f => now - f.at < 2 * ISSUE_TTL_OPEN_MS + 60000), seen = failed.map(f => f.seen).filter(Boolean);
+        return failed.length ? { tickets: failed.length, oldest: seen.length ? new Date(Math.min(...seen)).toISOString() : null } : null;
     }
 
     async function scanArchivedOpen() {
@@ -1402,7 +1410,7 @@ function createDashboard(options = {}) {
         res.end(png);
     });
 
-    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, dispatching: gate => !!fetchDispatchOf(gate) }); // PRISMA_RUN_FLOW
+    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, unchecked, dispatching: gate => !!fetchDispatchOf(gate) }); // PRISMA_RUN_FLOW
 
     // memory/patterns.md (scripts/memory-consolidator.js) pra aba "Padrões" — arquivo
     // + metadata de quando/quantos runs a última consolidação analisou. Sem token

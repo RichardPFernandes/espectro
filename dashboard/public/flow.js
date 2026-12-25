@@ -609,7 +609,7 @@
     const screen = { run: runHtml, decide: decideHtml }[st.screen](r);
     const html = `<div class="fl" data-screen="${st.screen}" data-task="${esc(r.taskId)}"><div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden><span>${esc(StateVersion.MESSAGE)}</span><button type="button" class="ghost-btn" id="staleReload">Atualizar</button></div>
       <div class="fl-main"${st.modal ? ' inert' : ''}>${headHtml(r, st.screen)}${switchHtml(r, st.screen)}${screen}</div>
-      <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> ajustar gates</span>${st.screen === 'run' ? '<span><kbd>T</kbd> <kbd>L</kbd> terminal e log</span>' : ''}<span><kbd>Esc</kbd> voltar às runs</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
+      <footer class="fl-foot"${st.modal ? ' inert' : ''}><span><kbd>A</kbd> acompanhar</span><span><kbd>D</kbd> decidir</span><span><kbd>G</kbd> ajustar gates</span>${st.screen === 'run' ? '<span><kbd>T</kbd> <kbd>L</kbd> terminal e log</span>' : ''}<span><kbd>Esc</kbd> ${st.home ? 'voltar ao Início' : 'voltar às runs'}</span><span id="fl-conn">${esc($('liveText')?.textContent || '')}</span></footer>${modalHtml(r)}</div>`;
     if (html === st.html && host.querySelector('.fl')) return;
     st.html = html;
     const refocus = keepFocus(host);
@@ -652,8 +652,11 @@
   function leave() {
     if (!document.body.classList.contains('flow-open') && !st.classic) return;
     window.FlowStage?.close(false);
-    document.body.classList.remove('flow-open'); closeLogStream(); Object.assign(st, { taskId: null, html: '', modal: null, menu: false, classic: false, error: '' });
+    document.body.classList.remove('flow-open'); closeLogStream(); Object.assign(st, { taskId: null, html: '', modal: null, menu: false, classic: false, home: false, error: '' });
   }
+  // Aberta pelo Início: Esc volta para lá, também depois de passar por Decidir, Gates ou outra run.
+  function cameFromHome() { st.home = true; paint(); }
+  function exit() { if (st.home) { st.home = false; window.Home.back(); } else backToList(); }
   function go(screen, id = st.taskId) {
     window.FlowStage?.close(false);
     st.error = ''; st.modal = null; st.menu = false; st.next = screen;
@@ -671,7 +674,7 @@
   // ------------------------------------------------------------------ tela Gates
   // Da run: guarda a run e a tela para o "Voltar à run". Pelo menu, views.js chama enterGates() direto.
   function openGates(gate = null) {
-    gt.next = { from: { id: st.taskId, screen: st.screen }, gate };
+    gt.next = { from: { id: st.taskId, screen: st.screen, home: st.home }, gate };
     window.Views.setView('gates');
   }
   function enterGates() {
@@ -691,7 +694,7 @@
     if (html !== gt.html) { const refocus = keepFocus(gt.node); gt.html = html; gt.node.innerHTML = html; refocus(); }
     return gt.node;
   }
-  function gatesBack() { if (gt.from && runs.get(gt.from.id)) go(gt.from.screen, gt.from.id); }
+  function gatesBack() { const f = gt.from; if (f && runs.get(f.id)) { go(f.screen, f.id); if (f.home) cameFromHome(); } }
   function onGatesClick(e) {
     const b = e.target.closest('[data-fl]');
     if (!b) return;
@@ -789,7 +792,7 @@
     else if (k === 'd') { stop(); goDecide(); }
     else if (k === 'g') { stop(); openGates(); }
     else if ((k === 't' || k === 'l') && st.screen === 'run') { stop(); st.tab = k === 't' ? 'term' : 'log'; paint(); $(`fl-tab-${st.tab}`)?.focus({ preventScroll: true }); }
-    else if (k === 'escape') { stop(); backToList(); }
+    else if (k === 'escape') { stop(); exit(); }
     else if (/^[1-9]$/.test(k)) { stop(); opts[Number(k) - 1]?.click(); }
     else if (/^arrow/.test(k) && opts.includes(document.activeElement)) {
       stop();
@@ -827,6 +830,6 @@
 
   // O modal das etapas usa os mesmos critérios já lidos pela tela.
   window.FlowStage?.attach({ acs: id => { const r = runs.get(id); if (r) loadAcs(r); return st.acs.get(id); }, reloadAcs: id => { st.acs.delete(id); const r = runs.get(id); if (r) loadAcs(r); } });
-  window.RunFlow = { render, enter, leave, probe, isOn: () => on, isAnswered: r => !!answeredOf(r) || M.replyQueued(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
+  window.RunFlow = { render, enter, leave, cameFromHome, probe, isOn: () => on, isAnswered: r => !!answeredOf(r) || M.replyQueued(r), runHtml, decideHtml, enterGates, gatesView: { render: paintGates } };
   probe();
 })();
