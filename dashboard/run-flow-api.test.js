@@ -136,3 +136,31 @@ test('modal: correção no texto sem versão nova não vira mudança da versão 
     const spec = await (await fetch(`http://localhost:${dash.server.address().port}/api/runs/4300-filtro/spec-versions`)).json();
     assert.deepEqual(spec.versions[1].acs, { 'AC-01': 'igual', 'AC-02': 'igual', 'AC-03': 'entrou' });
 });
+
+// ---------------------------------------------------------------- Início: tickets parados antes da run
+test('tickets parados: spec recusada e pergunta sem resposta, só com a flag; ilegível não derruba os outros', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-flow-pending-')), runs = path.join(dir, 'memory', 'runs');
+    fs.mkdirSync(path.join(runs, '4174-com-run'), { recursive: true });
+    const put = (name, v) => fs.writeFileSync(path.join(runs, name), typeof v === 'string' ? v : JSON.stringify(v));
+    const invalid = { status: 'spec-invalid', errors: [{ code: 'MISSING_SECTION', section: 'Critérios de aceite' }, { code: 'CODIGO_NOVO' }] };
+    put('4170-spec-gate.json', { ...invalid, subject: 'Exportar segredo-que-nao-vaza' }); put('4170-spec-gate.notified.json', { notified_at: '2026-12-24T10:00:00.000Z' });
+    put('4171-pretask-question.md', '## Pergunta\nQual tela recebe o aviso? Ver /home/dev/x/a.ts\n\n## Resposta\n');
+    put('4172-spec-gate.json', '{ quebrado');
+    put('4173-pretask-question.md', '## Pergunta\nJá respondida?\n\n## Resposta\nSim\n');
+    put('4174-spec-gate.json', invalid); put('4174-com-run/state.json', { task_id: '4174-com-run', status: 'running', node: 'plan', redmine_ticket: { id: 4174 } });
+    put('4175-spec-gate.json', { ...invalid, accepted_at: '2026-12-24T11:00:00.000Z' });
+    put('4176-spec-gate.json', { status: 'approved' });
+    const boot = flag => new Promise(r => { const dash = createDashboard({ memoryDir: runs, env: { ...process.env, PRISMA_RUN_FLOW: flag, REDMINE_URL: '', REDMINE_API_KEY: '' } }); dash.server.listen(0, '127.0.0.1', async () => { await dash.ready; r({ dash, base: `http://localhost:${dash.server.address().port}` }); }); });
+    const closed = await boot(''), open = await boot('on');
+    t.after(() => { closed.dash.close(); open.dash.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    assert.equal((await fetch(`${closed.base}/api/pending-tickets`)).status, 404);
+    const before = fs.readdirSync(runs).sort(), raw = await (await fetch(`${open.base}/api/pending-tickets`)).text(), body = JSON.parse(raw);
+    assert.doesNotMatch(raw, /segredo-que-nao-vaza|\/home\//);
+    assert.deepEqual(body.unreadable, [4172]);
+    assert.deepEqual(body.tickets.map(x => [x.ticketId, x.kind, x.since]).sort(), [[4170, 'spec', '2026-12-24T10:00:00.000Z'], [4171, 'question', null]]);
+    assert.deepEqual(body.tickets.find(x => x.ticketId === 4170).missing, ['falta a parte “Critérios de aceite”', 'um ponto da spec não passou na conferência']);
+    assert.equal(body.tickets.find(x => x.ticketId === 4171).file, 'memory/runs/4171-pretask-question.md');
+    assert.deepEqual(fs.readdirSync(runs).sort(), before);
+    put('4171-pretask-question.md', '## Pergunta\nQual?\n\n## Resposta\nA do carrinho\n');
+    assert.deepEqual((await (await fetch(`${open.base}/api/pending-tickets`)).json()).tickets.map(x => x.ticketId), [4170]);
+});

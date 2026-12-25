@@ -180,16 +180,18 @@
       });
     }
     out.sort((a, b) => a.rank - b.rank);
+    const home = window.Home?.isOn(); // o Início toma o lugar da visão geral
+    if (home) out.push({ group: 'Visões', label: 'Ir para Início', sub: 'o que espera você, o que está rodando e o custo de hoje', run: () => Views.setView('inicio') });
     for (const [k, label] of VIEW_KEYS) out.push({ group: 'Visões', label: `Ir para ${label}`, sub: `tecla ${VIEW_KEYS.findIndex(v => v[0] === k) + 1} na tela Runs`, run: () => Views.setView(k) });
     const act = (label, sub, run) => out.push({ group: 'Ações', label, sub, run });
-    act('Abrir visão geral', 'quem precisa de você, atividade recente e o que está andando', () => setOverview(true));
+    if (!home) act('Abrir visão geral', 'quem precisa de você, atividade recente e o que está andando', () => setOverview(true));
     act('Alternar tema claro/escuro', '', () => $('theme').click());
     act('Recolher todos os grupos', 'lista lateral', () => { Views.setView('runs'); GROUPS.forEach(g => setGroupOpen(g.key, false)); renderSidebar(); });
     act('Expandir todos os grupos', 'lista lateral', () => { Views.setView('runs'); GROUPS.forEach(g => setGroupOpen(g.key, true)); renderSidebar(); });
     act('Selecionar vários runs', 'para remover da lista', () => { Views.setView('runs'); setSelecting(true); });
     act('Consultar Redmine e Bitbucket', 'abre Tickets', () => Views.setView('redmine'));
     act(prefs.notify ? 'Desativar notificações' : 'Ativar notificações do sistema', 'quando um run parar esperando você', toggleNotify);
-    act('Voltar para a visão geral', 'fecha o run aberto', () => { Views.setView('runs'); selected = null; prefs.selected = null; persist(); route(null); renderSidebar(); renderDetail(); });
+    if (!home) act('Voltar para a visão geral', 'fecha o run aberto', () => { Views.setView('runs'); selected = null; prefs.selected = null; persist(); route(null); renderSidebar(); renderDetail(); });
     act('Atalhos de teclado', 'tecla ?', () => setTimeout(openHelp));
     return out;
   }

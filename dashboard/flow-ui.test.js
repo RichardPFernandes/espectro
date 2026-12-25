@@ -321,3 +321,33 @@ test('link direto: a run do link vence a última vista, mesmo com as runs chegan
     const pick = hash => { const ctx = { prefs: { selected: 'antiga' }, location: { hash } }; vm.runInNewContext(line, ctx); return ctx.prefs.selected; };
     assert.deepEqual([pick('#run/43-x%20y'), pick(''), pick('#prs'), pick('#run/%E0%A4%A')], ['43-x y', 'antiga', 'antiga', 'antiga']);
 });
+
+// ---------------------------------------------------------------- recusa do QA
+const rejected = { taskId: '4060', status: 'committed', node: 'commit', archived: true, updatedAt: min(300), qaRejected: true, qaCycles: { main: null, cycles: [], pending: { note: 'O aviso <b>continua</b> aparecendo.', rejected_at: min(120) } },
+    state: { status: 'committed', node: 'commit', history: ['fetch_ticket', 'plan', 'implement', 'review', 'test', 'verify', 'commit'], events: [], pull_request: { api: { url: 'https://bitbucket.org/a/b/pull-requests/1', status: 'OPEN' } } } };
+test('recusa do QA: a Decisão mostra o comentário, avisa do Redmine e manda corrigir pela rota que já existe', async () => {
+    const t = await boot({ list: [rejected] });
+    t.open(rejected, 'chat');
+    assert.match(t.detail.innerHTML, /<blockquote[^>]*>O aviso &lt;b&gt;continua&lt;\/b&gt; aparecendo\./);
+    assert.match(t.detail.innerHTML, /O ticket muda na hora no Redmine/);
+    assert.deepEqual(t.calls, []);
+    t.click({ fl: 'pick', pick: 'fix' });
+    assert.match(t.detail.innerHTML, /data-fl="answer"[^>]*>[\s\S]*?Mandar corrigir/);
+    await t.answer();
+    assert.equal(t.calls.length, 1);
+    assert.equal(t.calls[0][0], '/retry-qa-rejection');
+    assert.equal(t.calls[0][1].expected_state_version, 7);
+    assert.ok(t.calls[0][1].operation_id);
+    assert.equal(t.F.isAnswered(rejected), true);
+});
+test('recusa do QA: se a rota falhar, a pergunta continua aberta e repetir usa a mesma operação', async () => {
+    let fails = 1;
+    const t = await boot({ list: [rejected], fail: () => (fails-- > 0 ? 'o Redmine não respondeu' : null) });
+    t.open(rejected, 'chat'); t.click({ fl: 'pick', pick: 'fix' });
+    await t.answer();
+    assert.equal(t.F.isAnswered(rejected), false);
+    assert.match(t.detail.innerHTML, /o Redmine não respondeu/);
+    await t.answer();
+    assert.equal(t.calls[0][1].operation_id, t.calls[1][1].operation_id);
+    assert.equal(t.F.isAnswered(rejected), true);
+});

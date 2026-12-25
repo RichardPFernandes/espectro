@@ -2,7 +2,7 @@
 'use strict';
 /* global document, getComputedStyle, NodeFilter, innerWidth, innerHeight */ // só dentro das funções que rodam na página
 // Compara uma tela do código com o desenho aprovado no canvas (referência em dashboard/telas-referencia/):
-//   node scripts/comparar-telas.js <run|decisao|gates|todas>
+//   node scripts/comparar-telas.js <inicio|run|decisao|gates|todas>
 // Sobe um dashboard próprio, só leitura, com runs de exemplo numa pasta temporária, mede as partes das duas
 // páginas e grava .prisma/telas/<tela>.png (canvas à esquerda, código à direita) e <tela>.json.
 // Exit: 0 sem diferença fora das exceções · 1 com diferença · 2 não deu para comparar.
@@ -27,8 +27,11 @@ const HOST_REFERENCIA = 'http://referencia.localhost';
 const ARQUIVOS_DO_REPO = ['.claude/spec-hash-config.json', '.claude/config-contract.json', '.claude/commands', '.graph/graph.yaml', '.graph/schemas', '.env.example', 'scripts/fixtures/ticket-example.json'];
 
 // Onde cada parte está na tela do código. `tecla` leva à tela a partir da run; `pronta` diz que ela carregou.
+// `endereco`: tela que não é de uma run.
 const COMUNS = { menu: '.app-nav', cabecalho: '.fl-head', trilha: '.fl-trail', miolo: '#detail', rodape: '#appStatus' };
 const TELAS = {
+    // No desenho, "abas" é a fila. A frota não entrou na tela (o Espectro não tem agente com nome) e saiu da referência.
+    inicio: { endereco: 'inicio', pronta: '.hm-item', partes: { menu: '.app-nav', cabecalho: '.fl-head', numeros: '#hm-numbers', abas: '#hm-queue', rodando: '#hm-running', atividade: '#hm-feed', rodape: '#appStatus' } },
     run: { pronta: '#fl-term .t-cmd', partes: { ...COMUNS, faixa: '.fl-strip', terminal: '.fl-console', lateral: '.fl-side', equipe: '.fl-crew' } },
     decisao: { tecla: 'd', pronta: '.fl-opts', partes: { ...COMUNS, trilha: '.fl-mini', pergunta: '#fl-q', opcoes: '.fl-opts' } },
     gates: { tecla: 'g', pronta: '.fl-table', partes: { ...COMUNS, faixa: '.fl-strip', editor: '.fl-editor', tempo: '.fl-grid.gates > .fl-card:first-child', operacao: '.fl-grid.gates > .fl-card:last-child' } },
@@ -219,11 +222,11 @@ async function abrirReferencia(ctx, tela) {
     } finally { await page.close(); }
 }
 async function abrirCodigo(ctx, url, tela, altura) {
-    const page = await ctx.newPage(), { tecla, pronta, partes } = TELAS[tela];
+    const page = await ctx.newPage(), { endereco, tecla, pronta, partes } = TELAS[tela];
     try {
         await page.setViewportSize({ width: LARGURA, height: altura });
-        await page.goto(`${url}/#run/${exemplo.TAREFAS[tela]}`);
-        await page.waitForSelector('#detail .fl', { timeout: 15000 });
+        await page.goto(`${url}/#${endereco || `run/${exemplo.TAREFAS[tela]}`}`);
+        await page.waitForSelector('.fl', { timeout: 15000 });
         if (tecla) await page.keyboard.press(tecla);
         await page.waitForSelector(pronta, { timeout: 15000 });
         await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());

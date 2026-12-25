@@ -12,7 +12,8 @@
   const visible = () => [...runs.values()].filter(r => !isHidden(r) && !r.archived);
   // Uma conta só para o menu, o rodapé e o "Decidir" da run. Sem as telas novas, a mesma da lista de runs.
   const isWaiting = r => (window.RunFlow?.isOn() ? window.FlowModel.isWaiting(r) : needsYou(r));
-  const waiting = () => visible().filter(isWaiting).length;
+  // Com o Início, a conta é a da fila dele, que também tem PR, recusa do QA e ticket antes da run.
+  const waiting = () => (window.Home?.isOn() ? window.Home.count() : visible().filter(isWaiting).length);
 
   // Runs andando ou paradas esperando a pessoa, a mais recente primeiro. Âmbar = espera você.
   function liveRuns() {
@@ -31,7 +32,7 @@
 
   function statusHtml() {
     const list = visible();
-    const now = list.filter(r => r.status === 'running').length, wait = waiting();
+    const now = window.Home?.isOn() ? window.Home.running() : list.filter(r => r.status === 'running').length, wait = waiting();
     const cost = RunListModel.kpis(list).cost7, bad = window.WatcherHealth?.problems() || [];
     return `<span>${now} rodando · ${wait} esperando você</span>${bad.length ? `<details class="fl-sb-issue"><summary>${bad.length === 1 ? '1 problema' : `${bad.length} problemas`} no watcher</summary><ul>${bad.map(b => `<li>${esc(b)}</li>`).join('')}</ul></details>` : ''}
       <span class="fl-sb-cost">${cost == null ? 'Custo em 7 dias sem medição' : `Custo em 7 dias ${esc(fmtUsd(cost))}`}</span>`;

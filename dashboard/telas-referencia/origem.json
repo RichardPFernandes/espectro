@@ -7,6 +7,7 @@
     900
   ],
   "telas": {
+    "inicio": "Main.dc.html",
     "run": "Run.dc.html",
     "decisao": "Decisao.dc.html",
     "gates": "VcGates.dc.html"

@@ -741,6 +741,18 @@ function createDashboard(options = {}) {
         const a = archivedOpen.get(taskId);
         return a && fs.existsSync(a.dir) ? { taskId, dir: a.dir, root: a.root, copies: 1, archived: true, demand: a.demand } : null;
     }
+    // Tickets que já têm run no lugar (fora de _archive).
+    function ticketsWithRun() {
+        const withRun = new Set();
+        const reg = readRegistry();
+        for (const [taskId, candidates] of collectCandidates()) {
+            if (archivedAway(taskId, candidates, reg)) continue;
+            const chosen = pickCandidate(taskId, candidates);
+            const id = chosen && ticketIdOf(taskId, readJson(path.join(chosen.dir, 'state.json')));
+            if (id) withRun.add(id);
+        }
+        return withRun;
+    }
     // ---------------------------------------------------------------------------
     // Pré-task: spec da descrição do ticket rejeitada ANTES do /fetch-ticket, com draft
     // do auto-repair (scripts/lib/spec-repairer.js) aguardando aprovação. Ainda não há
@@ -751,14 +763,7 @@ function createDashboard(options = {}) {
     function pretaskRuns() {
         let names = [];
         try { names = fs.readdirSync(memoryDir); } catch { return []; }
-        const withRun = new Set();
-        const reg = readRegistry();
-        for (const [taskId, candidates] of collectCandidates()) {
-            if (archivedAway(taskId, candidates, reg)) continue;
-            const chosen = pickCandidate(taskId, candidates);
-            const id = chosen && ticketIdOf(taskId, readJson(path.join(chosen.dir, 'state.json')));
-            if (id) withRun.add(id);
-        }
+        const withRun = ticketsWithRun();
         const out = [];
         for (const name of names) {
             const m = SPEC_GATE_FILE_RE.exec(name);
@@ -1396,7 +1401,7 @@ function createDashboard(options = {}) {
         res.end(png);
     });
 
-    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf }); // PRISMA_RUN_FLOW
+    require('./run-flow').register(app, { env, withRun, readSpec, readRunState, readJson, redactDeep, acRegistry, ticketIdOf, memoryDir, ticketsWithRun, issueStatus, dispatching: gate => !!fetchDispatchOf(gate) }); // PRISMA_RUN_FLOW
 
     // memory/patterns.md (scripts/memory-consolidator.js) pra aba "Padrões" — arquivo
     // + metadata de quando/quantos runs a última consolidação analisou. Sem token

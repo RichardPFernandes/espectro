@@ -581,7 +581,7 @@
 <link rel="stylesheet" href="screens/compare.css">
 <link rel="stylesheet" href="screens/onboarding.css">
 <link rel="stylesheet" href="screens/runs-main.css">
-<link rel="stylesheet" href="screens/flow.css"><link rel="stylesheet" href="screens/flow-stage.css">
+<link rel="stylesheet" href="screens/flow.css"><link rel="stylesheet" href="screens/flow-stage.css"><link rel="stylesheet" href="screens/home.css">
 </head>
 <body class="app flow-on">
 <nav class="app-nav" aria-label="Navegação principal">
@@ -1135,7 +1135,7 @@ function setRuns(list) {
   lastRunsHash = hash;
   runs.clear();
   for (const r of list) runs.set(r.taskId, r);
-  if (!selected) {
+  window.Home?.loaded(); if (!selected) {
     const want = prefs.selected && runs.has(prefs.selected) && !isHidden(runs.get(prefs.selected)) ? prefs.selected : null;
     if (want) { select(want, { quiet: true, open: /^#run\//.test(location.hash) }); return; }
   }
@@ -1165,7 +1165,7 @@ function unhideRuns(ids) {
 }
 
 function updateTitle() {
-  const n = [...runs.values()].filter(r => !isHidden(r) && needsYou(r)).length;
+  const n = window.Home?.isOn() ? Home.count() : [...runs.values()].filter(r => !isHidden(r) && needsYou(r)).length;
   document.title = n ? `(${n}) Espectro — Dashboard` : 'Espectro — Dashboard';
 }
 
@@ -3437,7 +3437,7 @@ function connect() {
 
 async function refreshRuns() {
   try { setRuns(await api('/api/runs')); }
-  catch (e) { $('sidebar').innerHTML = `<div class="side-empty">Não foi possível carregar os runs: ${esc(e.message)}. Confira se o servidor do dashboard está rodando.</div>`; }
+  catch (e) { window.Home?.failed(e.message); $('sidebar').innerHTML = `<div class="side-empty">Não foi possível carregar os runs: ${esc(e.message)}. Confira se o servidor do dashboard está rodando.</div>`; }
 }
 
 // Tempos relativos ("há 3 minutos") envelhecem sem evento nenhum.
@@ -3491,7 +3491,7 @@ document.addEventListener('click', async e => {
 <script src="flow-model.js"></script>
 <script src="flow-term.js"></script>
 <script src="flow-stage-model.js"></script><script src="flow-stage.js"></script>
-<script src="flow-shell.js"></script>
+<script src="flow-shell.js"></script><script src="home-model.js"></script><script src="home.js"></script>
 <script src="flow.js"></script>
 </body>
 </html>

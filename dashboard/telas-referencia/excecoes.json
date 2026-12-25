@@ -5,5 +5,89 @@
     "medida": "cor de texto",
     "canvas": "rgb(240, 163, 165)",
     "motivo": "É a linha do teto de custo. O Espectro não grava teto, então a tela não mostra."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 194, 122)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(161, 161, 170)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 72, 77)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "numeros",
+    "medida": "cor de texto",
+    "canvas": "rgb(76, 183, 130)",
+    "motivo": "O desenho pinta a legenda dos cinco números. No código são três, com a legenda em cinza e só o aviso em âmbar; vermelho só quando a espera passa de 1 dia."
+  },
+  {
+    "tela": "inicio",
+    "parte": "abas",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "É o contador da aba. A tela não tem abas: a outra é a tela Runs."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "O desenho marca WARN e ERROR do log. O ticket pede frases, sem nível de log."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 161, 58)",
+    "motivo": "O desenho marca WARN e ERROR do log. O ticket pede frases, sem nível de log."
+  },
+  {
+    "tela": "inicio",
+    "parte": "atividade",
+    "medida": "cor de texto",
+    "canvas": "rgb(229, 72, 77)",
+    "motivo": "O desenho marca WARN e ERROR do log. O ticket pede frases, sem nível de log."
+  },
+  {
+    "tela": "inicio",
+    "parte": "rodando",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 163, 165)",
+    "motivo": "São os testes ao vivo e a cobertura média, que o Espectro não mede. No código, a cor é do tempo na etapa, e as runs de exemplo estão dentro do limite."
+  },
+  {
+    "tela": "inicio",
+    "parte": "rodando",
+    "medida": "cor de texto",
+    "canvas": "rgb(240, 194, 122)",
+    "motivo": "São os testes ao vivo e a cobertura média, que o Espectro não mede. No código, a cor é do tempo na etapa, e as runs de exemplo estão dentro do limite."
+  },
+  {
+    "tela": "inicio",
+    "parte": "rodape",
+    "medida": "largura",
+    "canvas": "1440 px",
+    "motivo": "A moldura do código (PR 266) leva o menu até o fim da janela, e o rodapé começa ao lado dele em todas as telas."
   }
 ]

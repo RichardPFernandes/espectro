@@ -45,6 +45,9 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 | DASHBOARD-R12 | O terminal da tela Run mostra a transcrição da última etapa quando a Run parou ou terminou, e o log quando ela anda. Saída de comando vem fechada, com o resumo na linha e só a falha à vista: vermelho para teste ou build, âmbar para comando bloqueado ou com erro; tentativa que caiu antes de trabalhar vira uma opção só. | O agente só escreve no log ao fim da etapa; os comandos e os testes estão na transcrição. |
 | DASHBOARD-R13 | A moldura nova (menu, marca, rodapé e cores) vale em todas as telas, sem ligar nada. O controle, a saúde e os avisos do watcher abrem pelo rodapé. `PRISMA_NEW_SHELL=off` volta à antiga, a não ser com `PRISMA_RUN_FLOW=on`. | Duas molduras ao mesmo tempo confundem, e a volta tem que ser só mudar uma variável. |
 | DASHBOARD-R14 | Com `PRISMA_RUN_FLOW=on`, clicar numa etapa da trilha abre uma janela que diz como ela funciona, em que situação está, o que recebeu, o que fez e o que prova o resultado, por tentativa. Etapa que rodou na sessão de outra leva até ela, sem repetir o custo. A pirâmide conta cada teste uma vez e mostra "sem marca" o que não diz o nível; a nota do plano por item só aparece quando a conta refeita bate com a gravada. | Entender uma etapa sem abrir arquivo nem terminal, e sem número que o Espectro não gravou. |
+| DASHBOARD-R16 | Com `PRISMA_RUN_FLOW=on`, abrir o painel sem endereço mostra o Início. A fila "Aguardando você" junta decisão, falha, PR para mesclar, PR recusado, recusa do QA e ticket parado antes da Run, cada ticket uma vez e o mais antigo primeiro. O número do alto, o rodapé e o título da aba usam a mesma conta. | A pessoa vê num lugar só o que está parado por ela, sem procurar em outra tela. |
+| DASHBOARD-R17 | O Início só lê: a fila abre a tela Decisão, o PR ou os passos do ticket. A Decisão também manda corrigir o que o QA recusou, e avisa antes que o ticket muda no Redmine. | Resposta tem um lugar só, com as mesmas travas de versão. |
+| DASHBOARD-R18 | "Custo de hoje" soma as transcrições que terminaram hoje, no fuso de quem olha, das Runs que estão na lista. Etapa que terminou sem custo gravado vira aviso de "parcial". | Soma que esconde o que falta parece mais barata do que é. |
 
 ## Invariantes
 
@@ -56,12 +59,12 @@ terminal. O painel junta isso num lugar só, na máquina de quem roda o watcher.
 ## Flags
 
 `PRISMA_DASHBOARD_READONLY` (desligada) bloqueia as escritas. `PRISMA_RUN_FLOW` (desligada) liga as
-telas Run, Decisão e portões, a janela das etapas e as rotas de critérios, plano e versões da spec. `PRISMA_NEW_SHELL` (ligada) é a moldura nova. Prazos em [`docs/flags.md`](../flags.md).
+telas Run, Decisão e portões, a janela das etapas, o Início e as rotas de critérios, plano, versões da spec e tickets parados. `PRISMA_NEW_SHELL` (ligada) é a moldura nova. Prazos em [`docs/flags.md`](../flags.md).
 
 ## Por onde começar
 
 1. [`dashboard/server.js`](../../dashboard/server.js): as rotas da API e a regra de somente leitura.
 2. [`dashboard/public/runs-main.js`](../../dashboard/public/runs-main.js): a lista de Runs e o detalhe antigo.
-3. [`dashboard/public/flow-model.js`](../../dashboard/public/flow-model.js): portões, espera e perguntas das telas novas; o desenho fica em `flow.js`, o terminal em `flow-term.js` e a moldura em `flow-shell.js`.
+3. [`dashboard/public/flow-model.js`](../../dashboard/public/flow-model.js): portões, espera e perguntas das telas novas; o desenho fica em `flow.js`, o terminal em `flow-term.js`, a moldura em `flow-shell.js` e o Início em `home-model.js` (contas) e `home.js`.
 4. [`dashboard/README.md`](../../dashboard/README.md): como subir o painel e o que cada tela faz.
 5. [`scripts/preview-manager.js`](../../scripts/preview-manager.js): o preview de ambiente e seus processos.

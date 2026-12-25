@@ -100,7 +100,7 @@ async function rodar(t, args, opcoes = {}) {
 }
 
 test('AC-07: tela desconhecida, ou nenhuma, sai 2 e diz as que existem', async t => {
-    for (const args of [['inicio'], [], ['run', 'gates'], ['toString']]) {
+    for (const args of [['inexistente'], [], ['run', 'gates'], ['toString']]) {
         const r = await rodar(t, args);
         assert.equal(r.codigo, 2);
         assert.match(r.texto, /tela desconhecida.*run, decisao, gates ou todas.*Nenhuma imagem/);
@@ -214,9 +214,9 @@ comNavegador('AC-05: cada referência contra ela mesma, e com todos os textos tr
     } finally { await a.close(); await b.close(); }
 });
 
-comNavegador('AC-01: "todas" grava a imagem e as medidas das três; AC-02 e AC-06: sai 1 com diferença e 0 só com exceções', async t => {
+comNavegador('AC-01: "todas" grava a imagem e as medidas das quatro; AC-02 e AC-06: sai 1 com diferença e 0 só com exceções', async t => {
     const r = await rodar(t, ['todas'], { navegador: emprestado, dashboard: undefined });
-    assert.deepEqual(r.arquivos, ['decisao.json', 'decisao.png', 'gates.json', 'gates.png', 'run.json', 'run.png']);
+    assert.deepEqual(r.arquivos, ['decisao.json', 'decisao.png', 'gates.json', 'gates.png', 'inicio.json', 'inicio.png', 'run.json', 'run.png']);
     assert.match(r.texto, /versão \d+-\w+/);
     const excecoes = [];
     for (const tela of Object.keys(T.TELAS)) {
@@ -297,7 +297,7 @@ comNavegador('AC-02: referência sem alguma das partes sai 2, e não 0', async t
 });
 
 test('AC-07: pela linha de comando, tela desconhecida sai 2', () => {
-    const r = spawnSync(process.execPath, [path.join(__dirname, 'comparar-telas.js'), 'inicio'], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'comparar-telas.js'), 'inexistente'], { encoding: 'utf8' });
     assert.equal(r.status, 2);
     assert.match(r.stdout, /tela desconhecida/);
 });

@@ -30,6 +30,8 @@
   };
 
   const all = () => [...runs.values()].filter(r => !isHidden(r) && !r.archived);
+  // Quem espera uma resposta na Decisão, com as recusas do QA (também de run arquivada), sem as já respondidas.
+  const asking = () => M.asks([...runs.values()].filter(r => !isHidden(r))).filter(x => !answeredOf(x.run));
   const numOf = r => titleOf(r).num || r.taskId;
   const usd = v => (v == null ? null : fmtUsd(v));
   const hhmm = iso => { const t = Date.parse(iso); return t ? new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''; };
@@ -37,7 +39,7 @@
   function answeredOf(r) {
     const a = st.answered[r.taskId];
     if (!a) return null;
-    if (!M.isWaiting(r)) { a.moved = true; return a; }
+    if (!M.asksYou(r)) { a.moved = true; return a; }
     // Correção por IA cancelada ou com erro não muda a parada, mas a pergunta precisa voltar.
     const fix = r.preBuild?.aiFix, ended = a.action === 'aifix' && ['cancelled', 'error'].includes(fix?.status) && Date.parse(fix.finishedAt) >= a.at;
     if (!ended && !a.moved && a.key === M.stopKey(r)) return a;
@@ -48,7 +50,7 @@
 
   // ------------------------------------------------------------------ peças comuns
   function headHtml(r, screen) {
-    const t = titleOf(r), waiting = M.isWaiting(r);
+    const t = titleOf(r), waiting = M.asksYou(r);
     const tone = waiting ? 'wait' : r.status === 'running' ? 'now' : M.isDone(r) ? 'done' : 'idle';
     const label = waiting ? 'Esperando você' : STATUS[r.status] || r.status;
     return `<header class="fl-head">
@@ -62,7 +64,7 @@
       </span></header>`;
   }
   function switchHtml(r, screen) {
-    const n = M.queue(all()).length;
+    const n = asking().length;
     const item = (id, i, label, extra = '') => `<button type="button" data-fl="go" data-to="${id}"${id === screen ? ' aria-current="step"' : ''}><span class="num fl-n">${i}</span>${label}${extra}</button>`;
     const s = r.state || {};
     return `<div class="fl-flow"><nav class="fl-switch" aria-label="Fluxo da run">${item('run', 1, 'Acompanhar')}${item('decide', 2, 'Decidir', n ? `<span class="num fl-badge" aria-label="${n} esperando você">${n}</span>` : '')}${item('gates', 3, 'Gates')}</nav>
@@ -113,6 +115,7 @@
   function sayOf(r) {
     const t = M.trail(r), s = r.state || {}, label = M.STATIONS[t.at].label;
     const pr = M.prState(r);
+    if (M.qaWaiting(r)) return 'O QA recusou a entrega. A run espera você mandar corrigir.';
     if (pr === 'merged') return 'Terminou: o PR já entrou.';
     if (pr === 'open') return 'O trabalho dos agentes terminou. O PR está aberto e espera o seu merge.';
     if (pr === 'declined') return 'O PR foi fechado sem merge e a run está parada.';
@@ -140,7 +143,7 @@
   }
   // A faixa mostra esta run, se ela parou, ou a que espera há mais tempo.
   function needHtml(r) {
-    const q = M.queue(all());
+    const q = M.asks([...runs.values()].filter(x => !isHidden(x)));
     const mine = q.find(x => x.run.taskId === r.taskId);
     const top = mine || q[0];
     if (!top) return '';
@@ -326,20 +329,27 @@
       <span class="fl-opt-t">${esc(o.text)}</span><span class="fl-opt-n">${icon('arrow')}${esc(o.next)}</span></button>`;
   }
   function answeredHtml(r, a) {
-    const others = M.queue(all()).filter(x => x.run.taskId !== r.taskId && !answeredOf(x.run));
-    const going = !M.isWaiting(r), usual = a.gate ? M.yourTime(all()).rows.find(x => x.gate.id === a.gate)?.median : null;
+    const others = asking().filter(x => x.run.taskId !== r.taskId);
+    // Correção do QA: a run só anda quando o Espectro despacha a etapa.
+    const going = !M.asksYou(r) && (a.action !== 'qa' || r.state?.status === 'running'), usual = a.gate ? M.yourTime(all()).rows.find(x => x.gate.id === a.gate)?.median : null;
     return `<section class="fl-ok"><span class="fl-ok-i" aria-hidden="true">${icon('check', 24)}</span><div><h2 tabindex="-1" id="fl-q">${going ? 'Respondido. A run voltou a andar.' : esc(a.title)}</h2>
       <p>${esc(going ? sayOf(r) : a.sub)}</p>
       ${!going && watcherOff() ? `<p class="wait">${WATCHER_OFF}</p>` : ''}
       <p class="fl-dim">${[a.waited != null ? `esperou ${M.dur(a.waited)}` : '', usual != null ? `você costuma levar ${M.dur(usual)} neste gate` : ''].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="fl-row">${others.length ? `<button type="button" class="fl-pbtn big" data-fl="decide" data-id="${esc(others[0].run.taskId)}">Próxima decisão: ${esc(numOf(others[0].run))}</button>` : ''}<button type="button" class="fl-btn" data-fl="go" data-to="run">Ver a run</button></div></div></section>`;
   }
+  // Há quanto tempo esta parada espera. A recusa do QA não é parada da run e tem hora própria.
+  function waitOf(r) {
+    if (!M.qaWaiting(r)) return M.waitingNow(r);
+    const since = M.qaSince(r);
+    return since == null ? null : { ms: Math.max(0, Date.now() - since) };
+  }
   function decideHtml(r) {
     const d = M.decision(r), a = answeredOf(r);
-    const others = M.queue(all()).filter(x => x.run.taskId !== r.taskId);
+    const others = asking().filter(x => x.run.taskId !== r.taskId);
     if (a) return miniTrailHtml(r, null) + answeredHtml(r, a);
     if (!d) return `${miniTrailHtml(r, null)}<section class="fl-ok"><div><h2 tabindex="-1" id="fl-q">Nada esperando você nesta run</h2><p>${esc(sayOf(r))}</p></div></section>`;
-    const w = M.waitingNow(r), pick = st.pick[r.taskId], opt = d.options.find(o => o.id === pick), note = st.notes[r.taskId] || '';
+    const w = waitOf(r), pick = st.pick[r.taskId], opt = d.options.find(o => o.id === pick), note = st.notes[r.taskId] || '';
     const unread = d.mustRead && opt?.action === 'approve' && !st.read[readKey(r)];
     const blocked = st.busy || d.published === false || (d.mode === 'write' ? !note.trim() : !opt || unread || (opt.needsNote && !note.trim()));
     const hint = st.error ? '' : d.published === false ? 'O Espectro publica a proposta no ticket no próximo ciclo. Aí você já pode responder.'
@@ -347,7 +357,7 @@
         : r.pendingHumanInput && !(r.state?.human_input_interpretations || []).length ? 'Já há uma resposta sua na fila. O Espectro lê no próximo ciclo.'
           : watcherOff() && d.mode !== 'outside' ? WATCHER_OFF : '';
     const usual = d.gate ? M.yourTime(all()).rows.find(x => x.gate.id === d.gate.id)?.median : null;
-    const label = opt?.action === 'copy' ? 'Copiar' : 'Responder';
+    const label = opt?.action === 'copy' ? 'Copiar' : opt?.action === 'qa' ? 'Mandar corrigir' : 'Responder';
     let body = '';
     if (d.mode === 'choose') body = `<p class="fl-pick fl-dim">${d.options.map((o, i) => `<kbd>${i + 1}</kbd>`).join(' ')} escolhe</p><div class="fl-opts" role="radiogroup" aria-labelledby="fl-q">${d.options.map((o, i) => optionHtml(o, i, o.id === pick)).join('')}</div>`;
     if (d.mode === 'write') body = `<div class="fl-write"><label class="sr-only" for="fl-note">Sua resposta ao agente</label><textarea id="fl-note" rows="5" placeholder="Escreva o que o agente deve fazer">${esc(note)}</textarea>
@@ -358,7 +368,7 @@
       ${d.mode === 'choose' && d.note ? `<label class="sr-only" for="fl-note">Nota para o agente</label><input id="fl-note" type="text" autocomplete="off" placeholder="Nota para o agente${opt?.needsNote ? '' : ' (opcional)'}" value="${esc(note)}">` : '<span></span>'}
       <button type="button" class="fl-pbtn big" data-fl="answer" ${blocked ? 'disabled' : ''}>${icon('play', 15)}${st.busy ? 'Enviando…' : label}<kbd>${/Mac|iP/.test(navigator.platform || '') ? '⌘↵' : 'Ctrl ↵'}</kbd></button></div>` : '';
     return `${miniTrailHtml(r, w?.ms)}<section class="fl-decide">
-      <div><h2 id="fl-q" tabindex="-1">${esc(d.question)}</h2><p class="fl-why">${esc(d.why)}</p></div>${body}${answer}
+      <div><h2 id="fl-q" tabindex="-1">${esc(d.question)}</h2><p class="fl-why">${esc(d.why)}</p>${d.quote ? `<blockquote class="fl-quote" tabindex="0" data-keep="quote" aria-label="Comentário do QA">${esc(d.quote)}</blockquote>` : ''}</div>${body}${answer}
       <div class="fl-under"><span role="status" class="${st.error ? 'err' : 'wait'}">${esc(st.error || hint)}</span><span>${others.length ? `<button type="button" class="fl-link" data-fl="decide" data-id="${esc(others[0].run.taskId)}">Outras ${others.length} esperando você</button>` : ''}${usual != null ? `<span class="fl-dim">você costuma levar ${esc(M.dur(usual))} neste gate</span>` : ''}</span></div>
       <div class="fl-more">${d.details.includes('spec') ? `<button type="button" class="fl-btn" data-fl="modal" data-modal="spec" aria-haspopup="dialog">${icon('fetch_ticket')}Ler a spec</button>` : ''}${d.details.includes('why') ? `<button type="button" class="fl-btn" data-fl="modal" data-modal="why" aria-haspopup="dialog">${icon('gate')}Por que parou aqui</button>` : ''}
         ${r.pretask ? '' : `<button type="button" class="fl-btn" data-fl="log">${icon('list')}Ver o log do agente</button>`}</div></section>`;
@@ -439,7 +449,7 @@
     const id = r.taskId, path = `/api/runs/${encodeURIComponent(id)}`, note = (st.notes[id] || '').trim();
     const opt = d.mode === 'write' ? { action: 'message' } : d.options.find(o => o.id === st.pick[id]);
     if (opt.action === 'copy') { copy(opt.copy, 'Copiado.'); return; }
-    const key = M.stopKey(r), waited = M.waitingNow(r)?.ms ?? null;
+    const key = M.stopKey(r), waited = waitOf(r)?.ms ?? null;
     st.busy = true; st.error = ''; paint();
     const sentAt = Date.now();
     let sub = 'O Espectro aplica no próximo ciclo.';
@@ -460,10 +470,17 @@
         } else if (opt.action === 'churn') await post(`${path}/churn/accept`, casBody(id));
         else if (opt.action === 'prebuild') { await post(`${path}/pre-build/retry`, '{}'); sub = 'O Espectro está compilando agora. Se passar, a run segue sozinha.'; }
         else if (opt.action === 'aifix') { await post(`${path}/pre-build/ai-fix`, '{}'); sub = 'A IA está corrigindo os erros agora.'; }
+        else if (opt.action === 'qa') {
+          const op = `qa:${id}:${key}`;
+          await post(`${path}/retry-qa-rejection`, casBody(id, { operation_id: opOf(op) }));
+          delete st.ops[op];
+          sub = 'O ticket já saiu de Recusa QA no Redmine. A Implementação roda de novo no próximo ciclo, com o comentário do QA.';
+        }
         else if (opt.action === 'resume') { await post(`${path}/resume-session`, casBody(id)); sub = 'Um agente novo continua de onde o outro parou.'; }
       }
       st.answered[id] = { key, title: 'Resposta enviada', sub, waited, gate: d.gate?.id || null, action: opt.action, at: sentAt };
       delete st.notes[id]; delete st.pick[id];
+      window.Home?.changed(); // sai da fila do Início sem esperar o Espectro
     } catch (e) { st.error = `Não foi enviada: ${e.message}. Sua escolha continua aqui.`; }
     st.busy = false;
     if (st.taskId === id) { paint(); if (!st.error) $('fl-q')?.focus(); }
@@ -596,7 +613,7 @@
   // "Decidir": esta run, se ela parou; senão, a que espera há mais tempo.
   function goDecide(id) {
     const r = runs.get(st.taskId);
-    go('decide', id || (M.isWaiting(r) || answeredOf(r) ? r.taskId : M.queue(all())[0]?.run.taskId || r.taskId));
+    go('decide', id || (M.asksYou(r) || answeredOf(r) ? r.taskId : asking()[0]?.run.taskId || r.taskId));
   }
 
   // ------------------------------------------------------------------ eventos
@@ -680,13 +697,13 @@
       on = flags.enabled === true; shell = flags.shell !== false;
     } catch { on = false; }
     window.FlowShell?.set(on || shell); // as telas novas usam as cores da moldura
-    if (on) window.Views?.refresh(); // o menu passa a contar pelas telas novas
+    if (on) { window.Home?.start(); window.Views?.refresh(); } // tela inicial, e o menu passa a contar pelas telas novas
     if (on && runOpen && runs.get(selected)) renderDetail();
     return on;
   }
 
   // O modal das etapas usa os mesmos critérios já lidos pela tela.
   window.FlowStage?.attach({ acs: id => { const r = runs.get(id); if (r) loadAcs(r); return st.acs.get(id); }, reloadAcs: id => { st.acs.delete(id); const r = runs.get(id); if (r) loadAcs(r); } });
-  window.RunFlow = { render, enter, leave, probe, isOn: () => on, runHtml, decideHtml, gatesHtml };
+  window.RunFlow = { render, enter, leave, probe, isOn: () => on, isAnswered: r => !!answeredOf(r), runHtml, decideHtml, gatesHtml };
   probe();
 })();
