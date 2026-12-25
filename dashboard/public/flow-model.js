@@ -439,7 +439,7 @@
     return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
   }
 
-  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur };
+  const api = { previewRun, STATIONS, GATES, gateById, gateOfStatus, isWaiting, isDone, waits, waitingNow, stopKey, yourTime, queue, trail, nextGate, nextStation, gateValue, criteria, timeSplit, costCurve, decision, messageFor, prState, currentIndex, dur, pullRequests, prHistory };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlowModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
