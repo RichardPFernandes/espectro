@@ -3,6 +3,12 @@ name: entregar
 description: Entrega uma tarefa inteira a partir da spec (plano curto, código e testes) numa sessão só. Outra sessão confere depois, com /espectro:conferir.
 disable-model-invocation: true
 argument-hint: "[caminho da spec] | corrigir"
+hooks:
+  PreToolUse:
+    - matcher: "Write|Edit"
+      hooks:
+        - type: command
+          command: 'node "${CLAUDE_PLUGIN_ROOT}/scripts/modelo.js" guarda'
 ---
 
 Pedido: $ARGUMENTS

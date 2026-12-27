@@ -2,7 +2,8 @@
 
 > Sem data fixa · Status: em andamento · Entra no lugar das Fases 4 e 5 (D17, 23/12/2026). Núcleo (F7.1, F7.2,
 > com a F1.3, a F2.10 e a F2.8) no primeiro semestre de 2027; Sense (F7.3) no segundo. Frente A: núcleo leve.
-> Frente B: Sense e modo completo. Ao lado, o redesign do painel (F7.5 a F7.9, D18).
+> Frente B: Sense e modo completo. Ao lado, o redesign do painel (F7.5 a F7.9, D18) e o modelo de
+> dados antes do código (F7.10, D19).
 
 **Objetivo.** Custar no máximo 1,3× o agente direto, sem perder teste, com um executor fino que chama skills de um
 plugin do Claude Code: uma sessão entrega, outra sessão limpa confere, e nível, build, testes, commit e PR ficam em
@@ -52,3 +53,4 @@ dele e o custo. Telas que ficam fora, e por quê: [proposta aprovada em 24/12/20
 | F7.7 | A prova: Spec, Testes, Cadeia de prova e Pull requests. Pronto: de qualquer critério se chega ao teste e ao PR dele | a definir | Médio atrás de flag | Não | F7.6 | D18 | não iniciada | sem issue |
 | F7.8 | Medir e cuidar: Relatório semanal, Padrões de falha, Comparar runs, Tickets e Sistema (com Este computador dentro). Pronto: o relatório mostra o tempo do Richard e o custo por ticket | a definir | Médio atrás de flag | Não | F7.7 | D18 | não iniciada | sem issue |
 | F7.9 | Trocar de vez: o painel novo vira o padrão, as telas antigas e a flag `PRISMA_RUN_FLOW` saem do código, Grafo de conhecimento e Roteamento saem do menu; o onboarding só recebe a moldura nova. Pronto: nenhuma tela antiga abre | a definir | Alto | Sim (muda o painel do consumidor) | F7.8 | D18 | não iniciada | sem issue |
+| F7.10 | Modelo de dados antes do código: a skill `modelar` propõe tabelas, relações e índices e desenha o diagrama ER; o Richard aprova, corrige ou dispensa, e só então a `entregar` pode mudar o banco. Pronto: usada num ticket real que muda o banco, com o custo e o tempo do Richard anotados. Na Run automática, a parada para aprovar espera as pausas por execução da F7.4 | 2 | Médio | Não | F7.1 | D19 | em andamento | sem issue |

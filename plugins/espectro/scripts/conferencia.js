@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { criterios, criteriosSoltos } = require('./criterios');
+const { aprovacao, podeMexer, mexeNoBanco, esquecer } = require('./modelo');
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
 const tenta = f => { try { return f(); } catch { return null; } };
@@ -49,6 +50,10 @@ function impressao(arquivos) {
     }).join(''));
 }
 
+/** Arquivos da entrega que mudam tabela, coluna, relação ou índice. */
+const mudamOBanco = (base, arquivos) => arquivos.filter(f => podeMexer(f) && mexeNoBanco(f,
+    tenta(() => git(RAIZ, 'show', `${base}:${f}`)), tenta(() => fs.readFileSync(path.join(RAIZ, f), 'utf8'))));
+
 function abrir(arg) {
     const abs = path.resolve(arg || path.join(RAIZ, 'SPEC.md'));
     if (!fs.existsSync(abs)) sair(2, `Spec não encontrada: ${abs}`);
@@ -62,6 +67,10 @@ function abrir(arg) {
     const base = baseDaEntrega();
     const arquivos = arquivosDaEntrega(base, spec);
     if (!arquivos.length) sair(2, `Nada mudou desde ${base.slice(0, 10)}: não há entrega para conferir.`);
+    // Mudança no banco só passa com o modelo que a pessoa aprovou, ou dispensou (/espectro:modelar).
+    const modelo = aprovacao(abs);
+    const banco = mudamOBanco(base, arquivos);
+    if (banco.length && !['aprovado', 'dispensado'].includes(modelo.estado)) sair(2, `A entrega muda o banco (${banco.join(', ')}) e ${modelo.estado === 'mudou' ? 'o modelo de dados mudou depois da aprovação' : 'a spec não tem modelo de dados aprovado'}. Rode /espectro:modelar.`);
     // Só apaga a pasta que ele mesmo criou.
     if (spec.startsWith('.espectro/')) sair(2, 'A spec está em .espectro/, que a conferência limpa ao abrir. Ponha em outro lugar.');
     if (fs.existsSync(PASTA) && !fs.existsSync(ARQ.conferencia)) sair(2, 'Já existe uma .espectro/ que não é de uma conferência. Mova o conteúdo dela antes.');
@@ -71,6 +80,8 @@ function abrir(arg) {
     fs.writeFileSync(ARQ.conferencia, JSON.stringify({ aberta_em: new Date().toISOString(), spec: abs, spec_sha: sha(texto), acs, base, arquivos, impressao: impressao(arquivos) }, null, 2));
     const novos = new Set(git(RAIZ, 'ls-files', '-o', '--exclude-standard', '-z').split('\0'));
     console.log(`Critérios: ${acs.join(', ')}\nComparar com: git diff ${base}\nArquivos da entrega:\n${arquivos.map(f => `  ${f}${novos.has(f) ? ' (novo)' : ''}`).join('\n')}`);
+    if (modelo.estado === 'aprovado') console.log(`Modelo de dados aprovado: ${modelo.modelo}\nConfira tabela, coluna, tipo, nulo, relação e índice contra ele. O que falta e o que sobra é restrição quebrada.`);
+    if (banco.length && modelo.estado === 'dispensado') console.log(`Modelo de dados dispensado: ${modelo.motivo}`);
     if (tenta(() => git(RAIZ, 'diff', '--name-only', base, '--', spec).trim())) console.log('ATENÇÃO: a spec também mudou desde esse commit. Confira se algum critério foi afrouxado.');
 }
 
@@ -155,6 +166,7 @@ function fechar(rejeicoes) {
     const manuais = c.acs.filter(id => matriz[id].resultado === 'NAO_AUTOMATIZADO').map(id => `${id}: ${matriz[id].motivo}`);
     fs.writeFileSync(ARQ.resultado, JSON.stringify({ veredito, falhas, manuais, em: new Date().toISOString(), base: c.base, impressao: c.impressao }, null, 2));
     fs.writeFileSync(ARQ.relatorio, `# Conferência: ${veredito}\n${falhas.length ? `\n## O que corrigir\n\n${falhas.map(f => `- ${f}`).join('\n')}\n` : ''}\n## Critérios\n\n${c.acs.map(id => `- ${id}: ${matriz[id].resultado}${matriz[id].testes?.length ? ` (${matriz[id].testes.join('; ')})` : ''}`).join('\n')}\n${manuais.length ? `\n## Validar à mão\n\n${manuais.map(f => `- ${f}`).join('\n')}\n` : ''}`);
+    if (!falhas.length) esquecer(RAIZ, c.spec);
     sair(falhas.length ? 1 : 0, `${veredito}${falhas.length ? `\n- ${falhas.join('\n- ')}` : ''}\nRelatório em .espectro/relatorio.md`);
 }
 
