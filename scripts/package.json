@@ -22,16 +22,16 @@
     "@babel/preset-typescript": "^7.28.5",
     "@eslint/js": "^9.39.2",
     "@types/node": "20.19.43",
-    "ajv": "^8.20.0",
+    "ajv": "^8.21.0",
     "ajv-formats": "^3.0.1",
-    "dependency-cruiser": "^18.7.0",
+    "dependency-cruiser": "^18.9.1",
     "eslint": "^9.39.2",
     "globals": "^14.0.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "dependencies": {
-    "mammoth": "1.12.3",
-    "pg": "8.23.0",
+    "mammoth": "1.13.1",
+    "pg": "8.23.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }
