@@ -13,7 +13,11 @@ a conferência reprova a Run.
 1. Leia os critérios `AC-NN` e as restrições da spec, e o diff inteiro contra o commit indicado
    (arquivo novo aparece em `git status`, não no `git diff`).
 2. Para cada AC ativo, ache o teste que prova o comportamento descrito na spec. Teste que passa
-   sem exercitar o AC, ou teste existente enfraquecido no diff, é FAIL. Confira cada restrição da spec do mesmo jeito.
+   sem exercitar o AC, ou teste existente enfraquecido no diff, é FAIL. Teste novo que verifica menos do que o
+   critério pede também é. Confira cada restrição da spec do mesmo jeito.
+   Depois, leia o código mudado procurando defeito que nenhum teste mostra. Para cada leitura, gravação,
+   comando ou chamada externa: o que acontece quando falha? O erro some, derruba o resto ou vira sucesso?
+   O dado que sobra continua verdadeiro? Defeito que muda o resultado para quem usa é FAIL, com teste ou sem.
 3. Rode esses testes agora, e os do módulo mudado, gravando o relatório em
    `memory/runs/$ARGUMENTS/evidence/`. Prefira JUnit XML (surefire;
    `node --test --test-reporter=junit --test-reporter-destination=<arquivo>`;
