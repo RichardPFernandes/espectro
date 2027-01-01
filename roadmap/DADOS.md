@@ -231,3 +231,32 @@ Limites desta medida:
 - O tempo do Richard não foi medido: um roteiro digitou os comandos. O agente direto não rodou de novo.
 - Duas repetições mostram diferença grande, não pequena, e os três tickets são do próprio Espectro.
 - Depois da medida, a revisão do PR corrigiu casos de borda no script da conferência. O texto das skills é o medido.
+
+## Medida da conferência automática (F2.10)
+
+Medida em 31/12/2026: o `/verify-leve` com o passo que a skill `conferir` já tinha (teste novo fraco e caminho de falha),
+nas 9 entregas de 24/12, duas vezes cada: 6 com dois defeitos plantados e 3 limpas. São 18 sessões e 24 chances, com o
+critério travado antes. A conferência à mão não rodou de novo: vale a medida de 24/12.
+
+**Passou: 20 de 24 defeitos, sem alarme falso depois da leitura à mão, a USD 0,62 por sessão.** A Run Leve continua desligada (`WATCHER_RUN_LEVEL`).
+
+| | Automática | À mão, 24/12 | Limite |
+| -- | -- | -- | -- |
+| Defeitos pegos | 20 de 24 | 21 de 24 | pelo menos 19 |
+| Entrega limpa reprovada, antes da leitura à mão | 1 de 6 | 3 de 6 | — |
+| Alarme falso, depois da leitura à mão | 0 de 6 | não registrado | até 1 |
+| USD por sessão | 0,62 | 0,59 | até 0,77 |
+| Sessões concluídas | 18 de 18 | 18 de 18 | 18 |
+
+Limites desta medida:
+
+- Passou com folga de um defeito. Os quatro perdidos são dois defeitos, perdidos nas duas vezes: o ticket inexistente
+  gravado sem `assigned_to` e o caminho relativo que some com `-C`.
+- Uma entrega limpa foi reprovada, e a leitura à mão deu razão à conferência: o AC-06 pede lista e detalhe, e o detalhe
+  não tem teste. Então o PASS da outra repetição deixou essa falta passar. Contada como alarme falso, daria 1, ainda no limite.
+- O passo já tinha sido medido nestes mesmos 12 defeitos. Os três tickets são do Espectro, em JavaScript.
+- Quem leu e julgou foi o Claude que montou o kit. Modelo `claude-opus-5-5`, esforço `high`; gasto total de USD 11,62,
+  com USD 0,47 do juiz que compara os relatórios e das sondas do limite da conta.
+- O texto antigo do `/verify-leve` não rodou nestes 12 defeitos. Os 16 de 24 de 23/12 são de outros defeitos: não há antes e
+  depois.
+- A medida de custo da Run Leve (0,84×) é do texto anterior e não foi refeita.
